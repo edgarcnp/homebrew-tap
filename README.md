@@ -34,11 +34,12 @@ brew install --cask <cask>
 
 ## Casks
 
+### Apps
+
 | Cask | App | Notes |
 | --- | --- | --- |
 | `artcraft-launcher` | [ArtCraft Launcher](https://github.com/storytold/craft-launcher) | |
 | `firefox` | [Firefox](https://www.mozilla.org/firefox/) | en-US build; [hardware decoding notes](packaging/apps/firefox/README.md) |
-| `font-maple-mono-normal-nl-nf-mono` | [Maple Mono](https://font.subf.dev/) | font cask, not an app; pinned to the upstream 8.0 beta, to move to the stable channel once 8.0 ships |
 | `gitcomet` | [GitComet](https://gitcomet.dev/) | |
 | `little-genius` | [Little Genius](https://lg.avakot.org/) | |
 | `opencode-desktop` | [OpenCode Desktop](https://opencode.ai/) | |
@@ -51,8 +52,14 @@ brew install --cask <cask>
 > Every app here is amd64-only. On an arm64 machine, `brew install --cask`
 > stops right away instead of downloading a build it cannot run.
 
-The font cask is the one exception: a font file is the same on every
-architecture, so it installs anywhere and carries no `depends_on arch`.
+### Fonts
+
+| Cask | Font | Notes |
+| --- | --- | --- |
+| `font-maple-mono-normal-nl-nf-mono` | [Maple Mono](https://font.subf.dev/) | NFMono variant with ligatures off; pinned to the upstream 8.0 beta, to move to the stable channel once 8.0 ships |
+
+A font file is the same on every architecture, so a font cask installs anywhere
+and carries no `depends_on arch`.
 
 ## How these AppImages differ
 
