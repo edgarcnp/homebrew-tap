@@ -124,9 +124,14 @@ memory or habit.
   and dispatch route read the descriptor directory, so no workflow edit. A font
   app needs a descriptor and a cask only; `packaging/README.md` has both shapes.
 - Keep the docs true when behavior changes: descriptor fields, artifact kinds,
-  CLI flags and gates belong in `packaging/README.md`; the root README's cask
-  table stays complete and sorted by cask name.
+  CLI flags and gates belong in `packaging/README.md`; the root README's app
+  and font cask tables stay complete and sorted by cask name.
 - Report findings outside the requested scope instead of fixing them.
+- Homebrew/brew's contributor conventions are not this repo's: its
+  `AGENTS.md` in the parent checkout is written for people sending patches
+  upstream, and its rules on branching, commit prefixes and signing do not
+  apply here. This tap commits to `main`, uses the `type(scope):` subjects its
+  history already carries, and signs every commit with the maintainer's key.
 
 ## Automation you should not fight
 
