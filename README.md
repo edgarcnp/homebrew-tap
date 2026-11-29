@@ -13,10 +13,6 @@ plus one font cask installed straight from its upstream release.
 > belong to their respective projects, which are not affiliated with this tap
 > and do not endorse these builds.
 
-> [!CAUTION]
-> The app casks are Wayland only: without a Wayland session these builds exit
-> instead of opening a window. The font cask installs files and is unaffected.
-
 ## Install
 
 Install an app by its full cask name:
@@ -34,6 +30,14 @@ brew install --cask <cask>
 
 ## Casks
 
+> [!CAUTION]
+> The app casks are Wayland only: without a Wayland session these builds exit
+> instead of opening a window.
+
+> [!NOTE]
+> Every app here is amd64-only. On an arm64 machine, `brew install --cask`
+> stops right away instead of downloading a build it cannot run.
+
 ### Apps
 
 | Cask | App | Notes |
@@ -48,18 +52,11 @@ brew install --cask <cask>
 | `wfhelper` | [WFHelper](https://github.com/WFHelper/WFHelper) | |
 | `zed` | [Zed](https://zed.dev/) | stable channel only |
 
-> [!NOTE]
-> Every app here is amd64-only. On an arm64 machine, `brew install --cask`
-> stops right away instead of downloading a build it cannot run.
-
 ### Fonts
 
 | Cask | Font | Notes |
 | --- | --- | --- |
 | `font-maple-mono-normal-nl-nf-mono` | [Maple Mono](https://font.subf.dev/) | NFMono variant with ligatures off; pinned to the upstream 8.0 beta, to move to the stable channel once 8.0 ships |
-
-A font file is the same on every architecture, so a font cask installs anywhere
-and carries no `depends_on arch`.
 
 ## How these AppImages differ
 
