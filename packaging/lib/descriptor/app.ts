@@ -2,14 +2,20 @@
 // for identity, upstream artifact, staging, updater neutralization and CI
 // inputs. Zod validates the shape; validate.ts adds the cross-field and
 // path/host invariants the schema cannot express.
+//
+// Two kinds share the document and the directory: `appimage` is an upstream
+// package this tap repacks into an AppImage, `font` a font family the cask
+// installs straight from the upstream archive. Each kind declares only the
+// fields it has, so a font cannot carry a build command or an updater.
 
 import { z } from "zod";
 import type { Architecture } from "../core/architecture.ts";
-import { artifactSchema } from "./artifact.ts";
-import { payloadSchema } from "./payload.ts";
+import { artifactSchema, githubReleaseArtifactSchema } from "./artifact.ts";
+import { fontFilesPayloadSchema, payloadSchema } from "./payload.ts";
 import {
   appId,
   archPackageName,
+  httpsUrl,
   iconSize,
   nonEmptyString,
   owner,
@@ -74,7 +80,8 @@ const quickSharunSchema = z.strictObject({
   env: z.record(z.string(), z.string()).exactOptional(),
 });
 
-export const appDescriptorSchema = z.strictObject({
+export const appImageDescriptorSchema = z.strictObject({
+  kind: z.literal("appimage"),
   id: appId,
   // Human-readable app name used in release titles.
   appName: nonEmptyString,
@@ -140,6 +147,36 @@ export const appDescriptorSchema = z.strictObject({
   quickSharun: quickSharunSchema.exactOptional(),
 });
 
+// The upstream channel a font pin follows. "prerelease" is a deliberate,
+// temporary pin: the cask renders its caveat and turns livecheck off, so
+// nothing proposes the older stable release, and flipping this to "stable"
+// with the stable version retires both.
+const fontChannelSchema = z.enum(["stable", "prerelease"]).default("stable");
+
+export const fontDescriptorSchema = z.strictObject({
+  kind: z.literal("font"),
+  id: appId,
+  // Cask token: Casks/<cask>.rb. Homebrew's font casks are named for the
+  // family, so the token carries the `font-` prefix that no AppImage app has.
+  cask: appId,
+  // The cask's `name` stanza.
+  appName: nonEmptyString,
+  // The cask's `homepage` stanza.
+  homepage: httpsUrl,
+  channel: fontChannelSchema,
+  // The release whose tag normalizes to the pinned version, and the archive
+  // holding the font files. A font archive name rarely carries the version, so
+  // the asset template may be the fixed file name.
+  artifact: githubReleaseArtifactSchema,
+  // The archive entries the cask installs, one `font` stanza each.
+  payload: fontFilesPayloadSchema,
+});
+
+export const appDescriptorSchema = z.discriminatedUnion("kind", [
+  appImageDescriptorSchema,
+  fontDescriptorSchema,
+]);
+
 export type IconConfig = z.infer<typeof iconSchema>;
 export type WaylandBackend = z.infer<typeof waylandBackendSchema>;
 export type CaskDesktopEntry = z.infer<typeof caskDesktopEntrySchema>;
@@ -147,15 +184,26 @@ export type ExtraFile = z.infer<typeof extraFileSchema>;
 export type AppDirLink = z.infer<typeof appDirLinkSchema>;
 export type SmokeConfig = z.infer<typeof smokeSchema>;
 export type QuickSharunConfig = z.infer<typeof quickSharunSchema>;
+export type FontChannel = z.infer<typeof fontChannelSchema>;
+export type DescriptorKind = z.infer<typeof appDescriptorSchema>["kind"];
+export type AppImageDescriptorInput = z.infer<typeof appImageDescriptorSchema>;
+export type FontDescriptorInput = z.infer<typeof fontDescriptorSchema>;
 export type AppDescriptorInput = z.infer<typeof appDescriptorSchema>;
 
 // The validated shape every pipeline consumer sees: defaults applied and
-// required members guaranteed.
-export type AppDescriptor =
-  & Omit<AppDescriptorInput, "architectures" | "buildPackages" | "quickSharun" | "updater">
+// required members guaranteed. The build pipeline and the cask renderer take
+// the narrower AppImageDescriptor, because a font has no AppDir to build.
+export type AppImageDescriptor =
+  & Omit<AppImageDescriptorInput, "architectures" | "buildPackages" | "quickSharun" | "updater">
   & {
     architectures: Architecture[];
     buildPackages: string[];
     quickSharun: QuickSharunConfig;
     updater: z.infer<typeof updaterSchema>;
   };
+
+// Every member of a font descriptor is already required once Zod applies the
+// channel default, so the normalized shape is the parsed one.
+export type FontDescriptor = FontDescriptorInput;
+
+export type AppDescriptor = AppImageDescriptor | FontDescriptor;

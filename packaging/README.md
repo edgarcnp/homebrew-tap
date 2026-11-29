@@ -1,8 +1,10 @@
 # AppImage packaging
 
-Build tooling for this tap's AppImage casks. One pipeline serves every app:
-what differs between apps is **data** (`apps/<app>/app.json`), not a forked
-script.
+Build tooling for this tap's casks. One pipeline serves every app: what differs
+between apps is **data** (`apps/<app>/app.json`), not a forked script. A
+descriptor is one of two kinds: `appimage` (the default, an upstream package
+this tap repacks into an AppImage) or `font` (a cask that installs an upstream
+font archive itself, with no build at all).
 
 The TypeScript runs directly on Bun — no build step. The descriptor schema is
 plain **Zod**, so `bun install` is required and the CLI runs directly as
@@ -110,8 +112,8 @@ record whose `app` does not — `fbr report` refuses such a record first.
 | `buildPackages` | Arch packages CI installs into the build container for this app, beyond the shared toolchain — for libraries that must exist at pack time, e.g. one named in `quickSharun.libraries`. |
 | `architectures` | Arches this app ships; the pipeline builds, publishes and checks only these. |
 | `binaryTargets` | Names the cask must expose on `PATH` (checked by `fbr cask --action check`). |
-| `artifact` | Where the **requested version's** payload comes from: `github-release`, `json-asset`, `mozilla-release`, `update-manifest` or `avakot`. `mozilla-release` requires a `tarball-tree` payload; `update-manifest` and `avakot` require `deb-tree`/`deb-files`; a `github-release` asset template must end in `.deb` (deb payload), `.AppImage` (appimage-tree) or `.tar.gz`/`.tar.xz`/`.tar.zst` (tarball-tree). The old `advisory` alias is removed. |
-| `payload` | How the upstream package is staged. `deb-tree`/`deb-files` from a dpkg tree and `appimage-tree` entries go into `AppDir/bin`. `deb-files` also takes `trees`: `{source, target}` directories staged at an AppDir path of their own — outside `bin/` and the paths the pack stages own (`shared/`, `sharun`, `dash`, `AppRun*`, `.env`) — for an app that resolves its data elsewhere (a Tauri payload reads `../lib/<product name>` beside its launcher). `tarball-tree` stages a tarball tree either at the AppDir root (`target: "root"`, the default) so a bundle's own `bin/`, `libexec/`, `lib/` and `share/` keep the relative paths its binaries resolve (`$ORIGIN/../lib`, the CLI's `../libexec/zed-editor`), or into `AppDir/bin` (`target: "bin"`) for a flat application tarball. `root` names the directory inside the tarball; when absent, the tarball must contain exactly one top-level directory. `exclude` skips top-level names/globs while staging (ThinkRail skips the desktop entry its bundle ships, whose `Exec=` the pipeline renders itself). |
+| `artifact` | Where the **requested version's** payload comes from: `github-release`, `json-asset`, `mozilla-release`, `update-manifest` or `avakot`; a font app takes `github-release` only. `mozilla-release` requires a `tarball-tree` payload; `update-manifest` and `avakot` require `deb-tree`/`deb-files`; a `github-release` asset template must end in `.deb` (deb payload), `.AppImage` (appimage-tree), `.tar.gz`/`.tar.xz`/`.tar.zst` (tarball-tree) or `.zip` (`font-files`). The old `advisory` alias is removed. |
+| `payload` | How the upstream package reaches the cask. `deb-tree`/`deb-files` from a dpkg tree and `appimage-tree` entries go into `AppDir/bin`. `deb-files` also takes `trees`: `{source, target}` directories staged at an AppDir path of their own — outside `bin/` and the paths the pack stages own (`shared/`, `sharun`, `dash`, `AppRun*`, `.env`) — for an app that resolves its data elsewhere (a Tauri payload reads `../lib/<product name>` beside its launcher). `tarball-tree` stages a tarball tree either at the AppDir root (`target: "root"`, the default) so a bundle's own `bin/`, `libexec/`, `lib/` and `share/` keep the relative paths its binaries resolve (`$ORIGIN/../lib`, the CLI's `../libexec/zed-editor`), or into `AppDir/bin` (`target: "bin"`) for a flat application tarball. `root` names the directory inside the tarball; when absent, the tarball must contain exactly one top-level directory. `exclude` skips top-level names/globs while staging (ThinkRail skips the desktop entry its bundle ships, whose `Exec=` the pipeline renders itself). `font-files` is the font app's payload: the archive entries the cask installs, one `font` stanza each, as basenames with a font extension. Nothing is staged into an AppDir, because a font app has none. |
 | `icon` | Icon path plus its hicolor directory: a `WxH` size for a raster icon, or `scalable` for an SVG. `base: "payload"` (default) resolves the path inside the extracted payload; `base: "app"` resolves a repo-owned icon under the app directory, for a payload that ships none; no app in the tap needs it today. The staged icon keeps the source file's extension. |
 | `desktopTemplate` | Desktop entry template, relative to the app dir. |
 | `caskDesktopEntry` | Optional `{from, exec}`: instead of writing a generated entry, the cask rewrites the `Exec=` line of the desktop entry the payload ships and installs that file (Zed's `share/applications/dev.zed.Zed.desktop`), so `Name=`, `Comment=` and `Icon=` come from upstream. `from` is payload-relative; `exec` must be one `Exec=<command>` line. |
@@ -145,7 +147,9 @@ a candidate, because this pipeline cannot unpack one.
 ## `fbr` CLI
 
 ```
-fbr list-apps [--json]                       app ids
+fbr list-apps [--json] [--kind appimage|font]
+                                             app ids; --kind filters to the
+                                             apps with (or without) a build
 fbr resolve-app --name X                     app name -> app id
 fbr descriptor --app X [--field a.b]         validated descriptor (or one field)
 fbr descriptor-schema                        JSON Schema for app.json (editor validation)
@@ -177,7 +181,8 @@ fbr retry-plan --reports-dir D --attempt N
 fbr cask --action read|set-version|check     read, re-pin or check casks
      [--app X] [--tap T] [--version V]       set-version takes --version plus the
      [--sha256-x86-64 H] [--sha256-arm-64 H] checksum of each architecture the
-                                             descriptor ships
+     [--sha256 H]                            descriptor ships; an arch-independent
+                                             font cask pins one --sha256 instead
 fbr release-prune --prefix P --keep N TAGS   stale release versions to prune, oldest first
 fbr release-notes --app X --asset-dir D      release-notes markdown
      [--upstream arch=SHA=URL]... [--output F]
@@ -320,6 +325,79 @@ Each check lives in one place:
 
 Nothing else — the build matrix and the dispatch route read the descriptor
 directory.
+
+## Font apps
+
+A `"kind": "font"` descriptor packages a font family the way Homebrew's own
+`font-*` casks do: the cask points at an upstream release archive and names the
+entries it installs. There is no payload to stage, no AppDir, no AppImage and no
+build, so `list-apps --kind appimage` is what the build matrix and the dispatch
+plan read, and `fbr descriptor-env`, `resolve`, `gate`, `neutralize`,
+`render-desktop` and `build-appimage.sh` refuse a font app by name rather than
+running against fields it does not carry.
+
+```json
+{
+  "kind": "font",
+  "id": "font-maple-mono-normal-nl-nf-mono",
+  "cask": "font-maple-mono-normal-nl-nf-mono",
+  "appName": "Maple Mono Normal NL NFMono",
+  "homepage": "https://font.subf.dev/en/",
+  "channel": "prerelease",
+  "artifact": {
+    "kind": "github-release",
+    "repository": "https://api.github.com/repos/subframe7536/maple-font",
+    "assetNameTemplate": "MapleMonoNormalNL-NFMono-unhinted.zip",
+    "tagPrefix": "v",
+    "packageName": "maple-mono"
+  },
+  "payload": { "kind": "font-files", "files": ["MapleMonoNormalNL-NFM-Regular.ttf"] }
+}
+```
+
+What differs from an AppImage app:
+
+- **The token carries Homebrew's `font-` prefix**, because that is what a font
+cask is named upstream and a future official cask then supersedes this one by
+token rather than beside it. The id, the cask, the directory and the descriptor
+`cask` are still one string.
+- **A fixed asset name is expected.** Font archives are usually not
+version-stamped, so the template may carry no placeholder; the release tag in
+the URL is the pin. An `{arch}` or `{appimage_arch}` token is refused, because
+the same file serves every architecture.
+- **The cask pins one `sha256` and no `depends_on arch`.** `checkCask` asserts
+that, and refuses `app_image`, `binary` and `postflight_steps` on a font cask.
+- **`channel` is the reminder.** `"prerelease"` renders a cask that explains the
+pin in `caveats` and skips `livecheck`, so nothing proposes the older stable
+release; `"stable"` refuses both and requires a livecheck block. Flipping the
+field without the cask fails `fbr cask --action check`, and so does the reverse.
+
+### Pinning and re-pinning
+
+A font cask is re-pinned by hand: no release is published here, so nothing else
+writes its version. Take the digest from the release rather than typing it —
+`fbr resolve --metadata-only` fetches the release's own SHA-256 and size for the
+requested version — then hand it to `set-version`:
+
+```sh
+bun packaging/bin/fbr.ts resolve --app <app> \
+  --requested-version 8.0-beta.4 --output-dir /tmp/font --metadata /tmp/font/m.json \
+  --metadata-only
+bun packaging/bin/fbr.ts metadata --file /tmp/font/m.json --field sha256
+bun packaging/bin/fbr.ts cask --action set-version --app <app> \
+  --version 8.0-beta.4 --sha256 <digest>
+```
+
+`resolve` refuses `--arch` for a font app: the archive is the same file on every
+architecture, so there is nothing to choose, and `fbr resolve` selects the
+release marked prerelease only because the descriptor's `channel` says so. Nor
+does it download the archive: `--metadata-only` reads the release's published
+SHA-256 and size, which is exactly what the cask pin needs.
+
+When the pinned family reaches stable, do the same with the stable version and
+flip `channel` to `"stable"`: the caveats and the `livecheck` skip come out of
+the cask in the same change. If Homebrew ships the variant itself by then, drop
+the cask and point at theirs instead.
 
 ## Build model
 

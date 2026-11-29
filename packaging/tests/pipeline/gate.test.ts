@@ -4,7 +4,7 @@ import { isNewer, planGate } from "../../lib/pipeline/gate.ts";
 import type { CaskState } from "../../lib/pipeline/cask.ts";
 
 function cask(version: string): CaskState {
-  return { version, sha256: { amd64: "a".repeat(64), arm64: "b".repeat(64) } };
+  return { kind: "appimage", version, sha256: { amd64: "a".repeat(64), arm64: "b".repeat(64) } };
 }
 
 function gate(input: {

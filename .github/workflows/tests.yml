@@ -114,8 +114,9 @@ jobs:
         env:
           TAP_REPO: ${{ github.repository }}
         run: |
-          # Every descriptor, its env/output projections, the JSON Schema
-          # command, and every cask against its app.json. No AppImage build.
+          # Every descriptor validates, its env/output projections for every
+          # AppImage app, the JSON Schema command, and every cask against its
+          # app.json. No AppImage build.
           cd "$(brew --repository "$TAP_REPO")"
           bun run check:tools
 

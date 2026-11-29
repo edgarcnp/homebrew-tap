@@ -17,6 +17,8 @@ import {
   UpstreamUnavailableError,
 } from "../lib/core/errors.ts";
 
+const FONT_APP = "font-maple-mono-normal-nl-nf-mono";
+
 // The workflows call fbr with exact flag shapes; these tests run the real
 // entry point so a flag contract change cannot ship without CI noticing. The
 // wrapper registers typia's transform before the CLI's module graph loads.
@@ -51,13 +53,74 @@ describe("fbr CLI contract", () => {
     assert.deepEqual(JSON.parse(json.stdout), expected);
   });
 
+  it("filters the app list by kind, so the build matrix never names a font", () => {
+    const appimage = fbr(["list-apps", "--kind", "appimage", "--json"]);
+    assert.equal(appimage.status, 0, appimage.stderr);
+    const buildable = JSON.parse(appimage.stdout) as string[];
+    assert.deepEqual(buildable, listApps("appimage"));
+    assert.ok(!buildable.includes(FONT_APP));
+
+    const fonts = fbr(["list-apps", "--kind", "font", "--json"]);
+    assert.equal(fonts.status, 0, fonts.stderr);
+    assert.deepEqual(JSON.parse(fonts.stdout), listApps("font"));
+    assert.ok((JSON.parse(fonts.stdout) as string[]).includes(FONT_APP));
+
+    const bad = fbr(["list-apps", "--kind", "deb"]);
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /--kind must be appimage or font/);
+  });
+
+  it("refuses the build-scoped commands for a font app", () => {
+    const env = fbr(["descriptor-env", "--app", FONT_APP]);
+    assert.equal(env.status, 1);
+    assert.match(env.stderr, /is a font app: it has no AppImage build/);
+
+    const resolved = fbr([
+      "resolve", "--app", FONT_APP, "--arch", "amd64",
+      "--requested-version", "8.0-beta.4", "--output-dir", os.tmpdir(),
+      "--metadata", path.join(os.tmpdir(), "m.json"),
+    ]);
+    assert.equal(resolved.status, 2);
+    assert.match(resolved.stderr, /--arch is unexpected for the arch-independent/);
+  });
+
+  it("pins a font cask with one checksum and rejects the per-arch flags", () => {
+    const tap = fs.mkdtempSync(path.join(os.tmpdir(), "fbr-font-tap-"));
+    try {
+      fs.mkdirSync(path.join(tap, "Casks"));
+      const cask = path.join(tap, "Casks", `${FONT_APP}.rb`);
+      fs.copyFileSync(path.join(REPO_ROOT, "Casks", `${FONT_APP}.rb`), cask);
+
+      const pinned = fbr([
+        "cask", "--action", "set-version", "--app", FONT_APP, "--tap", tap,
+        "--version", "8.0", "--sha256", "d".repeat(64),
+      ]);
+      assert.equal(pinned.status, 0, pinned.stderr);
+      const written = fs.readFileSync(cask, "utf8");
+      assert.match(written, /^ {2}version "8\.0"$/m);
+      assert.match(written, new RegExp(`^ {2}sha256 "d{64}"$`, "m"));
+
+      const arch = fbr([
+        "cask", "--action", "set-version", "--app", FONT_APP, "--tap", tap,
+        "--version", "8.1", "--sha256-x86-64", "e".repeat(64),
+      ]);
+      assert.equal(arch.status, 2);
+      assert.match(arch.stderr, /--sha256-x86-64 is unexpected for the arch-independent/);
+    } finally {
+      fs.rmSync(tap, { recursive: true, force: true });
+    }
+  });
+
   it("prints the descriptor JSON Schema for editors", () => {
     const result = fbr(["descriptor-schema"]);
     assert.equal(result.status, 0, result.stderr);
     const schema = JSON.parse(result.stdout) as {
-      properties?: Record<string, unknown>;
+      oneOf?: Array<{ properties?: Record<string, unknown> }>;
     };
-    assert.ok(schema.properties?.["artifact"]);
+    // One branch per kind: an editor completes an AppImage descriptor and a
+    // font descriptor from the same generated schema.
+    assert.equal(schema.oneOf?.length, 2);
+    assert.ok(schema.oneOf.some((branch) => branch.properties?.["artifact"] !== undefined));
   });
 
   it("resolves an app name the way the build plan calls it", () => {

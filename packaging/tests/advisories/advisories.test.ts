@@ -85,9 +85,12 @@ describe("github-release artifact", () => {
     assert.equal(payloadExtension("stable-linux-x64-ThinkRail-0.4.0.tar.zst"), ".tar.zst");
     assert.equal(payloadExtension("pi-desktop_1.0.0_amd64.deb"), ".deb");
     assert.equal(payloadExtension("WFHelper-2.1.0.AppImage"), ".AppImage");
+    // A .zip is the font archive the cask installs; anything else is a layout
+    // this pipeline cannot handle.
+    assert.equal(payloadExtension("MapleMonoNormalNL-NFMono-unhinted.zip"), ".zip");
     assert.throws(
-      () => payloadExtension("zed-linux-x86_64.zip"),
-      /not a \.deb, \.AppImage or tarball payload/,
+      () => payloadExtension("zed-linux-x86_64.rpm"),
+      /not a \.deb, \.AppImage, tarball or \.zip payload/,
     );
   });
 

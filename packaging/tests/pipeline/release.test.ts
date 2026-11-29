@@ -3,14 +3,14 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import { loadDescriptor } from "../../lib/descriptor/index.ts";
+import { loadAppImageDescriptor } from "../../lib/descriptor/index.ts";
 import { sha256Hex } from "../../lib/core/http.ts";
 import { planReleasePrune, renderReleaseNotes } from "../../lib/pipeline/release.ts";
-import type { AppDescriptor } from "../../lib/descriptor/app.ts";
+import type { AppImageDescriptor } from "../../lib/descriptor/app.ts";
 
 // Every shipped cask is amd64-only, so the dual-arch walk (both assets, both
 // pins) is exercised with a synthetic descriptor instead of a real app.
-const descriptor: AppDescriptor = { ...loadDescriptor("vscode"), architectures: ["amd64", "arm64"] };
+const descriptor: AppImageDescriptor = { ...loadAppImageDescriptor("vscode"), architectures: ["amd64", "arm64"] };
 
 function withAssets(files: Record<string, string>, run: (dir: string) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fbr-release-"));

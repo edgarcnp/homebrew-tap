@@ -2,7 +2,7 @@
 // $GITHUB_ENV and $GITHUB_OUTPUT. Nested blocks stay in the descriptor and are
 // read by the CLI or jq, not flattened here.
 
-import type { AppDescriptor } from "./app.ts";
+import type { AppImageDescriptor } from "./app.ts";
 
 export interface DescriptorExport {
   id: string;
@@ -20,7 +20,7 @@ export interface DescriptorExport {
   architectures: string;
 }
 
-export function descriptorExport(descriptor: AppDescriptor): DescriptorExport {
+export function descriptorExport(descriptor: AppImageDescriptor): DescriptorExport {
   return {
     id: descriptor.id,
     name: descriptor.appName,
@@ -40,7 +40,7 @@ export function descriptorExport(descriptor: AppDescriptor): DescriptorExport {
 // KEY=VALUE lines for CI: `env` (uppercase) goes to $GITHUB_ENV for shell
 // steps, `output` (lowercase) to $GITHUB_OUTPUT, which cannot read env.
 export function descriptorLines(
-  descriptor: AppDescriptor,
+  descriptor: AppImageDescriptor,
   format: "env" | "output" = "env",
 ): string[] {
   const values = descriptorExport(descriptor);

@@ -2,12 +2,22 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import { descriptorLines, listApps, loadDescriptor, resolveApp, validateDescriptor } from "../../lib/descriptor/index.ts";
+import {
+  descriptorLines,
+  listApps,
+  loadAppImageDescriptor,
+  loadDescriptor,
+  resolveApp,
+  validateDescriptor,
+} from "../../lib/descriptor/index.ts";
+import type { AppImageDescriptor } from "../../lib/descriptor/app.ts";
 import { descriptorPath } from "../../lib/core/paths.ts";
 import { APP_ID } from "../../lib/core/patterns.ts";
 import { descriptorJsonSchema } from "../../lib/descriptor/schema.ts";
 
 const APPS = listApps();
+// The AppImage-specific assertions below read fields only that kind carries.
+const APP_IMAGE_APPS = listApps("appimage");
 
 function rawDescriptor(app: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(descriptorPath(app), "utf8")) as Record<string, unknown>;
@@ -17,6 +27,15 @@ function mutated(app: string, mutate: (copy: Record<string, unknown>) => void): 
   const copy = structuredClone(rawDescriptor(app));
   mutate(copy);
   return copy;
+}
+
+// Most assertions below read fields only an AppImage descriptor carries; the
+// font kind has its own suite (tests/pipeline/font.test.ts).
+function validateAppImage(raw: unknown, expectedId: string): AppImageDescriptor {
+  const descriptor = validateDescriptor(raw, expectedId);
+  assert.equal(descriptor.kind, "appimage");
+  if (descriptor.kind !== "appimage") throw new Error("expected an AppImage descriptor");
+  return descriptor;
 }
 
 function nested(source: Record<string, unknown>, key: string): Record<string, unknown> {
@@ -36,19 +55,22 @@ describe("descriptor loading", () => {
     assert.equal(resolveApp("opencode-desktop"), "opencode-desktop");
     assert.equal(resolveApp("gitcomet"), "gitcomet");
     assert.equal(resolveApp("vscode"), "vscode");
-    // Every app's id, cask token and asset prefix are one name.
+    // Every app's id and cask token are one name; an AppImage app also
+    // releases under that name, so its asset prefix joins them.
     for (const id of APPS) {
       const descriptor = loadDescriptor(id);
       assert.equal(descriptor.cask, id);
-      assert.equal(descriptor.assetPrefix, id);
       assert.equal(resolveApp(descriptor.cask), id);
+    }
+    for (const id of APP_IMAGE_APPS) {
+      assert.equal(loadAppImageDescriptor(id).assetPrefix, id);
     }
     assert.equal(resolveApp("nope"), undefined);
   });
 
-  it("loads every app descriptor", () => {
-    for (const app of APPS) {
-      const descriptor = loadDescriptor(app);
+  it("loads every AppImage app descriptor", () => {
+    for (const app of APP_IMAGE_APPS) {
+      const descriptor = loadAppImageDescriptor(app);
       assert.equal(descriptor.id, app);
       assert.ok(descriptor.binaryTargets.length > 0);
       assert.equal(descriptor.sourceDir, `packaging/apps/${app}`);
@@ -61,7 +83,7 @@ describe("descriptor loading", () => {
     // "Permission denied" before any stage runs. A local run invoking
     // `bash packaging/apps/<app>/build.sh` never touches the bit, which is why
     // the check is here rather than in the pipeline.
-    for (const app of APPS) {
+    for (const app of APP_IMAGE_APPS) {
       const shim = path.join(path.dirname(descriptorPath(app)), "build.sh");
       assert.ok(fs.statSync(shim).mode & 0o111, `${app}: build.sh is not executable`);
     }
@@ -69,18 +91,31 @@ describe("descriptor loading", () => {
 
   it("renders the descriptor type as JSON Schema", () => {
     // The schema is generated from AppDescriptorInput, so it cannot drift from
-    // the validator the CLI runs. Editors use it for app.json completion.
+    // the validator the CLI runs. Editors use it for app.json completion; one
+    // branch per kind, discriminated by `kind`.
     const schema = descriptorJsonSchema() as {
-      properties?: Record<string, unknown>;
+      oneOf?: Array<{ properties?: Record<string, unknown> }>;
     };
-    assert.ok(schema.properties?.["artifact"], "schema must describe artifact");
-    assert.ok(schema.properties["payload"], "schema must describe payload");
-    assert.ok(schema.properties["id"], "schema must describe id");
+    const branches = schema.oneOf ?? [];
+    assert.equal(branches.length, 2, "one branch per descriptor kind");
+    for (const branch of branches) {
+      assert.ok(branch.properties?.["artifact"], "schema must describe artifact");
+      assert.ok(branch.properties["payload"], "schema must describe payload");
+      assert.ok(branch.properties["id"], "schema must describe id");
+    }
+    assert.ok(
+      branches.some((branch) => branch.properties?.["buildCommand"] !== undefined),
+      "the AppImage branch describes its build inputs",
+    );
+    assert.ok(
+      branches.some((branch) => branch.properties?.["homepage"] !== undefined),
+      "the font branch describes the cask stanzas it renders",
+    );
   });
 
   it("rejects unknown apps and missing descriptors", () => {
     assert.throws(() => loadDescriptor("nope"), /Unknown app/);
-    assert.throws(() => loadDescriptor("../etc"), /Invalid app name/);
+    assert.throws(() => loadAppImageDescriptor("../etc"), /Invalid app name/);
   });
 
   it("enforces the API's app-id shape for the id, cask and asset prefix", () => {
@@ -92,9 +127,9 @@ describe("descriptor loading", () => {
     for (const app of APPS) {
       assert.ok(APP_ID.test(app), `${app} must match the API's app id`);
     }
-    assert.throws(() => loadDescriptor("VSCode"), /Invalid app name/);
-    assert.throws(() => loadDescriptor("opencode_desktop"), /Invalid app name/);
-    assert.throws(() => loadDescriptor(`a${"b".repeat(64)}`), /Invalid app name/);
+    assert.throws(() => loadAppImageDescriptor("VSCode"), /Invalid app name/);
+    assert.throws(() => loadAppImageDescriptor("opencode_desktop"), /Invalid app name/);
+    assert.throws(() => loadAppImageDescriptor(`a${"b".repeat(64)}`), /Invalid app name/);
   });
 
   it("rejects an app id the API's discovery would skip, even when the directory agrees", () => {
@@ -124,7 +159,7 @@ describe("descriptor loading", () => {
 
 describe("descriptor contents (regression against the previous per-app scripts)", () => {
   it("keeps vscode's JSON asset, tarball staging and updater neutralization", () => {
-    const descriptor = loadDescriptor("vscode");
+    const descriptor = loadAppImageDescriptor("vscode");
     assert.equal(descriptor.artifact.kind, "json-asset");
     if (descriptor.artifact.kind === "json-asset") {
       assert.equal(
@@ -152,7 +187,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   });
 
   it("keeps opencode-desktop's update-manifest, required feed removal and warning-level scan", () => {
-    const descriptor = loadDescriptor("opencode-desktop");
+    const descriptor = loadAppImageDescriptor("opencode-desktop");
     assert.equal(descriptor.artifact.kind, "update-manifest");
     if (descriptor.artifact.kind === "update-manifest") {
       assert.equal(
@@ -175,7 +210,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   });
 
   it("keeps gitcomet's release .deb and its payload icon", () => {
-    const descriptor = loadDescriptor("gitcomet");
+    const descriptor = loadAppImageDescriptor("gitcomet");
     assert.equal(descriptor.artifact.kind, "github-release");
     if (descriptor.artifact.kind === "github-release") {
       assert.equal(descriptor.artifact.repository, "https://api.github.com/repos/Auto-Explore/GitComet");
@@ -205,7 +240,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   });
 
   it("keeps little-genius' avakot artifact, file list and error-level scan", () => {
-    const descriptor = loadDescriptor("little-genius");
+    const descriptor = loadAppImageDescriptor("little-genius");
     assert.equal(descriptor.artifact.kind, "avakot");
     assert.deepEqual(descriptor.architectures, ["amd64"]);
     assert.deepEqual(descriptor.binaryTargets, ["little-genius", "lg-linux-compat"]);
@@ -230,7 +265,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   });
 
   it("keeps wfhelper's AppImage artifact, tree staging and required feed removal", () => {
-    const descriptor = loadDescriptor("wfhelper");
+    const descriptor = loadAppImageDescriptor("wfhelper");
     assert.equal(descriptor.artifact.kind, "github-release");
     assert.equal(
       descriptor.artifact.kind === "github-release" ? descriptor.artifact.assetNameTemplate : "",
@@ -258,7 +293,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   });
 
   it("keeps zed's bundle tarball layout and tarball artifact", () => {
-    const descriptor = loadDescriptor("zed");
+    const descriptor = loadAppImageDescriptor("zed");
     assert.equal(descriptor.artifact.kind, "github-release");
     assert.equal(
       descriptor.artifact.kind === "github-release" ? descriptor.artifact.assetNameTemplate : "",
@@ -280,7 +315,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   });
 
   it("keeps thinkrail's zstd bundle, layout links and updater patch", () => {
-    const descriptor = loadDescriptor("thinkrail");
+    const descriptor = loadAppImageDescriptor("thinkrail");
     assert.equal(descriptor.artifact.kind, "github-release");
     if (descriptor.artifact.kind === "github-release") {
       assert.equal(descriptor.artifact.repository, "https://api.github.com/repos/JetBrains/thinkrail");
@@ -340,7 +375,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   });
 
   it("validates a payload-owned cask desktop entry", () => {
-    const descriptor = loadDescriptor("zed");
+    const descriptor = loadAppImageDescriptor("zed");
     assert.deepEqual(descriptor.caskDesktopEntry, {
       from: "share/applications/dev.zed.Zed.desktop",
       exec: "Exec=zed",
@@ -349,7 +384,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
     const assertRejects = (entry: unknown, expected: RegExp): void => {
       assert.throws(
         () =>
-          validateDescriptor(
+          validateAppImage(
             mutated("zed", (copy) => {
               copy["caskDesktopEntry"] = entry;
             }),
@@ -374,12 +409,12 @@ describe("descriptor contents (regression against the previous per-app scripts)"
 
   it("validates an optional desktop id that renames the entry and the icon", () => {
     // Absent means the cask token stands, which is every app in the tap.
-    assert.equal(loadDescriptor("gitcomet").desktopId, undefined);
+    assert.equal(loadAppImageDescriptor("gitcomet").desktopId, undefined);
 
     const assertRejects = (value: unknown, expected: RegExp): void => {
       assert.throws(
         () =>
-          validateDescriptor(
+          validateAppImage(
             mutated("gitcomet", (copy) => {
               copy["desktopId"] = value;
             }),
@@ -397,7 +432,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   it("pairs a zstd tarball container with a tarball-tree payload", () => {
     // ThinkRail publishes its desktop bundle zstd-compressed; `tar -f` reads
     // that like any other tarball, so the container is a tarball too.
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("zed", (copy) => {
         nested(copy, "artifact")["assetNameTemplate"] =
           "stable-linux-x64-ThinkRail-{version}.tar.zst";
@@ -435,7 +470,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
     );
     // An omitted root is valid: the pipeline uses the tarball's single
     // top-level directory.
-    const withoutRoot = validateDescriptor(
+    const withoutRoot = validateAppImage(
       mutated("thinkrail", (copy) => {
         delete nested(copy, "payload")["root"];
       }),
@@ -486,7 +521,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
 
     // A target outside bin/ is accepted and survives the validated descriptor,
     // where the pack stage resolves it against the AppDir.
-    const accepted = validateDescriptor(
+    const accepted = validateAppImage(
       withTrees([{ source: "usr/lib/app", target: "lib/app" }]),
       "little-genius",
     );
@@ -537,7 +572,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
         nested(copy, "quickSharun")["targets"] = targets;
       });
 
-    const accepted = validateDescriptor(
+    const accepted = validateAppImage(
       withTargets(["lib/app/resources/node/node"]),
       "little-genius",
     );
@@ -556,7 +591,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   });
 
   it("keeps firefox's signed release tarball, flat staging and codec dlopens", () => {
-    const descriptor = loadDescriptor("firefox");
+    const descriptor = loadAppImageDescriptor("firefox");
     assert.equal(descriptor.artifact.kind, "mozilla-release");
     if (descriptor.artifact.kind === "mozilla-release") {
       assert.equal(
@@ -639,14 +674,14 @@ describe("descriptor contents (regression against the previous per-app scripts)"
 
 describe("quick-sharun configuration", () => {
   it("deploys fix-namespaces for every app", () => {
-    for (const app of APPS) {
-      const quickSharun = loadDescriptor(app).quickSharun;
+    for (const app of APP_IMAGE_APPS) {
+      const quickSharun = loadAppImageDescriptor(app).quickSharun;
       assert.deepEqual(quickSharun.hooks, ["fix-namespaces.hook"]);
     }
   });
 
   it("accepts verbatim environment variables", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         copy["quickSharun"] = {
           hooks: ["fix-namespaces.hook", "vulkan-check.hook"],
@@ -662,7 +697,7 @@ describe("quick-sharun configuration", () => {
   });
 
   it("defaults to an empty configuration when the block is absent", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         delete copy["quickSharun"];
       }),
@@ -713,7 +748,7 @@ describe("quick-sharun configuration", () => {
 
 describe("host helpers", () => {
   it("omits the field when the block is absent", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         delete copy["hostHelpers"];
       }),
@@ -723,7 +758,7 @@ describe("host helpers", () => {
   });
 
   it("accepts AppDir paths under bin/", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         copy["hostHelpers"] = ["bin/resources/server", "bin/helper"];
       }),
@@ -798,7 +833,7 @@ describe("host helpers", () => {
 
 describe("extra files", () => {
   it("omits the field when the block is absent", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         delete copy["extraFiles"];
       }),
@@ -808,7 +843,7 @@ describe("extra files", () => {
   });
 
   it("accepts source/target pairs", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         copy["extraFiles"] = [
           { source: "templates/prefs.js", target: "bin/defaults/pref/prefs.js" },
@@ -882,7 +917,7 @@ describe("extra files", () => {
 
 describe("AppDir links", () => {
   it("omits the field when the block is absent", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         delete copy["appDirLinks"];
       }),
@@ -892,7 +927,7 @@ describe("AppDir links", () => {
   });
 
   it("accepts link/target pairs", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         copy["appDirLinks"] = [{ link: "resources", target: "bin/resources" }];
       }),
@@ -970,7 +1005,7 @@ describe("AppDir links", () => {
 
 describe("smoke exceptions", () => {
   it("omits the field when the block is absent", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         delete copy["smoke"];
       }),
@@ -980,7 +1015,7 @@ describe("smoke exceptions", () => {
   });
 
   it("accepts a defunct process name", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         copy["smoke"] = { ignoreDefunct: ["sh", "Xvfb"] };
       }),
@@ -993,7 +1028,7 @@ describe("smoke exceptions", () => {
     const assertRejects = (block: unknown, expected: RegExp): void => {
       assert.throws(
         () =>
-          validateDescriptor(
+          validateAppImage(
             mutated("vscode", (copy) => {
               copy["smoke"] = block;
             }),
@@ -1013,48 +1048,48 @@ describe("smoke exceptions", () => {
 
 describe("release watch", () => {
   it("loads each app's watch block", () => {
-    assert.deepEqual(loadDescriptor("vscode").watch, {
+    assert.deepEqual(loadAppImageDescriptor("vscode").watch, {
       feedUrl: "https://update.code.visualstudio.com/api/update/linux-x64/stable/latest",
       format: "json",
       versionField: "productVersion",
       versionPattern: "^(\\d+\\.\\d+\\.\\d+)$",
       repo: "microsoft/vscode",
     });
-    assert.deepEqual(loadDescriptor("opencode-desktop").watch, {
+    assert.deepEqual(loadAppImageDescriptor("opencode-desktop").watch, {
       feedUrl: "https://opencode.ai/update/api/latest/desktop/opencode",
       format: "json",
       versionField: "version",
       versionPattern: "^(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
       repo: "anomalyco/opencode",
     });
-    assert.deepEqual(loadDescriptor("gitcomet").watch, {
+    assert.deepEqual(loadAppImageDescriptor("gitcomet").watch, {
       feedUrl: "https://api.github.com/repos/Auto-Explore/GitComet/releases/latest",
       format: "json",
       versionField: "tag_name",
       versionPattern: "^v(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
       repo: "Auto-Explore/GitComet",
     });
-    assert.deepEqual(loadDescriptor("little-genius").watch, {
+    assert.deepEqual(loadAppImageDescriptor("little-genius").watch, {
       feedUrl: "https://api.avakot.org/lg/manifest.json",
       format: "json",
       versionField: "version",
       versionPattern: "^(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
     });
-    assert.deepEqual(loadDescriptor("wfhelper").watch, {
+    assert.deepEqual(loadAppImageDescriptor("wfhelper").watch, {
       feedUrl: "https://api.github.com/repos/WFHelper/WFHelper/releases/latest",
       format: "json",
       versionField: "tag_name",
       versionPattern: "^v(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
       repo: "WFHelper/WFHelper",
     });
-    assert.deepEqual(loadDescriptor("artcraft-launcher").watch, {
+    assert.deepEqual(loadAppImageDescriptor("artcraft-launcher").watch, {
       feedUrl: "https://api.github.com/repos/storytold/craft-launcher/releases/latest",
       format: "json",
       versionField: "tag_name",
       versionPattern: "^v(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
       repo: "storytold/craft-launcher",
     });
-    assert.deepEqual(loadDescriptor("zed").watch, {
+    assert.deepEqual(loadAppImageDescriptor("zed").watch, {
       feedUrl: "https://api.github.com/repos/zed-industries/zed/releases/latest",
       format: "json",
       versionField: "tag_name",
@@ -1079,7 +1114,7 @@ describe("release watch", () => {
       zed: ["v1.30.2", "1.30.2"],
     };
     for (const [app, [value, version]] of Object.entries(values)) {
-      const watch = loadDescriptor(app).watch;
+      const watch = loadAppImageDescriptor(app).watch;
       assert.ok(watch !== undefined, `${app} must declare a watch block`);
       assert.equal(new RegExp(watch.versionPattern).exec(value)?.[1], version);
     }
@@ -1092,7 +1127,7 @@ describe("release watch", () => {
     // second entry to fall back to, so a stable release whose name matched
     // would read as no entry forever.
     for (const app of ["gitcomet", "artcraft-launcher"]) {
-      assert.equal(loadDescriptor(app).watch?.skipPattern, undefined, app);
+      assert.equal(loadAppImageDescriptor(app).watch?.skipPattern, undefined, app);
     }
   });
 });
@@ -1100,30 +1135,30 @@ describe("release watch", () => {
 describe("descriptor validation", () => {
   it("rejects an id that does not match the directory", () => {
     assert.throws(
-      () => validateDescriptor(mutated("vscode", (copy) => { copy["id"] = "code"; }), "vscode"),
+      () => validateAppImage(mutated("vscode", (copy) => { copy["id"] = "code"; }), "vscode"),
       /does not match directory/,
     );
   });
 
   it("rejects missing, empty and unsafe fields", () => {
     assert.throws(
-      () => validateDescriptor(mutated("vscode", (copy) => { delete copy["appName"]; }), "vscode"),
+      () => validateAppImage(mutated("vscode", (copy) => { delete copy["appName"]; }), "vscode"),
       /appName: Invalid input: expected string/,
     );
     assert.throws(
-      () => validateDescriptor(mutated("vscode", (copy) => { copy["sourceDir"] = "/etc"; }), "vscode"),
+      () => validateAppImage(mutated("vscode", (copy) => { copy["sourceDir"] = "/etc"; }), "vscode"),
       /must be a repository-relative path/,
     );
     assert.throws(
-      () => validateDescriptor(mutated("vscode", (copy) => { copy["sourceDir"] = "../../etc"; }), "vscode"),
+      () => validateAppImage(mutated("vscode", (copy) => { copy["sourceDir"] = "../../etc"; }), "vscode"),
       /must be a repository-relative path/,
     );
     assert.throws(
-      () => validateDescriptor(mutated("vscode", (copy) => { copy["binaryTargets"] = []; }), "vscode"),
+      () => validateAppImage(mutated("vscode", (copy) => { copy["binaryTargets"] = []; }), "vscode"),
       /binaryTargets: Too small/,
     );
     assert.throws(
-      () => validateDescriptor(mutated("vscode", (copy) => { copy["tagPrefix"] = "bad prefix"; }), "vscode"),
+      () => validateAppImage(mutated("vscode", (copy) => { copy["tagPrefix"] = "bad prefix"; }), "vscode"),
       /tagPrefix: must be a safe reference/,
     );
   });
@@ -1139,8 +1174,8 @@ describe("descriptor validation", () => {
         ),
       /assetPrefix \(code\) must equal cask \(vscode\)/,
     );
-    for (const app of APPS) {
-      const descriptor = loadDescriptor(app);
+    for (const app of APP_IMAGE_APPS) {
+      const descriptor = loadAppImageDescriptor(app);
       assert.equal(descriptor.assetPrefix, descriptor.cask);
     }
   });
@@ -1226,7 +1261,7 @@ describe("descriptor validation", () => {
 
   it("accepts a release tag prefix with + and rejects empty patch targets", () => {
     assert.doesNotThrow(() =>
-      validateDescriptor(
+      validateAppImage(
         mutated("vscode", (copy) => {
           copy["tagPrefix"] = "v+";
         }),
@@ -1264,7 +1299,7 @@ describe("descriptor validation", () => {
     for (const kind of ["apt", "cdn-redirect", "electron-feed"]) {
       assert.throws(
         () =>
-          validateDescriptor(
+          validateAppImage(
             mutated("vscode", (copy) => {
               nested(copy, "artifact")["kind"] = kind;
             }),
@@ -1428,7 +1463,7 @@ describe("descriptor validation", () => {
   });
 
   it("accepts a scalable svg icon", () => {
-    const descriptor = validateDescriptor(
+    const descriptor = validateAppImage(
       mutated("vscode", (copy) => {
         const icon = nested(copy, "icon");
         icon["source"] = "usr/share/icons/hicolor/scalable/apps/vscode.svg";
@@ -1450,17 +1485,17 @@ describe("descriptor validation", () => {
 
   it("defaults to dual-arch and rejects bad architecture lists", () => {
     const without = mutated("vscode", (copy) => { delete copy["architectures"]; });
-    assert.deepEqual(validateDescriptor(without, "vscode").architectures, ["amd64", "arm64"]);
+    assert.deepEqual(validateAppImage(without, "vscode").architectures, ["amd64", "arm64"]);
     assert.throws(
-      () => validateDescriptor(mutated("vscode", (copy) => { copy["architectures"] = []; }), "vscode"),
+      () => validateAppImage(mutated("vscode", (copy) => { copy["architectures"] = []; }), "vscode"),
       /architectures: Too small/,
     );
     assert.throws(
-      () => validateDescriptor(mutated("vscode", (copy) => { copy["architectures"] = ["riscv"]; }), "vscode"),
+      () => validateAppImage(mutated("vscode", (copy) => { copy["architectures"] = ["riscv"]; }), "vscode"),
       /architectures.*Invalid option/,
     );
     assert.throws(
-      () => validateDescriptor(mutated("vscode", (copy) => { copy["architectures"] = ["amd64", "amd64"]; }), "vscode"),
+      () => validateAppImage(mutated("vscode", (copy) => { copy["architectures"] = ["amd64", "amd64"]; }), "vscode"),
       /architectures\[1\] duplicates/,
     );
   });
@@ -1581,7 +1616,7 @@ describe("descriptor validation", () => {
     );
 
     const withoutWatch = mutated("vscode", (copy) => { delete copy["watch"]; });
-    assert.equal(validateDescriptor(withoutWatch, "vscode").watch, undefined);
+    assert.equal(validateAppImage(withoutWatch, "vscode").watch, undefined);
     const minimal = mutated("vscode", (copy) => {
       copy["watch"] = {
         feedUrl: "https://example.com/releases.atom",
@@ -1589,7 +1624,7 @@ describe("descriptor validation", () => {
         versionPattern: "^(\\d+)$",
       };
     });
-    assert.deepEqual(validateDescriptor(minimal, "vscode").watch, {
+    assert.deepEqual(validateAppImage(minimal, "vscode").watch, {
       feedUrl: "https://example.com/releases.atom",
       format: "atom",
       versionPattern: "^(\\d+)$",
@@ -1597,7 +1632,7 @@ describe("descriptor validation", () => {
   });
 
   it("validates the provider-specific avakot artifact", () => {
-    const descriptor = loadDescriptor("little-genius");
+    const descriptor = loadAppImageDescriptor("little-genius");
     assert.equal(descriptor.artifact.kind, "avakot");
     if (descriptor.artifact.kind === "avakot") {
       assert.equal(descriptor.artifact.repository, "https://api.avakot.org/lg/manifest.json");
@@ -1631,14 +1666,14 @@ describe("descriptor validation", () => {
       versionField: "version",
       versionPattern: "^(\\d+)$",
     };
-    assert.deepEqual(validateDescriptor(mutated("vscode", (copy) => { copy["watch"] = jsonWatch; }), "vscode").watch, jsonWatch);
+    assert.deepEqual(validateAppImage(mutated("vscode", (copy) => { copy["watch"] = jsonWatch; }), "vscode").watch, jsonWatch);
     // Every descriptor declares its format; only json demands a version field.
     const atomWatch = {
       feedUrl: "https://example.com/releases.atom",
       format: "atom",
       versionPattern: "^(\\d+)$",
     };
-    assert.deepEqual(validateDescriptor(mutated("vscode", (copy) => { copy["watch"] = atomWatch; }), "vscode").watch, atomWatch);
+    assert.deepEqual(validateAppImage(mutated("vscode", (copy) => { copy["watch"] = atomWatch; }), "vscode").watch, atomWatch);
     // The releases format pins the watch to the API's latest-release endpoint; a
     // trailing slash is allowed (the readers strip it).
     const releaseWatch = {
@@ -1646,9 +1681,9 @@ describe("descriptor validation", () => {
       format: "github-release",
       versionPattern: "^(\\d+)$",
     };
-    assert.deepEqual(validateDescriptor(mutated("vscode", (copy) => { copy["watch"] = releaseWatch; }), "vscode").watch, releaseWatch);
+    assert.deepEqual(validateAppImage(mutated("vscode", (copy) => { copy["watch"] = releaseWatch; }), "vscode").watch, releaseWatch);
     assert.deepEqual(
-      validateDescriptor(
+      validateAppImage(
         mutated("vscode", (copy) => { copy["watch"] = { ...releaseWatch, feedUrl: `${releaseWatch.feedUrl}/` }; }),
         "vscode",
       ).watch,
@@ -1676,7 +1711,7 @@ describe("descriptor validation", () => {
     ]) {
       assert.throws(
         () =>
-          validateDescriptor(
+          validateAppImage(
             mutated("vscode", (copy) => {
               copy["watch"] = { ...releaseWatch, feedUrl: refused };
             }),
@@ -1697,7 +1732,7 @@ describe("descriptor validation", () => {
       versionPattern: "^(\\d+)$",
     };
     assert.deepEqual(
-      validateDescriptor(mutated("vscode", (copy) => { copy["watch"] = tagWatch; }), "vscode").watch,
+      validateAppImage(mutated("vscode", (copy) => { copy["watch"] = tagWatch; }), "vscode").watch,
       tagWatch,
     );
     for (const refused of [
@@ -1706,7 +1741,7 @@ describe("descriptor validation", () => {
     ]) {
       assert.throws(
         () =>
-          validateDescriptor(
+          validateAppImage(
             mutated("vscode", (copy) => {
               copy["watch"] = { ...tagWatch, feedUrl: refused };
             }),
@@ -1827,15 +1862,15 @@ describe("descriptor validation", () => {
     );
     // Absent means on, and the descriptor a consumer reads says so: one
     // boolean rather than a value that is sometimes missing.
-    assert.equal(loadDescriptor("zed").waylandOnly, true);
-    assert.equal(loadDescriptor("thinkrail").waylandOnly, false);
+    assert.equal(loadAppImageDescriptor("zed").waylandOnly, true);
+    assert.equal(loadAppImageDescriptor("thinkrail").waylandOnly, false);
   });
 });
 
 describe("descriptor env and output lines", () => {
   it("emits the workflow variables", () => {
     const env = new Map(
-      descriptorLines(loadDescriptor("little-genius"), "env").map((line) => {
+      descriptorLines(loadAppImageDescriptor("little-genius"), "env").map((line) => {
         const [key = "", ...rest] = line.split("=");
         return [key, rest.join("=")] as [string, string];
       }),
@@ -1856,12 +1891,12 @@ describe("descriptor env and output lines", () => {
   });
 
   it("emits an empty build package list when an app declares none", () => {
-    const lines = descriptorLines(loadDescriptor("opencode-desktop"), "env");
+    const lines = descriptorLines(loadAppImageDescriptor("opencode-desktop"), "env");
     assert.ok(lines.includes("BUILD_PACKAGES="));
   });
 
   it("emits lowercase keys for job outputs", () => {
-    const littleGenius = loadDescriptor("little-genius");
+    const littleGenius = loadAppImageDescriptor("little-genius");
     const lines = descriptorLines(littleGenius, "output");
     assert.ok(lines.includes("id=little-genius"));
     assert.ok(lines.includes("cask=little-genius"));

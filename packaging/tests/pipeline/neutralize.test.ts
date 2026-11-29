@@ -7,7 +7,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { finalizeApp, isElf, neutralizeUpdater } from "../../lib/pipeline/neutralize.ts";
 import { APPS_DIR, PACKAGING_DIR } from "../../lib/core/paths.ts";
-import type { AppDescriptor } from "../../lib/descriptor/app.ts";
+import type { AppImageDescriptor } from "../../lib/descriptor/app.ts";
 import type { UpdaterConfig } from "../../lib/descriptor/updater.ts";
 
 const ENDPOINT = "update.code.visualstudio.com";
@@ -16,8 +16,9 @@ const ELF_MAGIC = Buffer.from([0x7f, 0x45, 0x4c, 0x46]);
 
 let appDir: string;
 
-function descriptorWith(updater: UpdaterConfig, id = "vscode"): AppDescriptor {
+function descriptorWith(updater: UpdaterConfig, id = "vscode"): AppImageDescriptor {
   return {
+    kind: "appimage",
     id,
     appName: "Visual Studio Code",
     displayName: "Visual Studio Code",
@@ -217,8 +218,8 @@ describe("finalizeApp", () => {
   // point the id at this test's own temp directory and stage the fixture there.
   function fixtureDescriptor(
     updater: UpdaterConfig,
-    extraFiles?: AppDescriptor["extraFiles"],
-  ): AppDescriptor {
+    extraFiles?: AppImageDescriptor["extraFiles"],
+  ): AppImageDescriptor {
     const descriptor = descriptorWith(updater, path.relative(APPS_DIR, appDir));
     if (extraFiles !== undefined) descriptor.extraFiles = extraFiles;
     return descriptor;

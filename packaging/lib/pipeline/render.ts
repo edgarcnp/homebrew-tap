@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import { assertSingleLine, fail } from "../core/guards.ts";
 import { writeFileAtomic } from "../core/http.ts";
 import { appDir } from "../core/paths.ts";
-import type { AppDescriptor } from "../descriptor/app.ts";
+import type { AppImageDescriptor } from "../descriptor/app.ts";
 
 const REQUIRED_KEYS = ["Name=", "Comment=", "Exec=", "Icon=", "Type=Application"];
 
@@ -14,11 +14,11 @@ const REQUIRED_KEYS = ["Name=", "Comment=", "Exec=", "Icon=", "Type=Application"
 // Homebrew's app_image artifact installs — the copy under share/applications,
 // the entry the cask writes and the icon the cask installs. A single name
 // keeps the artifact's entry and the cask's entry the same file.
-export function launcherId(descriptor: AppDescriptor): string {
+export function launcherId(descriptor: AppImageDescriptor): string {
   return descriptor.desktopId ?? descriptor.cask;
 }
 
-export function renderDesktopEntry(descriptor: AppDescriptor, version: string): string {
+export function renderDesktopEntry(descriptor: AppImageDescriptor, version: string): string {
   const templatePath = `${appDir(descriptor.id)}/${descriptor.desktopTemplate}`;
   if (!fs.existsSync(templatePath)) fail(`Missing desktop template: ${templatePath}`);
   const template = fs.readFileSync(templatePath, "utf8");
@@ -46,7 +46,7 @@ export function renderDesktopEntry(descriptor: AppDescriptor, version: string): 
 }
 
 export function writeDesktopEntry(
-  descriptor: AppDescriptor,
+  descriptor: AppImageDescriptor,
   version: string,
   destination: string,
 ): void {

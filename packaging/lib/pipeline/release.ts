@@ -7,7 +7,7 @@ import * as path from "node:path";
 import { fail } from "../core/guards.ts";
 import { sha256Hex } from "../core/http.ts";
 import type { Architecture } from "../core/architecture.ts";
-import type { AppDescriptor } from "../descriptor/app.ts";
+import type { AppImageDescriptor } from "../descriptor/app.ts";
 import { sortDebVersions } from "../core/version.ts";
 
 export interface UpstreamRecord {
@@ -18,7 +18,7 @@ export interface UpstreamRecord {
 // The release body: a checksum table (upstream packages plus the AppImage
 // hashes the cask pins) and the source URLs.
 export function renderReleaseNotes(
-  descriptor: AppDescriptor,
+  descriptor: AppImageDescriptor,
   upstreams: Partial<Record<Architecture, UpstreamRecord>>,
   assetDir: string,
 ): string {

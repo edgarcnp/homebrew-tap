@@ -21,8 +21,14 @@ import {
   UpstreamUnavailableError,
 } from "./core/errors.ts";
 import { checkCask, readCaskFile, writeCask } from "./pipeline/cask.ts";
-import { descriptorLines, listApps, loadDescriptor, resolveApp } from "./descriptor/index.ts";
-import type { AppDescriptor } from "./descriptor/app.ts";
+import {
+  descriptorLines,
+  listApps,
+  loadAppImageDescriptor,
+  loadDescriptor,
+  resolveApp,
+} from "./descriptor/index.ts";
+import type { AppDescriptor, AppImageDescriptor } from "./descriptor/app.ts";
 import { planGate } from "./pipeline/gate.ts";
 import {
   buildReport,
@@ -145,8 +151,17 @@ interface Command {
   run: (flags: Flags, positionals: string[]) => Promise<number> | number;
 }
 
+// Any kind: a cask is checked, read and re-pinned the same way for both, and
+// `descriptor` prints whichever one the app has.
 function descriptorFor(flags: Flags): AppDescriptor {
   return loadDescriptor(flags.str("app"));
+}
+
+// A command that needs an AppDir (build env, resolve, gate, release notes,
+// updater, desktop entry) asks for this one, so a font app fails with its kind
+// named instead of reading fields the descriptor does not carry.
+function appImageDescriptorFor(flags: Flags): AppImageDescriptor {
+  return loadAppImageDescriptor(flags.str("app"));
 }
 
 function caskFileFor(flags: Flags, descriptor: AppDescriptor): string {
@@ -198,7 +213,23 @@ function caskCheck(flags: Flags): number {
 
 function caskSetVersion(flags: Flags): number {
   const descriptor = descriptorFor(flags);
+  const file = caskFileFor(flags, descriptor);
+  const version = flags.str("version");
+  if (descriptor.kind === "font") {
+    // One archive for every architecture, so one checksum and no arch flags.
+    for (const { flag } of CASK_SHA256_FLAGS) {
+      if (flags.optStr(flag) !== undefined) {
+        throw new UsageError(`--${flag} is unexpected for the arch-independent ${descriptor.id}`);
+      }
+    }
+    writeCask(file, { kind: "font", version, sha256: flags.str("sha256") });
+    process.stdout.write(`${file}\n`);
+    return 0;
+  }
   const sha256: Partial<Record<Architecture, string>> = {};
+  if (flags.optStr("sha256") !== undefined) {
+    throw new UsageError(`--sha256 is unexpected for the per-architecture ${descriptor.id}`);
+  }
   for (const { architecture, flag } of CASK_SHA256_FLAGS) {
     const value = flags.optStr(flag);
     if (descriptor.architectures.includes(architecture)) {
@@ -210,8 +241,7 @@ function caskSetVersion(flags: Flags): number {
       );
     }
   }
-  const file = caskFileFor(flags, descriptor);
-  writeCask(file, { version: flags.str("version"), sha256 });
+  writeCask(file, { kind: "appimage", version, sha256 });
   process.stdout.write(`${file}\n`);
   return 0;
 }
@@ -227,10 +257,14 @@ function caskCommand(flags: Flags): number {
 const COMMANDS: Command[] = [
   {
     name: "list-apps",
-    summary: "List app ids that have a descriptor",
-    options: { json: { type: "boolean" } },
+    summary: "List app ids that have a descriptor ([--json], [--kind appimage|font])",
+    options: { json: { type: "boolean" }, kind: { type: "string" } },
     run: (flags) => {
-      const apps = listApps();
+      const kind = flags.optStr("kind");
+      if (kind !== undefined && kind !== "appimage" && kind !== "font") {
+        throw new UsageError(`--kind must be appimage or font: ${kind}`);
+      }
+      const apps = listApps(kind);
       if (flags.bool("json")) {
         process.stdout.write(`${JSON.stringify(apps)}\n`);
       } else {
@@ -304,7 +338,7 @@ const COMMANDS: Command[] = [
       if (format !== "env" && format !== "output") {
         throw new UsageError("--format must be env or output");
       }
-      for (const line of descriptorLines(descriptorFor(flags), format)) {
+      for (const line of descriptorLines(appImageDescriptorFor(flags), format)) {
         process.stdout.write(`${line}\n`);
       }
       return 0;
@@ -324,12 +358,23 @@ const COMMANDS: Command[] = [
     },
     run: async (flags) => {
       const descriptor = descriptorFor(flags);
-      const architecture = flags.str("arch");
+      const archFlag = flags.optStr("arch");
+      if (descriptor.kind === "font") {
+        if (archFlag !== undefined) {
+          throw new UsageError(`--arch is unexpected for the arch-independent ${descriptor.id}`);
+        }
+      } else if (archFlag === undefined) {
+        throw new UsageError("Missing required flag --arch");
+      }
+      // A font archive is the same file on every architecture, so the request
+      // carries the resolver's shape value and the template may not name one.
+      const architecture = archFlag ?? "amd64";
       if (!isArchitecture(architecture)) {
         throw new UsageError(`--arch must be one of ${ARCHITECTURES.join(", ")}`);
       }
       const outcome = await resolveWith(descriptor.artifact, {
         architecture,
+        allowPrerelease: descriptor.kind === "font" && descriptor.channel === "prerelease",
         requestedVersion: flags.str("requested-version"),
         outputDir: flags.str("output-dir"),
         metadataPath: flags.str("metadata"),
@@ -363,7 +408,7 @@ const COMMANDS: Command[] = [
       force: { type: "boolean" },
     },
     run: (flags) => {
-      const descriptor = descriptorFor(flags);
+      const descriptor = appImageDescriptorFor(flags);
       const cask = readCaskFile(caskFileFor(flags, descriptor));
       const decision = planGate({
         cask,
@@ -562,7 +607,7 @@ const COMMANDS: Command[] = [
       output: { type: "string" },
     },
     run: (flags) => {
-      const descriptor = descriptorFor(flags);
+      const descriptor = appImageDescriptorFor(flags);
       const upstreams: Partial<Record<Architecture, UpstreamRecord>> = {};
       for (const spec of flags.strList("upstream")) {
         const [architecture, record] = parseUpstreamSpec(spec);
@@ -586,6 +631,7 @@ const COMMANDS: Command[] = [
       app: APP,
       tap: TAP,
       version: { type: "string" },
+      sha256: { type: "string" },
       "sha256-x86-64": { type: "string" },
       "sha256-arm-64": { type: "string" },
     },
@@ -597,7 +643,7 @@ const COMMANDS: Command[] = [
     options: { app: APP, appdir: { type: "string" }, "failure-out": { type: "string" } },
     run: (flags) => {
       const appdir = flags.str("appdir");
-      const descriptor = descriptorFor(flags);
+      const descriptor = appImageDescriptorFor(flags);
       const report = neutralizeUpdater(descriptor, appdir);
       for (const file of report.patchedFiles) process.stderr.write(`[INFO] patched ${file}\n`);
       for (const file of report.removedFeedFiles) {
@@ -618,7 +664,7 @@ const COMMANDS: Command[] = [
     summary: "Write AppDir .env and install the runtime hook (--app, --appdir)",
     options: { app: APP, appdir: { type: "string" } },
     run: (flags) => {
-      for (const note of finalizeApp(descriptorFor(flags), flags.str("appdir"))) {
+      for (const note of finalizeApp(appImageDescriptorFor(flags), flags.str("appdir"))) {
         process.stderr.write(`[INFO] ${note}\n`);
       }
       return 0;
@@ -629,7 +675,7 @@ const COMMANDS: Command[] = [
     summary: "Render the desktop entry into the AppDir (--app, --version, --appdir)",
     options: { app: APP, appdir: { type: "string" }, version: { type: "string" } },
     run: (flags) => {
-      const descriptor = descriptorFor(flags);
+      const descriptor = appImageDescriptorFor(flags);
       const destination = path.join(flags.str("appdir"), `${launcherId(descriptor)}.desktop`);
       writeDesktopEntry(descriptor, flags.str("version"), destination);
       process.stdout.write(`${destination}\n`);

@@ -13,6 +13,9 @@ export interface ResolveRequest {
   // The only version resolve may return: the API's dispatched version, or the
   // cask pin for a manual run.
   requestedVersion: string;
+  // Select a release the upstream marks as a prerelease too. Only a font app
+  // declares a prerelease channel; an AppImage build never takes one.
+  allowPrerelease?: boolean | undefined;
   outputDir: string;
   metadataPath: string;
   metadataOnly: boolean;

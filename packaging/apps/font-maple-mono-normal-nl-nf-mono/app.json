@@ -1,0 +1,36 @@
+{
+  "kind": "font",
+  "id": "font-maple-mono-normal-nl-nf-mono",
+  "cask": "font-maple-mono-normal-nl-nf-mono",
+  "appName": "Maple Mono Normal NL NFMono",
+  "homepage": "https://font.subf.dev/en/",
+  "channel": "prerelease",
+  "artifact": {
+    "kind": "github-release",
+    "repository": "https://api.github.com/repos/subframe7536/maple-font",
+    "assetNameTemplate": "MapleMonoNormalNL-NFMono-unhinted.zip",
+    "tagPrefix": "v",
+    "packageName": "maple-mono"
+  },
+  "payload": {
+    "kind": "font-files",
+    "files": [
+      "MapleMonoNormalNL-NFM-Bold.ttf",
+      "MapleMonoNormalNL-NFM-BoldItalic.ttf",
+      "MapleMonoNormalNL-NFM-ExtraBold.ttf",
+      "MapleMonoNormalNL-NFM-ExtraBoldItalic.ttf",
+      "MapleMonoNormalNL-NFM-ExtraLight.ttf",
+      "MapleMonoNormalNL-NFM-ExtraLightItalic.ttf",
+      "MapleMonoNormalNL-NFM-Italic.ttf",
+      "MapleMonoNormalNL-NFM-Light.ttf",
+      "MapleMonoNormalNL-NFM-LightItalic.ttf",
+      "MapleMonoNormalNL-NFM-Medium.ttf",
+      "MapleMonoNormalNL-NFM-MediumItalic.ttf",
+      "MapleMonoNormalNL-NFM-Regular.ttf",
+      "MapleMonoNormalNL-NFM-SemiBold.ttf",
+      "MapleMonoNormalNL-NFM-SemiBoldItalic.ttf",
+      "MapleMonoNormalNL-NFM-Thin.ttf",
+      "MapleMonoNormalNL-NFM-ThinItalic.ttf"
+    ]
+  }
+}

@@ -76,9 +76,15 @@ export interface ReleaseAssetRecord {
   size: number;
 }
 
-// A release the pipeline may build from: neither a draft nor a prerelease.
-export function isPublishedRelease(release: Record<string, unknown>): boolean {
-  return release["draft"] !== true && release["prerelease"] !== true;
+// A release the pipeline may resolve from: never a draft, and a prerelease
+// only when the descriptor's channel asks for one (a font app pinned to an
+// upstream beta); an AppImage build never takes a prerelease.
+export function isPublishedRelease(
+  release: Record<string, unknown>,
+  { allowPrerelease = false }: { allowPrerelease?: boolean } = {},
+): boolean {
+  if (release["draft"] === true) return false;
+  return allowPrerelease || release["prerelease"] !== true;
 }
 
 export function releaseTag(release: Record<string, unknown>): string | undefined {

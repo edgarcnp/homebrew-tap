@@ -3,7 +3,7 @@
 // not accepted on another.
 
 import { z } from "zod";
-import { nonEmptyString, relativePath } from "./scalars.ts";
+import { nonEmptyString, payloadEntryName, relativePath } from "./scalars.ts";
 
 export const debTreePayloadSchema = z.strictObject({
   kind: z.literal("deb-tree"),
@@ -51,11 +51,20 @@ export const tarballTreePayloadSchema = z.strictObject({
   exclude: z.array(nonEmptyString).exactOptional(),
 });
 
+// A font app installs archive entries straight from the upstream zip: the cask
+// names each file in a `font` stanza, so nothing is staged into an AppDir.
+export const fontFilesPayloadSchema = z.strictObject({
+  kind: z.literal("font-files"),
+  // Basenames of the archive entries the cask installs, in stanza order.
+  files: z.array(payloadEntryName).min(1),
+});
+
 export const payloadSchema = z.discriminatedUnion("kind", [
   debTreePayloadSchema,
   debFilesPayloadSchema,
   appimageTreePayloadSchema,
   tarballTreePayloadSchema,
+  fontFilesPayloadSchema,
 ]);
 
 export type PayloadKind = z.infer<typeof payloadSchema>["kind"];
@@ -64,6 +73,7 @@ export type DebTreePayload = z.infer<typeof debTreePayloadSchema>;
 export type DebFilesPayload = z.infer<typeof debFilesPayloadSchema>;
 export type AppImageTreePayload = z.infer<typeof appimageTreePayloadSchema>;
 export type TarballTreePayload = z.infer<typeof tarballTreePayloadSchema>;
+export type FontFilesPayload = z.infer<typeof fontFilesPayloadSchema>;
 export type Payload = z.infer<typeof payloadSchema>;
 
 export const PAYLOAD_KINDS: readonly PayloadKind[] = [
@@ -71,4 +81,5 @@ export const PAYLOAD_KINDS: readonly PayloadKind[] = [
   "deb-files",
   "appimage-tree",
   "tarball-tree",
+  "font-files",
 ];

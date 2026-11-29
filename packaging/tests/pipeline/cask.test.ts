@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 import { checkCask, readCask, readCaskFile, updateCask, writeCask } from "../../lib/pipeline/cask.ts";
-import { listApps, loadDescriptor } from "../../lib/descriptor/index.ts";
+import { listApps, loadAppImageDescriptor, loadDescriptor } from "../../lib/descriptor/index.ts";
 import { caskPath } from "../../lib/core/paths.ts";
 
 const HASH_A = "a".repeat(64);
@@ -12,10 +12,12 @@ const HASH_B = "b".repeat(64);
 
 describe("readCask", () => {
   it("reads every real cask", () => {
-    for (const app of listApps()) {
-      const descriptor = loadDescriptor(app);
+    for (const app of listApps("appimage")) {
+      const descriptor = loadAppImageDescriptor(app);
       const state = readCaskFile(caskPath(descriptor.cask));
       assert.match(state.version, /^\d/);
+      assert.equal(state.kind, "appimage");
+      if (state.kind !== "appimage") return;
       for (const architecture of descriptor.architectures) {
         assert.match(state.sha256[architecture] ?? "", /^[0-9a-f]{64}$/, `${app} ${architecture}`);
       }
@@ -23,8 +25,10 @@ describe("readCask", () => {
   });
 
   it("reads the single-arch cask with one checksum", () => {
-    const descriptor = loadDescriptor("opencode-desktop");
+    const descriptor = loadAppImageDescriptor("opencode-desktop");
     const state = readCaskFile(caskPath(descriptor.cask));
+    assert.equal(state.kind, "appimage");
+    if (state.kind !== "appimage") return;
     assert.equal(state.sha256["amd64"]?.length, 64);
     assert.equal(state.sha256["arm64"], undefined);
   });
@@ -34,7 +38,9 @@ describe("readCask", () => {
     assert.throws(() => readCask(halfDual), /must pin either both arch checksums/);
     const single = ["  version \"1.0.0\"", `  sha256 "${HASH_A}"`, "  depends_on arch: :x86_64"].join("\n") +
       "\n  url \"https://example.com/app-1.0.0-x86_64.AppImage\"\n";
-    assert.equal(readCask(single).sha256["amd64"], HASH_A);
+    const parsed = readCask(single);
+    assert.equal(parsed.kind, "appimage");
+    assert.equal(parsed.kind === "appimage" ? parsed.sha256["amd64"] : undefined, HASH_A);
     assert.throws(() => readCask(""), /version stanza/);
     assert.throws(
       () => readCask('  version "1.0.0"\n  version "1.0.1"\n'),
@@ -55,6 +61,7 @@ describe("updateCask", () => {
 
   it("rewrites only the version and the two checksums", () => {
     const updated = updateCask(source, {
+      kind: "appimage",
       version: "1.2.3",
       sha256: { amd64: "1".repeat(64), arm64: "2".repeat(64) },
     });
@@ -68,19 +75,19 @@ describe("updateCask", () => {
 
   it("fails instead of half-updating an unexpected file", () => {
     assert.throws(
-      () => updateCask('  version "1.0.0"\n', { version: "2.0.0", sha256: { amd64: HASH_A, arm64: HASH_B } }),
+      () => updateCask('  version "1.0.0"\n', { kind: "appimage", version: "2.0.0", sha256: { amd64: HASH_A, arm64: HASH_B } }),
       /must pin either both arch checksums/,
     );
     assert.throws(
-      () => updateCask(source, { version: "bad\"version", sha256: { amd64: HASH_A, arm64: HASH_B } }),
+      () => updateCask(source, { kind: "appimage", version: "bad\"version", sha256: { amd64: HASH_A, arm64: HASH_B } }),
       /Unsafe cask version/,
     );
     assert.throws(
-      () => updateCask(source, { version: "2.0.0", sha256: { amd64: "short", arm64: HASH_B } }),
+      () => updateCask(source, { kind: "appimage", version: "2.0.0", sha256: { amd64: "short", arm64: HASH_B } }),
       /Invalid x86_64 sha256/,
     );
     assert.throws(
-      () => updateCask(source, { version: "2.0.0", sha256: { amd64: HASH_A } }),
+      () => updateCask(source, { kind: "appimage", version: "2.0.0", sha256: { amd64: HASH_A } }),
       /requires both arm64 and amd64/,
     );
   });
@@ -95,11 +102,11 @@ describe("updateCask", () => {
       "end",
       "",
     ].join("\n");
-    const updated = updateCask(single, { version: "0.1.30", sha256: { amd64: HASH_B } });
+    const updated = updateCask(single, { kind: "appimage", version: "0.1.30", sha256: { amd64: HASH_B } });
     assert.match(updated, /^ {2}version "0\.1\.30"$/m);
     assert.match(updated, new RegExp(`sha256 "${HASH_B}"`));
     assert.throws(
-      () => updateCask(single, { version: "0.1.30", sha256: { arm64: HASH_B } }),
+      () => updateCask(single, { kind: "appimage", version: "0.1.30", sha256: { arm64: HASH_B } }),
       /requires the amd64 checksum/,
     );
   });
@@ -109,7 +116,7 @@ describe("updateCask", () => {
     try {
       const file = path.join(dir, "demo.rb");
       fs.writeFileSync(file, source);
-      writeCask(file, { version: "9.9.9", sha256: { amd64: HASH_A, arm64: HASH_B } });
+      writeCask(file, { kind: "appimage", version: "9.9.9", sha256: { amd64: HASH_A, arm64: HASH_B } });
       assert.match(fs.readFileSync(file, "utf8"), /version "9\.9\.9"/);
       assert.equal(fs.statSync(file).mode & 0o777, 0o644, "a cask must stay repository-readable");
       assert.deepEqual(fs.readdirSync(dir), ["demo.rb"]);
@@ -129,7 +136,7 @@ describe("checkCask", () => {
   });
 
   it("ignores a commented-out checksum and rejects an arch mapping on a single-arch cask", () => {
-    const single = loadDescriptor("opencode-desktop");
+    const single = loadAppImageDescriptor("opencode-desktop");
     const singleSource = fs.readFileSync(caskPath(single.cask), "utf8");
     const commented = `${singleSource}\n  # arm64_linux: "${HASH_A}"\n`;
     assert.deepEqual(checkCask(single, commented), []);
@@ -139,7 +146,7 @@ describe("checkCask", () => {
   });
 
   it("reports descriptor drift", () => {
-    const descriptor = loadDescriptor("vscode");
+    const descriptor = loadAppImageDescriptor("vscode");
     const source = fs.readFileSync(caskPath(descriptor.cask), "utf8");
 
     const iconDrift = checkCask({ ...descriptor, icon: { ...descriptor.icon, size: "999x999" } }, source);
@@ -169,7 +176,7 @@ describe("checkCask", () => {
   });
 
   it("checks a payload-owned desktop entry instead of a generated one", () => {
-    const zed = loadDescriptor("zed");
+    const zed = loadAppImageDescriptor("zed");
     const source = fs.readFileSync(caskPath(zed.cask), "utf8");
     assert.deepEqual(checkCask(zed, source), []);
 
@@ -184,7 +191,7 @@ describe("checkCask", () => {
 
     // A descriptor that asks for a payload entry still rejects a cask that
     // writes its own: the two install paths must not both run.
-    const other = loadDescriptor("opencode-desktop");
+    const other = loadAppImageDescriptor("opencode-desktop");
     const otherSource = fs.readFileSync(caskPath(other.cask), "utf8");
     const borrowed = checkCask(
       { ...other, caskDesktopEntry: { from: "share/applications/dev.zed.Zed.desktop", exec: "Exec=zed" } },
@@ -195,7 +202,7 @@ describe("checkCask", () => {
   });
 
   it("checks an svg icon at its scalable hicolor path", () => {
-    const descriptor = loadDescriptor("vscode");
+    const descriptor = loadAppImageDescriptor("vscode");
     const source = fs.readFileSync(caskPath(descriptor.cask), "utf8");
     const svgIcon = {
       ...descriptor,

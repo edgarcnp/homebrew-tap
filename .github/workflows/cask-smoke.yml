@@ -45,7 +45,7 @@ jobs:
         with:
           bun-version: 1.4.5
 
-      - name: Install all casks and verify declared binaries and one desktop entry
+      - name: Install all casks and verify declared binaries, fonts and one desktop entry
         env:
           TAP_REPO: ${{ github.repository }}
         run: |
@@ -69,6 +69,19 @@ jobs:
             # first release is published; skip them unless the asset exists.
             # The cask is read through the shared parser rather than grep.
             cask_json="$(bun packaging/bin/fbr.ts cask --action read --app "$app")"
+            if [[ "$(jq -r '.kind' <<<"$cask_json")" = "font" ]]; then
+              # A font cask installs archive entries with `font` stanzas: no
+              # AppImage to smoke-test, no PATH binary and no desktop entry. The
+              # install puts them in the font directory, which is what this
+              # checks, and the desktop-entry check below is skipped because
+              # there is nothing to find.
+              brew install --cask "$cask"
+              fonts_dir="${HOMEBREW_XDG_DATA_HOME:-$HOME/.local/share}/fonts"
+              for file in $(bun packaging/bin/fbr.ts descriptor --app "$app" --field payload.files | jq -r '.[]'); do
+                test -f "${fonts_dir}/${file}"
+              done
+              continue
+            fi
             if [[ "$(jq -r '.sha256.amd64' <<<"$cask_json")" = "$(printf '0%.0s' {1..64})" ]]; then
               version="$(jq -r '.version' <<<"$cask_json")"
               case "$(uname -m)" in

@@ -26,7 +26,15 @@ import {
 } from "../core/patterns.ts";
 import { hasPlaceholder } from "../core/template.ts";
 import { ARTIFACT_KINDS, type Artifact } from "./artifact.ts";
-import { appDescriptorSchema, type AppDescriptor, type AppDescriptorInput, type QuickSharunConfig, type SmokeConfig } from "./app.ts";
+import {
+  appDescriptorSchema,
+  type AppDescriptor,
+  type AppDescriptorInput,
+  type AppImageDescriptorInput,
+  type FontDescriptorInput,
+  type QuickSharunConfig,
+  type SmokeConfig,
+} from "./app.ts";
 import { PAYLOAD_KINDS, type Payload } from "./payload.ts";
 import type { UpdaterConfig } from "./updater.ts";
 import type { WatchConfig } from "./watch.ts";
@@ -64,6 +72,12 @@ function requireKind(
   }
 }
 
+// A font app ships no AppImage: its payload comes from one GitHub release zip
+// and is installed by the cask, so every other artifact and payload kind is
+// unknown to it.
+const FONT_ARTIFACT_KINDS: readonly string[] = ["github-release"];
+const FONT_PAYLOAD_KINDS: readonly string[] = ["font-files"];
+
 // Repository-relative paths only: a descriptor must not point outside the app.
 // `RelativePath` already rejects an absolute path; this is the segment check.
 function relativePath(value: string, label: string): string {
@@ -90,11 +104,15 @@ function compiledPattern(value: string, label: string): string {
   return value;
 }
 
-function validateArtifact(artifact: Artifact, label: string): void {
+function validateArtifact(
+  artifact: Artifact,
+  label: string,
+  { requirePlaceholder }: { requirePlaceholder: boolean },
+): void {
   switch (artifact.kind) {
     case "github-release":
       assertMatches(artifact.repository, GITHUB_API_REPOSITORY, `${label}.repository`);
-      if (!hasPlaceholder(artifact.assetNameTemplate)) {
+      if (requirePlaceholder && !hasPlaceholder(artifact.assetNameTemplate)) {
         fail(`${label}.assetNameTemplate must contain a placeholder: ${artifact.assetNameTemplate}`);
       }
       assertMatches(artifact.tagPrefix, SAFE_REFERENCE, `${label}.tagPrefix`);
@@ -312,7 +330,7 @@ function validateSmoke(smoke: SmokeConfig, label: string): void {
 
 // The Wayland rule and its one switch: an app that opted out carries no
 // backend, because the hook that would read it is never installed there.
-function validateWayland(input: AppDescriptorInput, label: string): void {
+function validateWayland(input: AppImageDescriptorInput, label: string): void {
   if (input.waylandBackend !== undefined && input.waylandOnly === false) {
     fail(`${label}.waylandBackend is set on an app that opts out of the rule`);
   }
@@ -385,11 +403,13 @@ function validateIdentity(descriptor: AppDescriptorInput, expectedId: string, la
   if (descriptor.id !== expectedId) {
     fail(`${label}: id ${descriptor.id} does not match directory ${expectedId}`);
   }
-  // Dispatch reaches the app by id or cask token, so they must be one string —
-  // keeping app id, cask token and asset prefix the same name.
+  // Dispatch reaches the app by id or cask token, so they must be one string.
   if (descriptor.id !== descriptor.cask) {
     fail(`${label}.id (${descriptor.id}) must equal cask (${descriptor.cask})`);
   }
+  if (descriptor.kind === "font") return;
+  // An AppImage app releases under its own name, so the asset prefix shares it
+  // too; a font ships no release here, so it has none.
   if (descriptor.assetPrefix !== descriptor.cask) {
     fail(`${label}.assetPrefix (${descriptor.assetPrefix}) must equal cask (${descriptor.cask})`);
   }
@@ -403,7 +423,7 @@ function validateIdentity(descriptor: AppDescriptorInput, expectedId: string, la
   }
 }
 
-function validateText(descriptor: AppDescriptorInput, label: string): void {
+function validateText(descriptor: AppImageDescriptorInput, label: string): void {
   singleLine(descriptor.appName, `${label}.appName`);
   singleLine(descriptor.displayName, `${label}.displayName`);
   singleLine(descriptor.comment, `${label}.comment`);
@@ -429,7 +449,7 @@ function validateText(descriptor: AppDescriptorInput, label: string): void {
   }
 }
 
-function validatePresentation(descriptor: AppDescriptorInput, label: string): void {
+function validatePresentation(descriptor: AppImageDescriptorInput, label: string): void {
   relativePath(descriptor.icon.source, `${label}.icon.source`);
   relativePath(descriptor.desktopTemplate, `${label}.desktopTemplate`);
 
@@ -462,7 +482,7 @@ function validatePresentation(descriptor: AppDescriptorInput, label: string): vo
   }
 }
 
-function validateCompatibility(descriptor: AppDescriptorInput, label: string): void {
+function validateCompatibility(descriptor: AppImageDescriptorInput, label: string): void {
   const { artifact, payload } = descriptor;
   const architectures = descriptor.architectures ?? [...ARCHITECTURES];
 
@@ -517,6 +537,7 @@ function validateCompatibility(descriptor: AppDescriptorInput, label: string): v
 }
 
 function normalize(input: AppDescriptorInput): AppDescriptor {
+  if (input.kind === "font") return input;
   const payload: Payload =
     input.payload.kind === "appimage-tree"
       ? {
@@ -536,22 +557,57 @@ function normalize(input: AppDescriptorInput): AppDescriptor {
   };
 }
 
+// A font app has no AppDir: its payload is the list of archive entries the cask
+// installs, so the only model left to check is that each one is a font file.
+const FONT_FILE = /\.(?:ttf|otf|ttc|woff2?)$/i;
+
+function validateFont(descriptor: FontDescriptorInput, label: string): void {
+  assertHttpsUrl(descriptor.homepage, `${label}.homepage`);
+  // A font archive name rarely carries the version, so a fixed asset name is
+  // expected here; the URL's release tag is what pins it.
+  validateArtifact(descriptor.artifact, `${label}.artifact`, { requirePlaceholder: false });
+  const asset = descriptor.artifact.assetNameTemplate;
+  if (!asset.endsWith(".zip")) {
+    fail(`${label}.artifact.assetNameTemplate must be a .zip archive: ${asset}`);
+  }
+  // A font file is the same on every architecture: an arch token here would
+  // promise a per-arch archive the tap does not ship.
+  if (asset.includes("{arch}") || asset.includes("{appimage_arch}")) {
+    fail(`${label}.artifact.assetNameTemplate must not name an architecture: ${asset}`);
+  }
+  unique(descriptor.payload.files, `${label}.payload.files`);
+  for (const [index, file] of descriptor.payload.files.entries()) {
+    if (!FONT_FILE.test(file)) fail(`${label}.payload.files[${index}] is not a font file: ${file}`);
+  }
+}
+
 export function validateDescriptor(raw: unknown, expectedId: string): AppDescriptor {
   const label = `apps/${expectedId}/app.json`;
   try {
     if (!isRecord(raw)) fail(`${label} must be an object`);
-    requireKind(raw["artifact"], label, "artifact", ARTIFACT_KINDS);
-    requireKind(raw["payload"], label, "payload", PAYLOAD_KINDS);
+    // The discriminant defaults to an AppImage app: every descriptor written
+    // before font support carries no `kind`, and keeps loading unchanged.
+    const shaped: Record<string, unknown> = { kind: "appimage", ...raw };
+    const kinds = shaped["kind"] === "font"
+      ? { artifact: FONT_ARTIFACT_KINDS, payload: FONT_PAYLOAD_KINDS }
+      : { artifact: ARTIFACT_KINDS, payload: PAYLOAD_KINDS };
+    requireKind(shaped["artifact"], label, "artifact", kinds.artifact);
+    requireKind(shaped["payload"], label, "payload", kinds.payload);
 
-    const parsed = appDescriptorSchema.safeParse(raw);
+    const parsed = appDescriptorSchema.safeParse(shaped);
     if (!parsed.success) {
       throw new DescriptorError(formatIssues(label, parsed.error.issues));
     }
     const input: AppDescriptorInput = parsed.data;
 
     validateIdentity(input, expectedId, label);
+    if (input.kind === "font") {
+      validateFont(input, label);
+      return normalize(input);
+    }
+
     validateText(input, label);
-    validateArtifact(input.artifact, `${label}.artifact`);
+    validateArtifact(input.artifact, `${label}.artifact`, { requirePlaceholder: true });
     validatePayload(input.payload, `${label}.payload`);
     validatePresentation(input, label);
     if (input.watch !== undefined) validateWatch(input.watch, `${label}.watch`);

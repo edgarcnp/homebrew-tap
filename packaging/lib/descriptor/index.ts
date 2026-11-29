@@ -6,20 +6,21 @@ import * as path from "node:path";
 import { DescriptorError } from "../core/errors.ts";
 import { APP_ID } from "../core/patterns.ts";
 import { APPS_DIR, REPO_ROOT, appDir, descriptorPath } from "../core/paths.ts";
-import type { AppDescriptor } from "./app.ts";
+import type { AppDescriptor, AppImageDescriptor, DescriptorKind } from "./app.ts";
 import { validateDescriptor } from "./validate.ts";
 
 export { descriptorExport, descriptorLines, type DescriptorExport } from "./export.ts";
 export { validateDescriptor } from "./validate.ts";
 export type { Artifact, ArtifactKind } from "./artifact.ts";
-export type { AppDescriptor, AppDescriptorInput } from "./app.ts";
+export type { AppDescriptor, AppDescriptorInput, AppImageDescriptor, FontDescriptor } from "./app.ts";
 export type { Payload, PayloadKind, PayloadTarget } from "./payload.ts";
 export type { UpdaterConfig } from "./updater.ts";
 export type { WatchConfig, WatchFormat } from "./watch.ts";
 
 // Every repo-owned file the descriptor names must exist before a build starts:
 // a typo in a template, hook or extra file otherwise fails minutes into the
-// build, after the payload download.
+// build, after the payload download. A font descriptor names no repo-owned
+// file, so only an AppImage app has any to check.
 function requireFile(root: string, relative: string, label: string): void {
   const full = path.resolve(root, relative);
   if (full !== root && !full.startsWith(root + path.sep)) {
@@ -35,6 +36,7 @@ function requireFile(root: string, relative: string, label: string): void {
 }
 
 function verifyReferencedFiles(descriptor: AppDescriptor): void {
+  if (descriptor.kind === "font") return;
   const app = appDir(descriptor.id);
   const label = `apps/${descriptor.id}/app.json`;
   requireFile(app, descriptor.desktopTemplate, `${label}.desktopTemplate`);
@@ -68,13 +70,41 @@ export function loadDescriptor(app: string): AppDescriptor {
   return descriptor;
 }
 
-export function listApps(): string[] {
+export function listApps(kind?: DescriptorKind): string[] {
   if (!fs.existsSync(APPS_DIR)) return [];
   return fs
     .readdirSync(APPS_DIR, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && fs.existsSync(descriptorPath(entry.name)))
+    // The filter reads only the discriminant: a build matrix must not pay for
+    // a full validation of every descriptor on the way to its app list. A
+    // descriptor that does not parse belongs to no kind and fails the build
+    // step that loads it.
+    .filter((entry) => kind === undefined || declaredKind(entry.name) === kind)
     .map((entry) => entry.name)
     .sort();
+}
+
+function declaredKind(app: string): DescriptorKind | undefined {
+  try {
+    const raw: unknown = JSON.parse(fs.readFileSync(descriptorPath(app), "utf8"));
+    if (typeof raw !== "object" || raw === null) return undefined;
+    const kind = (raw as Record<string, unknown>)["kind"];
+    if (kind === undefined) return "appimage";
+    return kind === "font" || kind === "appimage" ? kind : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The build pipeline, the desktop renderer and the release notes all need an
+// AppDir; a font app has none, so a build-scoped command asks for this and
+// fails on the kind instead of reading fields that are not there.
+export function loadAppImageDescriptor(app: string): AppImageDescriptor {
+  const descriptor = loadDescriptor(app);
+  if (descriptor.kind !== "appimage") {
+    throw new DescriptorError(`${app} is a ${descriptor.kind} app: it has no AppImage build`);
+  }
+  return descriptor;
 }
 
 // Dispatch passes an app id or a cask token; validateDescriptor requires them

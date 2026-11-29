@@ -59,15 +59,18 @@ export function isAppImageAsset(name: string): boolean {
 // stage how to unpack it: dpkg for a `.deb`, its own extraction for an
 // `.AppImage`, `tar` for a tarball, whatever its compression (ThinkRail
 // publishes its desktop bundle zstd-compressed, and `tar -f` reads that too).
-// Any other container is a layout this pipeline cannot unpack, so it fails here
-// instead of writing a mislabelled file the build would only trip over later.
+// A `.zip` is a font archive: the cask installs its entries, so resolve only
+// measures it. Any other container is a layout this pipeline cannot handle, so
+// it fails here instead of writing a mislabelled file the build would only trip
+// over later.
 export function payloadExtension(name: string): string {
   if (name.endsWith(".deb")) return ".deb";
   if (isAppImageAsset(name)) return ".AppImage";
   if (name.endsWith(".tar.gz")) return ".tar.gz";
   if (name.endsWith(".tar.xz")) return ".tar.xz";
   if (name.endsWith(".tar.zst")) return ".tar.zst";
-  return fail(`Unsupported release asset, not a .deb, .AppImage or tarball payload: ${name}`);
+  if (name.endsWith(".zip")) return ".zip";
+  return fail(`Unsupported release asset, not a .deb, .AppImage, tarball or .zip payload: ${name}`);
 }
 
 // The electron-builder update yml shipped alongside an AppImage release
@@ -108,7 +111,8 @@ function archValues(architecture: Architecture): Record<string, string> {
 
 // The one release whose tag normalizes to the requested version, carrying the
 // templated asset for the requested architecture. Every other release is
-// irrelevant: no resolver here selects "the newest".
+// irrelevant: no resolver here selects "the newest". `allowPrerelease` is the
+// font channel's statement that the requested version is a prerelease there.
 export async function selectRelease(
   repository: string,
   assetNameTemplate: string,
@@ -116,15 +120,18 @@ export async function selectRelease(
   requestedVersion: string,
   architecture: Architecture,
   token: string,
+  allowPrerelease = false,
 ): Promise<ReleaseSelection> {
   const prefix = assertMatches(tagPrefix, SAFE_REFERENCE, "tag prefix");
   const requested = assertMatches(requestedVersion, DEB_VERSION, "requested version");
-  if (!hasPlaceholder(assetNameTemplate)) {
+  // A font archive is usually not version-stamped, so an exact name is expected
+  // there; every AppImage, deb and tarball template names the version it serves.
+  if (!hasPlaceholder(assetNameTemplate) && !assetNameTemplate.endsWith(".zip")) {
     fail(`assetNameTemplate must contain a placeholder: ${assetNameTemplate}`);
   }
   const releases = await fetchReleaseList(repository, token);
   for (const release of releases) {
-    if (!isPublishedRelease(release)) continue;
+    if (!isPublishedRelease(release, { allowPrerelease })) continue;
     const tag = releaseTag(release);
     if (tag === undefined || !tag.startsWith(prefix)) continue;
     let version: string;
@@ -251,6 +258,7 @@ export async function resolveWithGithubRelease(
       version,
       architecture,
       request.token,
+      request.allowPrerelease ?? false,
     );
   } catch (error) {
     if (error instanceof NotReadyError) return notReady(error.message);

@@ -16,13 +16,17 @@ section you are about to change rather than guessing at it.
 ## What this repo is
 
 A Homebrew tap of **Linux-only** casks, each shipping an AppImage built by the
-toolchain in `packaging/`. One pipeline serves every app — what differs per app
-is **data** (`packaging/apps/<app>/app.json`), never a forked script.
+toolchain in `packaging/`, plus one font cask installed straight from its
+upstream release. One pipeline serves every app — what differs per app is
+**data** (`packaging/apps/<app>/app.json`), never a forked script.
 
 - The app id is one string end to end: directory name, `id`, `cask`,
-  `assetPrefix`, and `Casks/<app>.rb`.
-- Every cask is amd64-only: one `x86_64` AppImage each, and
-  `depends_on arch: :x86_64` refuses the install on arm64 up front.
+  `assetPrefix`, and `Casks/<app>.rb`. A font cask carries Homebrew's `font-`
+  prefix in the same string, because that is what the cask is called upstream.
+- Every AppImage cask is amd64-only: one `x86_64` AppImage each, and
+  `depends_on arch: :x86_64` refuses the install on arm64 up front. A font cask
+  is the exception by design: one archive serves every architecture, so it pins
+  one `sha256` and no arch.
 - TypeScript runs directly on Bun — no build step. The descriptor schema is
   plain **Zod**, so `bun install` is required and `packaging/bin/fbr.ts` is the
   only process entry point. `zod` is the runtime dependency; `typescript` and
@@ -30,7 +34,10 @@ is **data** (`packaging/apps/<app>/app.json`), never a forked script.
   convenience.
 - `packaging/lib/` is a library with no import-time side effects;
   `lib/cli.ts` composes the CLI. `lib/descriptor/` owns the `app.json` schema,
-  its validation and the generated JSON Schema.
+  its validation and the generated JSON Schema. The descriptor has two kinds:
+  `appimage` (the default, so a descriptor that omits `kind` keeps loading) and
+  `font` (no build, no AppDir). `fbr list-apps --kind appimage` is what the
+  build matrix and the dispatch plan read.
 - Cask versions and checksums are produced by this pipeline, never by hand.
 
 ## Layout
@@ -38,7 +45,7 @@ is **data** (`packaging/apps/<app>/app.json`), never a forked script.
 | Path | What lives there |
 | --- | --- |
 | `Casks/<app>.rb` | the cask: version and `sha256` pinned |
-| `packaging/apps/<app>/` | `app.json` descriptor, `build.sh` shim, templates, key material |
+| `packaging/apps/<app>/` | `app.json` descriptor, plus a `build.sh` shim, templates and key material for an AppImage app |
 | `packaging/bin/fbr.ts` | the CLI entry point; `packaging/lib/{core,descriptor,pipeline,advisories,shell}/` its library |
 | `packaging/builder/` | the pinned builder image: `Dockerfile`, `pins.json` (the ref the build job reads) |
 | `packaging/lib/shell/` | the bash pipeline the build runs |
@@ -114,7 +121,8 @@ memory or habit.
   or dependency bumps inside a change that does not need them.
 - Adding an app needs three things — descriptor, desktop template plus a
   four-line `build.sh`, and a cask with placeholder checksums. The build matrix
-  and dispatch route read the descriptor directory, so no workflow edit.
+  and dispatch route read the descriptor directory, so no workflow edit. A font
+  app needs a descriptor and a cask only; `packaging/README.md` has both shapes.
 - Keep the docs true when behavior changes: descriptor fields, artifact kinds,
   CLI flags and gates belong in `packaging/README.md`; the root README's cask
   table stays complete and sorted by cask name.
@@ -124,7 +132,10 @@ memory or habit.
 
 - **Cask versions and checksums** — written by the pipeline
   (`.github/actions/update-cask` → `fbr cask --action set-version`), never
-  hand-edited, and not Renovate's to bump.
+  hand-edited, and not Renovate's to bump. A font cask has no build, so it is
+  re-pinned by hand from `fbr resolve --metadata-only` (the release's own
+  digest) and `fbr cask --action set-version --sha256`; it never types a digest
+  from a release page.
 - **CI pins** — workflow `uses:` SHAs, container digests, the actionlint and
   `appimagetool` versions, and the digests in `install-anylinux-tools.sh` are
   Renovate's. Do not re-pin or tidy them.
@@ -156,12 +167,12 @@ memory or habit.
 | --- | --- |
 | `tests.yml` (`brew test-bot`) | push/PR gate: typecheck, tests, tool check, shellcheck, actionlint, `brew style`/`audit`, tap syntax, plus a production-dependency tool job |
 | `pipeline-smoke.yml` | manual build-only gate: one app per artifact/payload family, no release or cask changes |
-| `build.yml` | build one app or all of them; the app list comes from the descriptors |
+| `build.yml` | build one app or all of them; the app list comes from the AppImage descriptors (`list-apps --kind appimage`) |
 | `build-appimage.yml` | the reusable per-app build (container, toolchain, pack, smoke test) |
 | `retry.yml` | on completion of a build run, re-runs it when the run record says a failure is retryable; opens an issue otherwise |
 | `builder.yml` | rebuilds the `fbr-builder-base` image on Dockerfile changes and weekly, then pins it and prunes older versions, keeping the newest three |
 | `dispatch.yml` | entry point for API-dispatched builds (`request_id`, `app`, `version`); the run posts its own `accepted` report |
-| `cask-smoke.yml` | installs and smoke-tests the casks on push to `main` and weekly, and checks each app left exactly one desktop entry |
+| `cask-smoke.yml` | installs and smoke-tests the casks on push to `main` and weekly, checks each app left exactly one desktop entry, and checks a font cask installed its files |
 | `publish.yml` (`brew pr-pull`) | pulls and publishes a named PR |
 | `autobump.yml` (`brew bump`) | Homebrew's autobump, triggered only when the workflow file itself changes; inert on a cask-only tap |
 

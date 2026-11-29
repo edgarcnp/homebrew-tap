@@ -117,7 +117,9 @@ jobs:
         env:
           REQUESTED: ${{ inputs.app }}
         run: |
-          all="$(bun packaging/bin/fbr.ts list-apps --json)"
+          # Font apps are casks without a build, so the matrix is the AppImage
+          # apps only; a request naming a font app is refused below.
+          all="$(bun packaging/bin/fbr.ts list-apps --kind appimage --json)"
           [[ -n "${REQUESTED}" ]] || { echo "::error::no app requested" >&2; exit 1; }
           if [[ "${REQUESTED}" = "all" ]]; then
             echo "apps=${all}" >> "${GITHUB_OUTPUT}"
@@ -139,6 +141,14 @@ jobs:
                 printf '{"code":"UNKNOWN_APP","message":"no app matches %s; see the run log"}\n' "${REQUESTED}" > report-code.json
               fi
               exit "${resolved_rc}"
+            fi
+            # A font app has no build command, so a request naming one is a
+            # caller-side config error rather than a build to retry: the
+            # fragment below turns it into DESCRIPTOR_INVALID.
+            if ! jq -e --arg app "${resolved}" 'index($app) != null' <<<"${all}" >/dev/null; then
+              printf '{"code":"DESCRIPTOR_INVALID","message":"%s is not an AppImage app; there is nothing to build"}\n' "${resolved}" > report-code.json
+              echo "::error::${resolved} is not an AppImage app; there is nothing to build" >&2
+              exit 1
             fi
             echo "apps=$(jq -c --arg app "${resolved}" '[ $app ]' <<<"${all}")" >> "${GITHUB_OUTPUT}"
           fi

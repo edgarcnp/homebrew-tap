@@ -1,8 +1,8 @@
 #!/bin/bash
 # Fast packaging-tool check: no AppImage build. It loads every descriptor,
-# exercises the CI projection and the JSON Schema command, and checks every
-# cask. Main pushes and the production-dependency CI job run this; the full
-# six-app build smoke is manual.
+# exercises the CI projection of every buildable app and the JSON Schema
+# command, and checks every cask. Main pushes and the production-dependency CI
+# job run this; the full six-app build smoke is manual.
 
 set -euo pipefail
 
@@ -15,7 +15,17 @@ then
   exit 1
 fi
 
+# Every descriptor validates, whatever its kind.
 for app in "${apps[@]}"
+do
+  bun packaging/bin/fbr.ts descriptor --app "${app}" >/dev/null
+  echo "checked ${app}"
+done
+
+# The CI projection and the Wayland rule are build facts: only an AppImage app
+# has a build command, a source directory or a toolkit switch.
+mapfile -t buildable < <(bun packaging/bin/fbr.ts list-apps --kind appimage)
+for app in "${buildable[@]}"
 do
   descriptor="$(bun packaging/bin/fbr.ts descriptor --app "${app}")"
   bun packaging/bin/fbr.ts descriptor-env --app "${app}" >/dev/null
@@ -29,9 +39,9 @@ do
   then
     echo "warning: apps/${app}/app.json declares no waylandBackend (auto, gdk, electron or moz)" >&2
   fi
-  echo "checked ${app}"
 done
 
 bun packaging/bin/fbr.ts descriptor-schema >/dev/null
+# Every cask against its descriptor, whatever its kind.
 bun packaging/bin/fbr.ts cask --action check
 echo "packaging tools: OK"

@@ -7,7 +7,7 @@ import * as path from "node:path";
 import { assertSameLength, assertSingleLine, fail } from "../core/guards.ts";
 import { GuardViolationError, UpdaterResidualError } from "../core/errors.ts";
 import { appDir, PACKAGING_DIR } from "../core/paths.ts";
-import type { AppDescriptor, WaylandBackend } from "../descriptor/app.ts";
+import type { AppImageDescriptor, WaylandBackend } from "../descriptor/app.ts";
 import type { EndpointPatch } from "../descriptor/updater.ts";
 
 // Vendored trees are never patched, but are still scanned for survivors.
@@ -185,7 +185,7 @@ function scanForSurvivors(
   }
 }
 
-export function neutralizeUpdater(descriptor: AppDescriptor, appDirPath: string): NeutralizeReport {
+export function neutralizeUpdater(descriptor: AppImageDescriptor, appDirPath: string): NeutralizeReport {
   const report: NeutralizeReport = {
     patchedFiles: [],
     removedFeedFiles: [],
@@ -227,7 +227,7 @@ export function neutralizeUpdater(descriptor: AppDescriptor, appDirPath: string)
 
 // Runs after quick-sharun: .env and the runtime hooks belong to the finished
 // AppDir.
-export function finalizeApp(descriptor: AppDescriptor, appDirPath: string): string[] {
+export function finalizeApp(descriptor: AppImageDescriptor, appDirPath: string): string[] {
   const notes: string[] = [];
   const updater = descriptor.updater;
 
