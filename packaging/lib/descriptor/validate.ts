@@ -31,6 +31,7 @@ import {
   type AppDescriptor,
   type AppDescriptorInput,
   type AppImageDescriptorInput,
+  type DescriptorKind,
   type FontDescriptorInput,
   type QuickSharunConfig,
   type SmokeConfig,
@@ -581,8 +582,15 @@ function validateFont(descriptor: FontDescriptorInput, label: string): void {
   }
 }
 
-export function validateDescriptor(raw: unknown, expectedId: string): AppDescriptor {
-  const label = `apps/${expectedId}/app.json`;
+export function validateDescriptor(
+  raw: unknown,
+  expectedId: string,
+  root: "apps" | "fonts" = "apps",
+): AppDescriptor {
+  // The label names the file the descriptor actually lives in, so an error
+  // points at the path a maintainer has to open.
+  const label = `${root}/${expectedId}/app.json`;
+  const locatedKind: DescriptorKind = root === "fonts" ? "font" : "appimage";
   try {
     if (!isRecord(raw)) fail(`${label} must be an object`);
     // The discriminant defaults to an AppImage app: every descriptor written
@@ -599,6 +607,15 @@ export function validateDescriptor(raw: unknown, expectedId: string): AppDescrip
       throw new DescriptorError(formatIssues(label, parsed.error.issues));
     }
     const input: AppDescriptorInput = parsed.data;
+    // The directory is the kind, so the two cannot disagree: a font sitting in
+    // apps/ would be picked up by the build matrix, and an AppImage app in
+    // fonts/ would be shipped as a font.
+    if (input.kind !== locatedKind) {
+      fail(
+        `${label} declares kind "${input.kind}", which belongs ` +
+          `under packaging/${input.kind === "font" ? "fonts" : "apps"}`,
+      );
+    }
 
     validateIdentity(input, expectedId, label);
     if (input.kind === "font") {

@@ -18,7 +18,8 @@ section you are about to change rather than guessing at it.
 A Homebrew tap of **Linux-only** casks, each shipping an AppImage built by the
 toolchain in `packaging/`, plus one font cask installed straight from its
 upstream release. One pipeline serves every app — what differs per app is
-**data** (`packaging/apps/<app>/app.json`), never a forked script.
+**data** (`packaging/apps/<app>/app.json`, or `packaging/fonts/<app>/app.json`
+for a font), never a forked script.
 
 - The app id is one string end to end: directory name, `id`, `cask`,
   `assetPrefix`, and `Casks/<app>.rb`. A font cask carries Homebrew's `font-`
@@ -36,8 +37,11 @@ upstream release. One pipeline serves every app — what differs per app is
   `lib/cli.ts` composes the CLI. `lib/descriptor/` owns the `app.json` schema,
   its validation and the generated JSON Schema. The descriptor has two kinds:
   `appimage` (the default, so a descriptor that omits `kind` keeps loading) and
-  `font` (no build, no AppDir). `fbr list-apps --kind appimage` is what the
-  build matrix and the dispatch plan read.
+  `font` (no build, no AppDir). The descriptor's directory **is** its kind —
+  `apps/` holds `appimage`, `fonts/` holds `font`, and a mismatch fails
+  validation. `fbr list-apps --kind appimage` is what the build matrix and the
+  dispatch plan read, and the API's discovery scans `packaging/apps/` only, so
+  a font is not something it can dispatch.
 - Cask versions and checksums are produced by this pipeline, never by hand.
 
 ## Layout
@@ -46,6 +50,7 @@ upstream release. One pipeline serves every app — what differs per app is
 | --- | --- |
 | `Casks/<app>.rb` | the cask: version and `sha256` pinned |
 | `packaging/apps/<app>/` | `app.json` descriptor, plus a `build.sh` shim, templates and key material for an AppImage app |
+| `packaging/fonts/<app>/` | `app.json` descriptor for a font app: no shim, no templates, nothing to build |
 | `packaging/bin/fbr.ts` | the CLI entry point; `packaging/lib/{core,descriptor,pipeline,advisories,shell}/` its library |
 | `packaging/builder/` | the pinned builder image: `Dockerfile`, `pins.json` (the ref the build job reads) |
 | `packaging/lib/shell/` | the bash pipeline the build runs |
@@ -122,7 +127,8 @@ memory or habit.
 - Adding an app needs three things — descriptor, desktop template plus a
   four-line `build.sh`, and a cask with placeholder checksums. The build matrix
   and dispatch route read the descriptor directory, so no workflow edit. A font
-  app needs a descriptor and a cask only; `packaging/README.md` has both shapes.
+  app needs two: `packaging/fonts/<app>/app.json` and a cask with a real pin,
+  since no release here produces one. `packaging/README.md` has both shapes.
 - Keep the docs true when behavior changes: descriptor fields, artifact kinds,
   CLI flags and gates belong in `packaging/README.md`; the root README's app
   and font cask tables stay complete and sorted by cask name.

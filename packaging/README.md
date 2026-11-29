@@ -19,6 +19,7 @@ packaging/
   apps/<app>/build.sh      shim -> lib/shell/build-appimage.sh <app>
   apps/<app>/templates/    desktop entry (+ runtime hook)
   apps/<app>/assets/       pinned signing key material
+  fonts/<app>/app.json     descriptor for a font app: no build, no AppDir
   bin/fbr.ts               the CLI entry point
   builder/Dockerfile       the pinned Arch builder image
   builder/pins.json        the image refs the build workflow reads
@@ -94,10 +95,18 @@ it for the version, and the tap never resolves "the newest".
 
 ## Descriptor
 
-`apps/<app>/app.json` is the single source of truth. `<app>` is the app id and
-must equal `id`, `cask` and `assetPrefix` — one name end to end. An app id is
-the API's app id too: lowercase alphanumeric or `-`, starting with an
-alphanumeric, at most 64 characters (`^[a-z0-9][a-z0-9-]{0,63}$`). The API's
+`apps/<app>/app.json` is the single source of truth for an AppImage app and
+`fonts/<app>/app.json` for a font one. Which directory it sits in **is** its
+kind: the two roots hold `kind: "appimage"` and `kind: "font"` respectively,
+and a descriptor whose `kind` disagrees with its directory is refused at load
+time. That is why the build matrix, the dispatch plan and every build-scoped
+step can select what they understand by directory alone, with no JSON read and
+no chance of a font reaching a release.
+
+`<app>` is the app id and must equal `id`, `cask` and — for an AppImage app —
+`assetPrefix`, one name end to end. An app id is the API's app id too: lowercase
+alphanumeric or `-`, starting with an alphanumeric, at most 64 characters
+(`^[a-z0-9][a-z0-9-]{0,63}$`). The API's
 discovery skips app directories that do not match, and it answers 422 for a run
 record whose `app` does not — `fbr report` refuses such a record first.
 
@@ -326,15 +335,21 @@ Each check lives in one place:
 Nothing else — the build matrix and the dispatch route read the descriptor
 directory.
 
+Adding a font needs two: `fonts/<app>/app.json` (**not** `apps/`) and
+`Casks/<app>.rb` with a real version and checksum, because nothing publishes it
+here. The next section has both shapes.
+
 ## Font apps
 
-A `"kind": "font"` descriptor packages a font family the way Homebrew's own
-`font-*` casks do: the cask points at an upstream release archive and names the
-entries it installs. There is no payload to stage, no AppDir, no AppImage and no
-build, so `list-apps --kind appimage` is what the build matrix and the dispatch
-plan read, and `fbr descriptor-env`, `resolve`, `gate`, `neutralize`,
-`render-desktop` and `build-appimage.sh` refuse a font app by name rather than
-running against fields it does not carry.
+A `"kind": "font"` descriptor under `fonts/<app>/app.json` packages a font
+family the way Homebrew's own `font-*` casks do: the cask points at an upstream
+release archive and names the entries it installs. There is no payload to stage,
+no AppDir, no AppImage and no build, so `list-apps --kind appimage` is what the
+build matrix and the dispatch plan read, and `fbr descriptor-env`, `resolve`,
+`gate`, `neutralize`, `render-desktop` and `build-appimage.sh` refuse a font app
+by name rather than running against fields it does not carry. The API's
+discovery reads `packaging/apps/` only, so a font is not an app it can dispatch
+either — which is the point: there is nothing here to build.
 
 ```json
 {
@@ -357,6 +372,8 @@ running against fields it does not carry.
 
 What differs from an AppImage app:
 
+- **It lives in `fonts/`, not `apps/`.** The directory is the kind, and a
+  descriptor whose `kind` disagrees with it fails validation.
 - **The token carries Homebrew's `font-` prefix**, because that is what a font
 cask is named upstream and a future official cask then supersedes this one by
 token rather than beside it. The id, the cask, the directory and the descriptor

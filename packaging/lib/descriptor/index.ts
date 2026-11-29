@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { DescriptorError } from "../core/errors.ts";
 import { APP_ID } from "../core/patterns.ts";
-import { APPS_DIR, REPO_ROOT, appDir, descriptorPath } from "../core/paths.ts";
+import { APPS_DIR, FONTS_DIR, REPO_ROOT, appDir, descriptorPath } from "../core/paths.ts";
 import type { AppDescriptor, AppImageDescriptor, DescriptorKind } from "./app.ts";
 import { validateDescriptor } from "./validate.ts";
 
@@ -54,10 +54,24 @@ function verifyReferencedFiles(descriptor: AppDescriptor): void {
   }
 }
 
+// The descriptor roots, with the kind each one holds. The directory is the
+// kind, so `listApps` needs no JSON parse to answer for one of them.
+const ROOTS = [
+  { root: "apps", dir: APPS_DIR, kind: "appimage" },
+  { root: "fonts", dir: FONTS_DIR, kind: "font" },
+] as const satisfies ReadonlyArray<{ root: "apps" | "fonts"; dir: string; kind: DescriptorKind }>;
+
+function locate(app: string): { root: "apps" | "fonts" } | undefined {
+  return ROOTS.find(({ root }) => fs.existsSync(descriptorPath(app, root)));
+}
+
 export function loadDescriptor(app: string): AppDescriptor {
-  const file = descriptorPath(app);
   if (!APP_ID.test(app)) throw new DescriptorError(`Invalid app name: ${app}`);
-  if (!fs.existsSync(file)) throw new DescriptorError(`Unknown app "${app}" (no ${file})`);
+  const located = locate(app);
+  if (located === undefined) {
+    throw new DescriptorError(`Unknown app "${app}" (no packaging/apps or packaging/fonts entry)`);
+  }
+  const file = descriptorPath(app, located.root);
   let raw: unknown;
   try {
     raw = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -65,35 +79,21 @@ export function loadDescriptor(app: string): AppDescriptor {
     const detail = error instanceof Error ? error.message : String(error);
     throw new DescriptorError(`${file} is not valid JSON: ${detail}`);
   }
-  const descriptor = validateDescriptor(raw, app);
+  const descriptor = validateDescriptor(raw, app, located.root);
   verifyReferencedFiles(descriptor);
   return descriptor;
 }
 
 export function listApps(kind?: DescriptorKind): string[] {
-  if (!fs.existsSync(APPS_DIR)) return [];
-  return fs
-    .readdirSync(APPS_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && fs.existsSync(descriptorPath(entry.name)))
-    // The filter reads only the discriminant: a build matrix must not pay for
-    // a full validation of every descriptor on the way to its app list. A
-    // descriptor that does not parse belongs to no kind and fails the build
-    // step that loads it.
-    .filter((entry) => kind === undefined || declaredKind(entry.name) === kind)
-    .map((entry) => entry.name)
-    .sort();
-}
-
-function declaredKind(app: string): DescriptorKind | undefined {
-  try {
-    const raw: unknown = JSON.parse(fs.readFileSync(descriptorPath(app), "utf8"));
-    if (typeof raw !== "object" || raw === null) return undefined;
-    const kind = (raw as Record<string, unknown>)["kind"];
-    if (kind === undefined) return "appimage";
-    return kind === "font" || kind === "appimage" ? kind : undefined;
-  } catch {
-    return undefined;
+  const apps: string[] = [];
+  for (const { root, dir, kind: rootKind } of ROOTS) {
+    if (kind !== undefined && kind !== rootKind) continue;
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory() && fs.existsSync(descriptorPath(entry.name, root))) apps.push(entry.name);
+    }
   }
+  return apps.sort();
 }
 
 // The build pipeline, the desktop renderer and the release notes all need an

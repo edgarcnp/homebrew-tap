@@ -11,7 +11,7 @@ import {
   loadDescriptor,
   validateDescriptor,
 } from "../../lib/descriptor/index.ts";
-import { caskPath } from "../../lib/core/paths.ts";
+import { caskPath, descriptorPath } from "../../lib/core/paths.ts";
 import type { FontDescriptor } from "../../lib/descriptor/app.ts";
 import { checkCask, expectedFontUrl, readCask, updateCask } from "../../lib/pipeline/cask.ts";
 
@@ -20,9 +20,10 @@ const FONT_APP = "font-maple-mono-normal-nl-nf-mono";
 
 // The real app's descriptor, read from disk so the fixture below stays honest:
 // a font descriptor names a release archive and the entries the cask installs.
+// It lives under packaging/fonts, which is the kind's own directory.
 function fontDoc(app: string): Record<string, unknown> {
   return JSON.parse(
-    fs.readFileSync(`packaging/apps/${app}/app.json`, "utf8"),
+    fs.readFileSync(descriptorPath(app, "fonts"), "utf8"),
   ) as Record<string, unknown>;
 }
 
@@ -33,7 +34,7 @@ function mutated(app: string, mutate: (copy: Record<string, unknown>) => void): 
 }
 
 function validate(raw: unknown): FontDescriptor {
-  const descriptor = validateDescriptor(raw, FONT_APP);
+  const descriptor = validateDescriptor(raw, FONT_APP, "fonts");
   assert.equal(descriptor.kind, "font");
   if (descriptor.kind !== "font") throw new Error("expected a font descriptor");
   return descriptor;
@@ -119,7 +120,7 @@ describe("font descriptor", () => {
 
   it("keeps the identity rule and rejects an unknown channel", () => {
     assert.throws(
-      () => validateDescriptor(mutated(FONT_APP, (copy) => { copy["cask"] = "other"; }), FONT_APP),
+      () => validateDescriptor(mutated(FONT_APP, (copy) => { copy["cask"] = "other"; }), FONT_APP, "fonts"),
       /must equal cask/,
     );
     assert.throws(
@@ -129,8 +130,30 @@ describe("font descriptor", () => {
     // The kinds are disjoint: a font document read as an AppImage one is
     // missing every build input, so the shape rejects it.
     assert.throws(
-      () => validateDescriptor({ ...fontDoc(FONT_APP), kind: "appimage" }, FONT_APP),
+      () => validateDescriptor({ ...fontDoc(FONT_APP), kind: "appimage" }, FONT_APP, "fonts"),
       /displayName/,
+    );
+  });
+
+  it("belongs under packaging/fonts and refuses the app directory", () => {
+    // The directory is the kind, so a descriptor in the wrong root is refused
+    // before any consumer reads it: a font in apps/ would reach the build
+    // matrix, an AppImage app in fonts/ would ship as a font.
+    assert.throws(
+      () => validateDescriptor(fontDoc(FONT_APP), FONT_APP, "apps"),
+      /declares kind "font", which belongs under packaging\/fonts/,
+    );
+    const appImageDoc = JSON.parse(fs.readFileSync(descriptorPath("vscode"), "utf8")) as Record<string, unknown>;
+    assert.throws(
+      () => validateDescriptor(appImageDoc, "vscode", "fonts"),
+      /declares kind "appimage", which belongs under packaging\/apps/,
+    );
+  });
+
+  it("names the file the descriptor lives in", () => {
+    assert.throws(
+      () => validate(mutated(FONT_APP, (copy) => { (copy["artifact"] as Record<string, unknown>)["tagPrefix"] = ""; })),
+      /fonts\/font-maple-mono-normal-nl-nf-mono\/app\.json\.artifact\.tagPrefix/,
     );
   });
 
