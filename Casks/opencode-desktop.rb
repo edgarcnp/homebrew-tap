@@ -43,19 +43,30 @@ cask "opencode-desktop" do
   end
 
   zap trash: [
-    "~/.cache/ai.opencode.desktop",
     "~/.cache/co.anomaly.opencode",
-    "~/.config/ai.opencode.desktop",
+    "~/.cache/rune-opencode",
     "~/.config/co.anomaly.opencode",
-    "~/.local/share/ai.opencode.desktop",
+    "~/.config/rune-opencode",
     "~/.local/share/applications/opencode-desktop.desktop",
     "~/.local/share/co.anomaly.opencode",
     "~/.local/share/icons/hicolor/128x128/apps/opencode-desktop.png",
+    "~/.local/share/rune-opencode",
     "~/.local/state/co.anomaly.opencode",
+    "~/.local/state/rune-opencode",
   ]
 
   caveats <<~EOS
     This cask tracks OpenCode (Rune)'s dev channel; versions are 0.0.0-dev-N.
+
+    The zap removes Rune's own profile under ~/.config/rune-opencode,
+    ~/.local/share/rune-opencode, ~/.cache/rune-opencode and
+    ~/.local/state/rune-opencode, plus the browser and Office engines under
+    ~/.config/co.anomaly.opencode, ~/.local/share/co.anomaly.opencode,
+    ~/.local/state/co.anomaly.opencode and ~/.cache/co.anomaly.opencode. It
+    leaves the bundled opencode CLI's shared state alone (~/.config/opencode,
+    ~/.local/share/opencode, ~/.local/state/opencode, ~/.cache/opencode and
+    ~/.opencode), as it does OpenCode Desktop's ~/.config/ai.opencode.desktop
+    profile, which Rune only reads.
 
     This cask installs an AppImage that requires unprivileged user namespaces or FUSE.
     On some systems you may need to enable unprivileged_userns_clone or install FUSE3.

@@ -57,4 +57,6 @@ publish replaces with the built AppImage's SHA-256.
   `~/.cache/artcraft-launcher` and its install records under
   `~/.local/share/artcraft-launcher`; eframe keeps the launcher's settings in
   its own per-app folder (`~/.local/share/ai.storyteller.artcraft-launcher`).
-  The cask's zap removes all three, plus the desktop entry and icon.
+  Enabling launch at login adds
+  `~/.config/autostart/ai.storyteller.artcraft-launcher.desktop`. The cask's
+  zap removes all of them, plus the desktop entry and icon.

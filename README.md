@@ -118,8 +118,8 @@ nothing else.
 brew uninstall --cask <cask>
 ```
 
-Add `--zap` to remove the desktop entry and icon along with the app. If the
-app is already gone, add `--force` as well:
+Add `--zap` to remove the app's config, data, desktop entry and icon along
+with the app. If the app is already gone, add `--force` as well:
 
 ```sh
 brew uninstall --cask --zap <cask>

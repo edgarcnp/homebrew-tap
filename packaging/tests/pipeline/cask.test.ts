@@ -212,3 +212,55 @@ describe("checkCask", () => {
     assert.match(problems.join("; "), /scalable\/apps\/vscode\.svg/);
   });
 });
+
+function zapPaths(source: string): string[] {
+  const block = source.match(/^ {2}zap trash: \[\n([\s\S]*?)^ {2}\]$/m)?.[1];
+  assert.ok(block, "cask has no zap trash block");
+  const paths: string[] = [];
+  for (const match of block.matchAll(/^ {4}"([^"]+)",$/gm)) {
+    if (match[1] !== undefined) paths.push(match[1]);
+  }
+  return paths;
+}
+
+describe("zap", () => {
+  it("never removes state a bundled binary shares with a standalone install", () => {
+    const shared = [
+      "~/.opencode",
+      "~/.config/opencode",
+      "~/.local/share/opencode",
+      "~/.local/state/opencode",
+      "~/.cache/opencode",
+      "~/.pi",
+    ];
+    for (const app of listApps("appimage")) {
+      const descriptor = loadDescriptor(app);
+      const paths = zapPaths(fs.readFileSync(caskPath(descriptor.cask), "utf8"));
+      for (const path of shared) {
+        assert.ok(
+          !paths.some((entry) => entry === path || entry.startsWith(`${path}/`)),
+          `${app} zaps ${path}`,
+        );
+      }
+    }
+  });
+
+  it("removes OpenCode Rune's profile but not OpenCode Desktop's", () => {
+    const descriptor = loadAppImageDescriptor("opencode-desktop");
+    const paths = zapPaths(fs.readFileSync(caskPath(descriptor.cask), "utf8"));
+    for (const path of [
+      "~/.cache/rune-opencode",
+      "~/.config/rune-opencode",
+      "~/.local/share/rune-opencode",
+      "~/.local/state/rune-opencode",
+    ]) {
+      assert.ok(paths.includes(path), `${descriptor.cask} does not zap ${path}`);
+    }
+    assert.ok(
+      !paths.some((path) => path.startsWith("~/.cache/ai.opencode.desktop") ||
+        path.startsWith("~/.config/ai.opencode.desktop") ||
+        path.startsWith("~/.local/share/ai.opencode.desktop")),
+      "OpenCode Desktop's profile is another app's",
+    );
+  });
+});

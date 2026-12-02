@@ -41,6 +41,7 @@ cask "gitcomet" do
   end
 
   zap trash: [
+    "~/.cache/gitcomet",
     "~/.local/share/applications/gitcomet.desktop",
     "~/.local/share/gitcomet",
     "~/.local/share/icons/hicolor/512x512/apps/gitcomet.png",

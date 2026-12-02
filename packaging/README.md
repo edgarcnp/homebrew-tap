@@ -333,6 +333,12 @@ Each check lives in one place:
    never runs. A manual first build must name the version explicitly
    (`requested_version` / `PACKAGE_VERSION`), because `0.0.0` has no artifact
    and resolve answers not-ready.
+4. The cask's `zap trash:` lists every per-user path the app writes: its XDG
+   config, data, cache and state directories, the desktop entry and icon the
+   postflight writes, and any autostart entry the app creates. It never lists
+   a path a bundled helper shares with a standalone install (for example
+   `~/.opencode`, `~/.config/opencode` or `~/.pi`) or another app's profile;
+   those shared paths belong in the app README and the cask caveat.
 
 Nothing else — the build matrix and the dispatch route read the descriptor
 directory.

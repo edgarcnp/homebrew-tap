@@ -43,6 +43,7 @@ the first publish, pinning the final AppImage at install.
   moves the watched version, so the descriptor's pattern follows the title. The
   cask's livecheck reads this tap's own release tags (the versions the pipeline
   published), so it never sees an upstream rc.
-- **Local data** — the app keeps everything under XDG data and state only
-  (`~/.local/share/gitcomet`, `~/.local/state/gitcomet`; upstream defines no
-  config directory), which is exactly what the cask's zap removes.
+- **Local data** — the app keeps its records under XDG data and state
+  (`~/.local/share/gitcomet`, `~/.local/state/gitcomet`) and its history-search
+  scratch files under `~/.cache/gitcomet`; upstream defines no config
+  directory. The cask's zap removes all three.

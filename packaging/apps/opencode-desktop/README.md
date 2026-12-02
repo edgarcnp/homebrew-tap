@@ -44,6 +44,22 @@ channel (`0.0.0-dev-<n>`).
   `WAYLAND_DISPLAY`. `fix-namespaces.hook` stays for the CEF browser engine's
   user namespace.
 
+## Runtime state
+
+Rune keeps its own profile under XDG: settings in `~/.config/rune-opencode`,
+the database and the bundled CLI copies in `~/.local/share/rune-opencode`,
+caches in `~/.cache/rune-opencode`, and logs in `~/.local/state/rune-opencode`.
+The browser and Office engines share `co.anomaly.opencode` under `~/.config`,
+`~/.local/share`, `~/.local/state` and `~/.cache` with every Rune app, so the
+cask's zap removes both sets.
+
+The bundled `opencode` CLI and a standalone `opencode` install share
+`~/.config/opencode`, `~/.local/share/opencode`, `~/.local/state/opencode`,
+`~/.cache/opencode` and `~/.opencode`; the cask's zap leaves those alone, as it
+does OpenCode Desktop's `~/.config/ai.opencode.desktop` profile, which Rune
+only reads. A future cask that bundles another binary follows the same rule:
+zap the cask's own directories, never the bundled binary's shared state.
+
 Upstream versions are used verbatim.
 
 ## Local run

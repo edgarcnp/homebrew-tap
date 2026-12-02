@@ -43,6 +43,7 @@ cask "artcraft-launcher" do
 
   zap trash: [
     "~/.cache/artcraft-launcher",
+    "~/.config/autostart/ai.storyteller.artcraft-launcher.desktop",
     "~/.local/share/ai.storyteller.artcraft-launcher",
     "~/.local/share/applications/artcraft-launcher.desktop",
     "~/.local/share/artcraft-launcher",
