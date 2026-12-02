@@ -1,6 +1,6 @@
 cask "vscode" do
-  version "1.148.0"
-  sha256 "cabe6d56accde4801b5a74ec6900a67908914466756a3376cfaabf6c3cbeb5e8"
+  version "1.149.0"
+  sha256 "ff9a4390fe9a8ed6cd009a81353d7154a301c3ac3390bb591e1a99cd4ec0925e"
 
   url "https://github.com/edgarcnp/homebrew-tap/releases/download/vscode-v#{version}/vscode-#{version}-x86_64.AppImage"
   name "Visual Studio Code"
