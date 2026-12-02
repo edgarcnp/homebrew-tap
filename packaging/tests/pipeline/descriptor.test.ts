@@ -325,15 +325,11 @@ describe("descriptor contents (regression against the previous per-app scripts)"
       );
       assert.equal(descriptor.artifact.tagPrefix, "v");
     }
-    // `releases/latest` filters drafts and prereleases server-side, so the feed
-    // window this watch was written against no longer exists. It stays a `json`
-    // read of `tag_name`, which is what the pattern strips the `v` from: the tag
-    // is the release identifier, where a `"github-release"` watch would judge
-    // the release *name* first.
+    // The Atom feed lists the nightlies too; the pattern accepts only a
+    // `vX.Y.Z` title, so the reader takes the first stable entry it sees.
     assert.deepEqual(descriptor.watch, {
-      feedUrl: "https://api.github.com/repos/JetBrains/thinkrail/releases/latest",
-      format: "json",
-      versionField: "tag_name",
+      feedUrl: "https://github.com/JetBrains/thinkrail/releases.atom",
+      format: "atom",
       versionPattern: "^v(\\d+\\.\\d+\\.\\d+)$",
       repo: "JetBrains/thinkrail",
     });
@@ -1062,11 +1058,17 @@ describe("release watch", () => {
       versionPattern: "^(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
       repo: "anomalyco/opencode",
     });
-    assert.deepEqual(loadAppImageDescriptor("gitcomet").watch, {
-      feedUrl: "https://api.github.com/repos/Auto-Explore/GitComet/releases/latest",
+    assert.deepEqual(loadAppImageDescriptor("firefox").watch, {
+      feedUrl: "https://product-details.mozilla.org/1.0/firefox_versions.json",
       format: "json",
-      versionField: "tag_name",
-      versionPattern: "^v(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
+      versionField: "LATEST_FIREFOX_VERSION",
+      versionPattern: "^(\\d+\\.\\d+(?:\\.\\d+)*)$",
+      repo: "mozilla/gecko-dev",
+    });
+    assert.deepEqual(loadAppImageDescriptor("gitcomet").watch, {
+      feedUrl: "https://github.com/Auto-Explore/GitComet/releases.atom",
+      format: "atom",
+      versionPattern: "^GitComet v(\\d+\\.\\d+\\.\\d+)$",
       repo: "Auto-Explore/GitComet",
     });
     assert.deepEqual(loadAppImageDescriptor("little-genius").watch, {
@@ -1075,43 +1077,49 @@ describe("release watch", () => {
       versionField: "version",
       versionPattern: "^(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
     });
+    assert.deepEqual(loadAppImageDescriptor("thinkrail").watch, {
+      feedUrl: "https://github.com/JetBrains/thinkrail/releases.atom",
+      format: "atom",
+      versionPattern: "^v(\\d+\\.\\d+\\.\\d+)$",
+      repo: "JetBrains/thinkrail",
+    });
     assert.deepEqual(loadAppImageDescriptor("wfhelper").watch, {
-      feedUrl: "https://api.github.com/repos/WFHelper/WFHelper/releases/latest",
-      format: "json",
-      versionField: "tag_name",
-      versionPattern: "^v(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
+      feedUrl: "https://github.com/WFHelper/WFHelper/releases.atom",
+      format: "atom",
+      versionPattern: "^v(\\d+\\.\\d+\\.\\d+)$",
       repo: "WFHelper/WFHelper",
     });
     assert.deepEqual(loadAppImageDescriptor("artcraft-launcher").watch, {
-      feedUrl: "https://api.github.com/repos/storytold/craft-launcher/releases/latest",
-      format: "json",
-      versionField: "tag_name",
-      versionPattern: "^v(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
+      feedUrl: "https://github.com/storytold/craft-launcher/releases.atom",
+      format: "atom",
+      versionPattern: "^ArtCraft Launcher v(\\d+\\.\\d+\\.\\d+)$",
       repo: "storytold/craft-launcher",
     });
     assert.deepEqual(loadAppImageDescriptor("zed").watch, {
-      feedUrl: "https://api.github.com/repos/zed-industries/zed/releases/latest",
-      format: "json",
-      versionField: "tag_name",
+      feedUrl: "https://github.com/zed-industries/zed/releases.atom",
+      format: "atom",
       versionPattern: "^v(\\d+\\.\\d+\\.\\d+)$",
       repo: "zed-industries/zed",
     });
   });
 
   it("captures the version from a real feed value", () => {
-    // Every GitHub app reads the release *tag* (a machine-set field, and what
-    // resolution matches); the other feeds carry their own version string.
+    // An Atom watch reads the entry title, which names the release and carries
+    // the tag after it; a provider API carries its own version string, which
+    // is what the pattern sees there.
     const values: Record<string, [string, string]> = {
-      "artcraft-launcher": ["v0.2.0", "0.2.0"],
+      "artcraft-launcher": ["ArtCraft Launcher v0.20.7", "0.20.7"],
       vscode: ["1.137.0", "1.137.0"],
       "opencode-desktop": ["2.0.18", "2.0.18"],
-      gitcomet: ["v0.2.5", "0.2.5"],
+      gitcomet: ["GitComet v0.3.6", "0.3.6"],
+      firefox: ["161.0.1", "161.0.1"],
       // JSON feeds carry no titles; the pattern applies to the versionField
       // value instead — vscode reads "productVersion", while opencode-desktop
       // and little-genius read their top-level "version".
       "little-genius": ["0.6.7", "0.6.7"],
-      wfhelper: ["v2.1.0", "2.1.0"],
-      zed: ["v1.30.2", "1.30.2"],
+      thinkrail: ["v0.5.0", "0.5.0"],
+      wfhelper: ["v2.1.1", "2.1.1"],
+      zed: ["v1.31.0", "1.31.0"],
     };
     for (const [app, [value, version]] of Object.entries(values)) {
       const watch = loadAppImageDescriptor(app).watch;
@@ -1120,15 +1128,26 @@ describe("release watch", () => {
     }
   });
 
-  it("carries no skip list for the pre-releases the endpoint already excludes", () => {
-    // `releases/latest` answers only a release that is neither a draft nor a
-    // prerelease, so a skip list for those titles has nothing left to drop —
-    // and a stale one now costs the watch its only candidate: there is no
-    // second entry to fall back to, so a stable release whose name matched
-    // would read as no entry forever.
-    for (const app of ["gitcomet", "artcraft-launcher"]) {
-      assert.equal(loadAppImageDescriptor(app).watch?.skipPattern, undefined, app);
+  it("rejects the prerelease and rolling titles an atom feed can carry", () => {
+    // The latest-release endpoint answered only a stable release; an Atom feed
+    // lists everything, so the pattern is what keeps a `-pre`, nightly or
+    // staging title from being read as a version.
+    const titles: Record<string, string> = {
+      "artcraft-launcher": "ArtCraft Launcher v0.21.0-beta.1",
+      gitcomet: "GitComet v0.3.7-rc.1",
+      thinkrail: "Nightly 0.6.0-nightly.5",
+      wfhelper: "v2.2.0-beta.1",
+      zed: "v1.32.0-pre",
+    };
+    for (const [app, title] of Object.entries(titles)) {
+      const watch = loadAppImageDescriptor(app).watch;
+      assert.ok(watch !== undefined, `${app} must declare a watch block`);
+      assert.equal(new RegExp(watch.versionPattern).exec(title), null, app);
     }
+    assert.equal(
+      new RegExp(loadAppImageDescriptor("zed").watch?.versionPattern ?? "").exec("nightly"),
+      null,
+    );
   });
 });
 

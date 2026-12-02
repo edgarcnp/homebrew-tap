@@ -5,10 +5,9 @@
   "comment": "Fast, resource-efficient Git GUI written in Rust",
   "cask": "gitcomet",
   "watch": {
-    "feedUrl": "https://api.github.com/repos/Auto-Explore/GitComet/releases/latest",
-    "format": "json",
-    "versionField": "tag_name",
-    "versionPattern": "^v(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
+    "feedUrl": "https://github.com/Auto-Explore/GitComet/releases.atom",
+    "format": "atom",
+    "versionPattern": "^GitComet v(\\d+\\.\\d+\\.\\d+)$",
     "repo": "Auto-Explore/GitComet"
   },
   "assetPrefix": "gitcomet",

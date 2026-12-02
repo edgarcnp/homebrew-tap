@@ -21,14 +21,13 @@ publish replaces with the built AppImage's SHA-256.
   `artcraft-launcher-{version}-linux-x86_64.deb`; upstream uses the machine
   spelling (`x86_64`, `aarch64`) in the asset name. The app is amd64-only here,
   matching the tap.
-- **Release watch** — `json` over the release object, reading `tag_name`, so
-  capture group 1 is the version from a machine-set field rather than the
-  release title (`ArtCraft Launcher v<version>`), which upstream could retitle
-  without touching the tag. Upstream marks every `-suffix` version
-  (`1.2.3-rc.1`) as a GitHub prerelease, and `releases/latest` answers only a
-  release that is neither a draft nor a prerelease, so the watch never sees one
-  and needs no skip list. The `[.-]\w+` tail stays for a vendor that ever ships
-  a suffix on a release it does mark stable.
+- **Release watch** — `atom` over `storytold/craft-launcher`'s releases feed,
+  whose entry titles are `ArtCraft Launcher v<version>`. The pattern carries
+  the title's prefix and a plain `X.Y.Z`, so a `-suffix` version
+  (`1.2.3-rc.1`), which upstream marks as a GitHub prerelease, is skipped and
+  the reader falls through to the newest stable entry. The title is a human
+  string: a retitle moves the watched version, so the descriptor's pattern
+  follows the title.
 - **Payload** — `deb-files`: `usr/bin/artcraft-launcher` and its `craft-ai-mcp`
   companion land in `AppDir/bin`, the same two binaries the tarball this
   descriptor used before carried, and the package's declared `Architecture` is

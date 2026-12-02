@@ -17,8 +17,8 @@ the first publish, pinning the final AppImage at install.
 
 - **Version source** — `github-release` with tag prefix `v` and asset template
   `gitcomet_{version}-1_{arch}.deb`, which is upstream's own package name from
-  its GitHub release and its `apt.gitcomet.dev` archive alike. The watch feed is
-  the API's source; the tap resolves only the requested release.
+  its GitHub release and its `apt.gitcomet.dev` archive alike. The watch reads
+  upstream's releases Atom feed; the tap resolves only the requested release.
 - **Payload** — `deb-files`: the package's `usr/bin/gitcomet` lands in
   `AppDir/bin`, and its declared `Architecture` is checked before extraction —
   the tarball this descriptor used before stated nothing for the pipeline to
@@ -36,13 +36,13 @@ the first publish, pinning the final AppImage at install.
   `GITCOMET_NO_UPDATE_CHECK=1` — upstream's supported switch, written to the
   AppDir `.env` by `fbr finalize` — disables it, so there is no endpoint to
   patch and no residual scan to assert one.
-- **Release watch** — `json` over the release object, reading `tag_name`, so
-  capture group 1 is the version from a machine-set field rather than the
-  release title (`GitComet v<version>`), which upstream could retitle.
-  `releases/latest` answers only a release that is neither a draft nor a
-  prerelease, so upstream's `-rc.N` versions can never reach the watch and no
-  skip list is needed. The cask's livecheck reads this tap's own release tags
-  (the versions the pipeline published), so it never sees an upstream rc.
+- **Release watch** — `atom` over `Auto-Explore/GitComet`'s releases feed,
+  whose entry titles are `GitComet v<version>`. The pattern carries the title's
+  prefix and a plain `X.Y.Z`, so upstream's `-rc.N` titles are skipped and the
+  reader falls through to the newest stable entry. A retitled stable release
+  moves the watched version, so the descriptor's pattern follows the title. The
+  cask's livecheck reads this tap's own release tags (the versions the pipeline
+  published), so it never sees an upstream rc.
 - **Local data** — the app keeps everything under XDG data and state only
   (`~/.local/share/gitcomet`, `~/.local/state/gitcomet`; upstream defines no
   config directory), which is exactly what the cask's zap removes.

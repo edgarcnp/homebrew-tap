@@ -5,9 +5,8 @@
   "comment": "The agentic IDE that gets better every time you use it",
   "cask": "thinkrail",
   "watch": {
-    "feedUrl": "https://api.github.com/repos/JetBrains/thinkrail/releases/latest",
-    "format": "json",
-    "versionField": "tag_name",
+    "feedUrl": "https://github.com/JetBrains/thinkrail/releases.atom",
+    "format": "atom",
     "versionPattern": "^v(\\d+\\.\\d+\\.\\d+)$",
     "repo": "JetBrains/thinkrail"
   },

@@ -5,9 +5,8 @@
   "comment": "High-performance, multiplayer code editor",
   "cask": "zed",
   "watch": {
-    "feedUrl": "https://api.github.com/repos/zed-industries/zed/releases/latest",
-    "format": "json",
-    "versionField": "tag_name",
+    "feedUrl": "https://github.com/zed-industries/zed/releases.atom",
+    "format": "atom",
     "versionPattern": "^v(\\d+\\.\\d+\\.\\d+)$",
     "repo": "zed-industries/zed"
   },

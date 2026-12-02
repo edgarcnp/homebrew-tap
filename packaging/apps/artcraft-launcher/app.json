@@ -5,10 +5,9 @@
   "comment": "Install, update and launch the Craft App Suite",
   "cask": "artcraft-launcher",
   "watch": {
-    "feedUrl": "https://api.github.com/repos/storytold/craft-launcher/releases/latest",
-    "format": "json",
-    "versionField": "tag_name",
-    "versionPattern": "^v(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
+    "feedUrl": "https://github.com/storytold/craft-launcher/releases.atom",
+    "format": "atom",
+    "versionPattern": "^ArtCraft Launcher v(\\d+\\.\\d+\\.\\d+)$",
     "repo": "storytold/craft-launcher"
   },
   "assetPrefix": "artcraft-launcher",
