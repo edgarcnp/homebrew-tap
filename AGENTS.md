@@ -178,6 +178,7 @@ memory or habit.
 | --- | --- |
 | `tests.yml` (`brew test-bot`) | push/PR gate: typecheck, tests, tool check, shellcheck, actionlint, `brew style`/`audit`, tap syntax, plus a production-dependency tool job |
 | `pipeline-smoke.yml` | manual build-only gate: one app per artifact/payload family, no release or cask changes |
+| `cleanup.yml` | manual, dry-run-first deletion of releases outside every current AppImage tag prefix, with their assets and tags |
 | `build.yml` | build one app or all of them; the app list comes from the AppImage descriptors (`list-apps --kind appimage`) |
 | `build-appimage.yml` | the reusable per-app build (container, toolchain, pack, smoke test) |
 | `retry.yml` | on completion of a build run, re-runs it when the run record says a failure is retryable; opens an issue otherwise |

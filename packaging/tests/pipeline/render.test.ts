@@ -12,9 +12,10 @@ describe("renderDesktopEntry", () => {
       const descriptor = loadAppImageDescriptor(app);
       const rendered = renderDesktopEntry(descriptor, "1.2.3");
       assert.doesNotMatch(rendered, /__[A-Z_]+__/);
-      assert.match(rendered, new RegExp(`^Name=${descriptor.displayName}$`, "m"));
-      assert.match(rendered, new RegExp(`^Comment=${descriptor.comment.replace(/\./g, "\\.")}$`, "m"));
-      assert.match(rendered, new RegExp(`^Icon=${descriptor.cask}$`, "m"));
+      const lines = rendered.split("\n");
+      assert.ok(lines.includes(`Name=${descriptor.displayName}`), `${app}: Name line`);
+      assert.ok(lines.includes(`Comment=${descriptor.comment}`), `${app}: Comment line`);
+      assert.ok(lines.includes(`Icon=${descriptor.cask}`), `${app}: Icon line`);
       assert.match(rendered, /^Exec=/m);
       assert.match(rendered, /^Type=Application$/m);
       assert.match(rendered, /^X-AppImage-Version=1\.2\.3$/m);

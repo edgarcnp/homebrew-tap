@@ -3,45 +3,54 @@
 Descriptor: [`app.json`](app.json). Shared stages and the field reference are in
 the [pipeline README](../../README.md).
 
-Built from the `.deb` served by OpenCode's v2 desktop update API
-(`https://opencode.ai/update/api/latest/desktop/opencode`), which publishes the
-version and each asset's SHA-256 and size.
+Built from OpenCode (Rune)'s GitHub release `.deb`
+([`anomalyco/opencode-rune`](https://github.com/anomalyco/opencode-rune)): the
+Linux x64 package is staged and repacked as this tap's AppImage. Rune is the
+Rust rewrite of the OpenCode desktop client, and upstream publishes only a dev
+channel (`0.0.0-dev-<n>`).
 
 ## App-specific
 
-- **Version source** — `update-manifest`: the pinned manifest returns
-  `{version, metadata: {files: {name: {url, sha256, size}}}}`. The resolver picks
-  the `opencode-desktop-linux-{arch}.deb` entry, requires the URL to sit on
-  `opencode.ai` and to carry the exact version as a download-path segment, and
-  verifies the download against the manifest digest. `--metadata-only` resolve
-  needs no download.
-- **Release watch** — the same manifest, declared with `format: "json"` and
-  `versionField: "version"`, so the API's dispatch signal and the tap's artifact
-  resolve read one version instead of the pre-v2 GitHub releases feed (which
-  still publishes 1.x tags). The tap never reads the watch block itself.
-  `repo` stays `anomalyco/opencode` for the API's watcher.
-- **Payload** — `deb-tree`: the whole `opt/OpenCode` tree is staged into
-  `AppDir/bin`; the build asserts the `.deb` `Architecture` matches the request.
-- **Updater** — `resources/app-update.yml` is removed (`required: true`, since
-  v2 always ships it). The residual scan runs at `severity: warning`: the
-  endpoint is legitimately embedded in `app.asar` and the `opencode-cli` binary,
-  which cannot be same-length patched. The AppDir `.env` sets
-  `OPENCODE_DISABLE_AUTOUPDATE=1`; updates come via Homebrew only.
-- **Host helper** — `bin/resources/opencode-cli` is declared in `hostHelpers`:
-  the desktop app copies it to `~/.config/ai.opencode.desktop/cli/<version>/`
-  and spawns it there, outside the mount, where a sharun wrapper dies with
-  `Interpreter not found!`. The pipeline ships the pristine upstream binary
-  (host `ld-linux`, host libc — exactly what the upstream `.deb` runs on) and
-  drops quick-sharun's auto-created `bin/opencode-cli` wrapper plus its
-  `shared/bin` duplicate.
+- **Version source** — `github-release` against
+  `anomalyco/opencode-rune`: the release tag `v<version>` must carry
+  `OpenCode-Rune-{version}-linux-x64.deb` with a published SHA-256 digest and
+  size. A missing tag, asset or digest is a typed not-ready. The requested
+  version is the dev channel's `0.0.0-dev-<n>`.
+- **Release watch** — `atom` over the same repository's releases feed, whose
+  titles are `OpenCode (Rune) <version>`; capture group 1 is `0.0.0-dev-<n>`.
+  The cask starts at `0.0.0`, so the first watcher tick dispatches the newest
+  dev release; `repo` stays `anomalyco/opencode-rune` for the API's watcher.
+- **Release line** — the tap tags Rune builds `opencode-rune-v<version>` while
+  the cask keeps its `opencode-desktop` token. The previous Electron line's
+  `opencode-desktop-v2.x` releases are orphans for the release cleanup
+  workflow; separating the prefix also keeps them out of the 3-newest publish
+  prune, which sorts by dpkg and would otherwise rank `2.4.3` above
+  `0.0.0-dev-524`.
+- **Payload** — `deb-files`: `usr/bin/opencode-rune` into `AppDir/bin`, and
+  `usr/share/opencode-rune` into `AppDir/share/opencode-rune`, where the
+  binary's `../share/opencode-rune` lookup finds `opencode-cli`, its version
+  file and the AppArmor profile. The tree is outside `bin/`, so quick-sharun
+  leaves the CLI host-runnable and `hostHelpers` is not needed.
+- **Desktop entry and icon** — rendered from
+  `templates/opencode-desktop.desktop`: `Exec=opencode-rune`,
+  `StartupWMClass=opencode-rune`, and the `x-scheme-handler/opencode-rune`
+  scheme; the cask exposes the AppImage as `opencode-desktop` and writes its
+  own entry under the cask token. The icon is the deb's `opencode-rune.png`.
+- **Updater** — Linux packages are manual, the binary disables its updater
+  under Linux and the deb ships no `app-update.yml`, so the descriptor declares
+  no updater block. The browser and Office engines are downloaded at runtime
+  from `anoma.ly` and verified there; neither is part of the image.
+- **Runtime** — `waylandBackend: "auto"`: the winit window follows
+  `WAYLAND_DISPLAY`. `fix-namespaces.hook` stays for the CEF browser engine's
+  user namespace.
 
 Upstream versions are used verbatim.
 
 ## Local run
 
-`PACKAGE_VERSION` is the requested version and is required; the build fails
-if the resolved version differs (CI always sets it).
+`PACKAGE_VERSION` is the requested version and is required; the build fails if
+the resolved version differs (CI always sets it).
 
 ```sh
-TARGET_ARCH=amd64 ./build.sh
+TARGET_ARCH=amd64 PACKAGE_VERSION=0.0.0-dev-524 ./build.sh
 ```

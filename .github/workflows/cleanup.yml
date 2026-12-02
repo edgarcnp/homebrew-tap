@@ -1,0 +1,133 @@
+name: Clean up replaced cask releases
+
+# Manual, dry-run-first cleanup for releases whose tag prefix no longer belongs
+# to a current AppImage descriptor: a removed cask, or an app replaced under a
+# new tagPrefix. The publish job's 3-newest prune only sees the current prefix,
+# so it can never reach these; this workflow removes what is left behind,
+# together with the release assets and the tag.
+#
+# The delete input is a checkbox, off by default: an unchecked run only lists.
+# Run it after the descriptor change that removes or re-prefixes a cask. Every
+# release under a current prefix is left alone, so old versions of current apps
+# stay with the publish prune.
+
+on:
+  workflow_dispatch:
+    inputs:
+      delete:
+        description: Delete the orphaned releases (leave unchecked for a dry run)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cleanup-releases
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tap
+          persist-credentials: false
+
+      # The descriptors must be the ones the published casks were checked
+      # against; a branch with a newer or re-prefixed descriptor must not be
+      # able to delete releases that main still references.
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::run this workflow from main; the checkout must match the published cask state"
+          exit 1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - uses: ./tap/.github/actions/setup-packaging
+        with:
+          dir: tap
+
+      - name: List and optionally delete orphaned releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DELETE: ${{ inputs.delete }}
+        run: |
+          set -euo pipefail
+          cd tap
+
+          work="$(mktemp -d)"
+          trap 'rm -rf "${work}"' EXIT
+
+          # The live prefixes come from the descriptors, never from a hand-kept
+          # list: a cask whose descriptor is gone or whose tagPrefix changed no
+          # longer protects its old releases.
+          bun packaging/bin/fbr.ts list-apps --kind appimage > "${work}/apps"
+          mapfile -t apps < "${work}/apps"
+          if [[ "${#apps[@]}" -eq 0 ]]
+          then
+            echo "::error::no AppImage descriptors found"
+            exit 1
+          fi
+          prefix_args=()
+          for app in "${apps[@]}"
+          do
+            prefix="$(bun packaging/bin/fbr.ts descriptor --app "${app}" | jq -r '.tagPrefix')"
+            if [[ -z "${prefix}" || "${prefix}" == "null" ]]
+            then
+              echo "::error::${app} has no tagPrefix"
+              exit 1
+            fi
+            prefix_args+=(--prefix "${prefix}")
+          done
+
+          gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[].tag_name' > "${work}/tags"
+          mapfile -t tags < "${work}/tags"
+          if [[ "${#tags[@]}" -eq 0 ]]
+          then
+            echo "no releases"
+            exit 0
+          fi
+
+          bun packaging/bin/fbr.ts release-cleanup \
+            "${prefix_args[@]}" "${tags[@]}" > "${work}/stale"
+          if [[ ! -s "${work}/stale" ]]
+          then
+            echo "nothing outside the current tag prefixes"
+            exit 0
+          fi
+
+          {
+            echo "### Orphaned releases"
+            echo
+            echo "| Tag |"
+            echo "| --- |"
+            while IFS= read -r tag
+            do
+              printf '| %s |\n' "${tag}"
+            done < "${work}/stale"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          if [[ "${DELETE}" != "true" ]]
+          then
+            echo "dry run: not deleting (check delete to remove the listed releases)"
+            while IFS= read -r tag
+            do
+              echo "would delete ${tag}"
+            done < "${work}/stale"
+            exit 0
+          fi
+
+          while IFS= read -r tag
+          do
+            printf 'deleting %s\n' "${tag}"
+            gh release delete "${tag}" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag
+          done < "${work}/stale"
+          echo "deleted the listed releases" >> "${GITHUB_STEP_SUMMARY}"

@@ -52,7 +52,7 @@ export const mozillaReleaseArtifactSchema = z.strictObject({
 });
 
 // A pinned https JSON manifest that publishes the version and per-asset
-// SHA-256/size, e.g. opencode's update API.
+// SHA-256/size, e.g. a provider's desktop update API.
 export const updateManifestArtifactSchema = z.strictObject({
   kind: z.literal("update-manifest"),
   repository: httpsUrl,

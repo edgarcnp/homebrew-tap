@@ -46,7 +46,7 @@ brew install --cask <cask>
 | `firefox` | [Firefox](https://www.mozilla.org/firefox/) | en-US build; [hardware decoding notes](packaging/apps/firefox/README.md) |
 | `gitcomet` | [GitComet](https://gitcomet.dev/) | |
 | `little-genius` | [Little Genius](https://lg.avakot.org/) | |
-| `opencode-desktop` | [OpenCode Desktop](https://opencode.ai/) | |
+| `opencode-desktop` | [OpenCode (Rune)](https://github.com/anomalyco/opencode-rune) | dev channel only |
 | `thinkrail` | [ThinkRail](https://github.com/JetBrains/thinkrail) | stable channel only; X11 only, since Electrobun forces it |
 | `vscode` | [Visual Studio Code](https://code.visualstudio.com/) | |
 | `wfhelper` | [WFHelper](https://github.com/WFHelper/WFHelper) | |

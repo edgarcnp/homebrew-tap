@@ -1,7 +1,7 @@
 // Update-manifest artifact: a pinned https JSON endpoint publishes a version
-// and per-asset URL/SHA-256/size, e.g. opencode's update API. The manifest's
-// version must equal the requested version; a mismatch, a missing asset or a
-// missing digest is not-ready. The manifest publishes the digest, so
+// and per-asset URL/SHA-256/size, e.g. a provider's desktop update API. The
+// manifest's version must equal the requested version; a mismatch, a missing
+// asset or a missing digest is not-ready. The manifest publishes the digest, so
 // --metadata-only resolve needs no payload download.
 
 import * as path from "node:path";

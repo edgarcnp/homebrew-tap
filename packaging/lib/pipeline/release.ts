@@ -77,6 +77,24 @@ export function planReleasePrune(
   return { versions: sorted, stale };
 }
 
+// Release tags outside every current app's tag prefix: what a removed cask or
+// an app replaced under a new tag prefix leaves behind. This only selects; the
+// caller deletes. An empty prefix list is a guard, never "clean everything".
+export function planReleaseCleanup(
+  tags: readonly string[],
+  prefixes: readonly string[],
+): string[] {
+  if (prefixes.length === 0) fail("release-cleanup needs at least one current tag prefix");
+  const current = [...new Set(prefixes)];
+  for (const prefix of current) {
+    if (prefix === "") fail("release-cleanup prefix must not be empty");
+  }
+  return [...new Set(tags)]
+    .filter((tag) => tag !== "")
+    .filter((tag) => !current.some((prefix) => tag.startsWith(prefix)))
+    .sort();
+}
+
 // Every AppImage asset in `assetDir` for this prefix, in stable (sorted) order.
 function releasedAssets(assetDir: string, assetPrefix: string): string[] {
   return fs

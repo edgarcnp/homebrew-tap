@@ -1,18 +1,17 @@
 {
   "id": "opencode-desktop",
-  "appName": "OpenCode Desktop",
-  "displayName": "OpenCode",
-  "comment": "Open source AI coding agent",
+  "appName": "OpenCode (Rune)",
+  "displayName": "OpenCode (Rune)",
+  "comment": "OpenCode (Rune) native desktop client",
   "cask": "opencode-desktop",
   "watch": {
-    "feedUrl": "https://opencode.ai/update/api/latest/desktop/opencode",
-    "format": "json",
-    "versionField": "version",
-    "versionPattern": "^(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
-    "repo": "anomalyco/opencode"
+    "feedUrl": "https://github.com/anomalyco/opencode-rune/releases.atom",
+    "format": "atom",
+    "versionPattern": "^OpenCode \\(Rune\\) (\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
+    "repo": "anomalyco/opencode-rune"
   },
   "assetPrefix": "opencode-desktop",
-  "tagPrefix": "opencode-desktop-v",
+  "tagPrefix": "opencode-rune-v",
   "sourceRepo": "edgarcnp/homebrew-tap",
   "sourceOwner": "edgarcnp",
   "sourceDir": "packaging/apps/opencode-desktop",
@@ -21,37 +20,26 @@
   "architectures": ["amd64"],
   "binaryTargets": ["opencode-desktop"],
   "artifact": {
-    "kind": "update-manifest",
-    "repository": "https://opencode.ai/update/api/latest/desktop/opencode",
-    "packageName": "opencode-desktop",
-    "assetTemplate": "opencode-desktop-linux-{arch}.deb",
-    "downloadHosts": ["opencode.ai"]
+    "kind": "github-release",
+    "repository": "https://api.github.com/repos/anomalyco/opencode-rune",
+    "packageName": "opencode-rune",
+    "assetNameTemplate": "OpenCode-Rune-{version}-linux-x64.deb",
+    "tagPrefix": "v"
   },
   "payload": {
-    "kind": "deb-tree",
-    "tree": "opt/OpenCode"
+    "kind": "deb-files",
+    "files": ["usr/bin/opencode-rune"],
+    "trees": [
+      { "source": "usr/share/opencode-rune", "target": "share/opencode-rune" }
+    ]
   },
-  "hostHelpers": ["bin/resources/opencode-cli"],
   "icon": {
-    "source": "usr/share/icons/hicolor/128x128/apps/ai.opencode.png",
+    "source": "usr/share/icons/hicolor/128x128/apps/opencode-rune.png",
     "size": "128x128"
   },
   "desktopTemplate": "templates/opencode-desktop.desktop",
-  "updater": {
-    "removeFeed": {
-      "paths": ["bin/resources/app-update.yml"],
-      "required": true
-    },
-    "env": {
-      "OPENCODE_DISABLE_AUTOUPDATE": "1"
-    },
-    "residualScan": {
-      "patterns": ["https://opencode.ai/update/api/"],
-      "severity": "warning"
-    }
-  },
   "quickSharun": {
     "hooks": ["fix-namespaces.hook"]
   },
-  "waylandBackend": "electron"
+  "waylandBackend": "auto"
 }

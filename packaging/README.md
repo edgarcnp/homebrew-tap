@@ -193,6 +193,8 @@ fbr cask --action read|set-version|check     read, re-pin or check casks
      [--sha256 H]                            descriptor ships; an arch-independent
                                              font cask pins one --sha256 instead
 fbr release-prune --prefix P --keep N TAGS   stale release versions to prune, oldest first
+fbr release-cleanup --prefix P [--prefix P]... TAGS
+                                             releases outside every current tag prefix
 fbr release-notes --app X --asset-dir D      release-notes markdown
      [--upstream arch=SHA=URL]... [--output F]
 fbr neutralize --app X --appdir D [--failure-out F]
@@ -289,7 +291,7 @@ Each check lives in one place:
   keys, inside the repo); descriptor paths are repo-relative.
 - **Updaters** — descriptor-declared, then verified: a survivor declared
   `severity: error` fails the build, while a `warning` scan records it instead
-  (opencode-desktop and wfhelper intentionally leave inert copies behind).
+  (wfhelper intentionally leaves inert copies behind).
 - **Casks** — one parser reads `Casks/*.rb`; `fbr cask --action check` asserts
   the cask agrees with its descriptor (URL, asset name, binaries, icon size,
   desktop entry — written from the template, or patched from the payload when
@@ -454,9 +456,9 @@ non-FHS and old distros.
   `quick-sharun` and restored after, with auto-created `bin/<name>` wrappers
   and their `shared/bin/<name>` duplicates removed. A sharun wrapper cannot run
   outside the mount (it resolves `shared/bin` from its own location), so
-  without this an app that copies a helper out at runtime — opencode-desktop
-  staging `bin/resources/opencode-cli` to userData — ships a helper that dies
-  with `Interpreter not found!`.
+  without this an app that copies a helper out at runtime (e.g. a Tauri
+  payload's sidecar CLI) ships a helper that dies with `Interpreter not found!`.
+  No app in the tap sets it today.
 - A staged payload tree can keep its libraries beside its binaries (Firefox's
   release tree does, and those libraries carry no `$ORIGIN` rpath). The
   pack stage runs `quick-sharun` with `LD_LIBRARY_PATH=<AppDir>/bin` for exactly
@@ -576,13 +578,31 @@ artifact/payload family with `publish: false` and `force_build: true`:
 - `wfhelper` — github-release + appimage-tree
 - `firefox` — mozilla-release + tarball-tree
 - `little-genius` — avakot + deb-files
-- `opencode-desktop` — update-manifest + deb-tree
+- `opencode-desktop` — github-release + deb-files
 
 It creates no release and changes no cask. For a focused app check, dispatch
 **Build AppImages** with that app, `publish: false`, `force_build: true`
 (e.g. `wfhelper`). The test workflow also runs on the main push (including
 `brew audit` and the production-dependency CLI job); after both pass, run one
 real dispatch so publish and pin-cask are exercised.
+
+## Release cleanup
+
+The publish job keeps only the newest three releases under the current
+`tagPrefix`; it cannot see releases that a removed cask or a replacement
+leaves under an old prefix. The manual **Clean up replaced cask releases**
+workflow (`cleanup.yml`) reads every current AppImage descriptor's `tagPrefix`,
+lists releases whose tag starts with none of them, and, with the `delete`
+checkbox ticked, removes each release with its assets and tag; left unchecked,
+it only lists them. Every release under a current prefix is left alone for the
+publish prune.
+
+A replacement therefore takes a new `tagPrefix`, even when the cask token
+stays: `opencode-desktop` still installs Rune, but its releases are tagged
+`opencode-rune-v<version>`, so the old `opencode-desktop-v2.x` line is
+orphaned for the cleanup instead of being ranked above the new dev builds by
+the dpkg-ordered prune. Run the workflow after the descriptor change is on
+`main`; a dry run is the default.
 
 ## Tests and gates
 

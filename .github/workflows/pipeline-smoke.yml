@@ -7,7 +7,7 @@ name: Pipeline smoke (build only)
 #   wfhelper          github-release + appimage-tree
 #   firefox           mozilla-release + tarball-tree
 #   little-genius     avakot + deb-files
-#   opencode-desktop  update-manifest + deb-tree
+#   opencode-desktop  github-release + deb-files
 #
 # Run this before releasing a change that touches the descriptor schema, the
 # shell staging stages, or the pack/smoke path. It is intentionally manual:

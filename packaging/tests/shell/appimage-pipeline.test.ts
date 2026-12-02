@@ -169,11 +169,11 @@ describe(STAGE, () => {
   });
 });
 
-// Host helpers: files the app runs outside the mount (opencode-desktop staging
-// bin/resources/opencode-cli to userData). The pipeline stashes the pristine
-// payload files before quick-sharun wraps everything, then restores them and
-// drops quick-sharun's auto-created wrappers. These tests drive both stages
-// against a synthetic AppDir plus a scratch WORK_DIR.
+// Host helpers: files the app runs outside the mount (e.g. a Tauri payload
+// staging bin/resources/<sidecar> to userData). The pipeline stashes the
+// pristine payload files before quick-sharun wraps everything, then restores
+// them and drops quick-sharun's auto-created wrappers. These tests drive both
+// stages against a synthetic AppDir plus a scratch WORK_DIR.
 
 function writeHelperFile(relative: string, content: string): void {
   fs.mkdirSync(path.dirname(pathIn(relative)), { recursive: true });

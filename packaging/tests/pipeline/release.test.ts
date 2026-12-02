@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { describe, it } from "node:test";
 import { loadAppImageDescriptor } from "../../lib/descriptor/index.ts";
 import { sha256Hex } from "../../lib/core/http.ts";
-import { planReleasePrune, renderReleaseNotes } from "../../lib/pipeline/release.ts";
+import { planReleaseCleanup, planReleasePrune, renderReleaseNotes } from "../../lib/pipeline/release.ts";
 import type { AppImageDescriptor } from "../../lib/descriptor/app.ts";
 
 // Every shipped cask is amd64-only, so the dual-arch walk (both assets, both
@@ -53,6 +53,34 @@ describe("planReleasePrune", () => {
   it("fails on an empty or unparseable version under the prefix", () => {
     assert.throws(() => planReleasePrune(["vscode-v"], "vscode-v", 1), /empty version/);
     assert.throws(() => planReleasePrune(["vscode-v../etc"], "vscode-v", 1), /Invalid package version/);
+  });
+});
+
+describe("planReleaseCleanup", () => {
+  it("returns the releases outside every current tag prefix", () => {
+    const tags = [
+      "vscode-v1.0.0",
+      "opencode-rune-v0.0.0-dev-524",
+      "opencode-desktop-v2.4.3",
+      "other-v9.9.9",
+      "vscode-v1.0.0",
+    ];
+    assert.deepEqual(
+      planReleaseCleanup(tags, ["vscode-v", "opencode-rune-v"]),
+      ["opencode-desktop-v2.4.3", "other-v9.9.9"],
+    );
+  });
+
+  it("guards an empty prefix list and ignores empty tags", () => {
+    assert.throws(
+      () => planReleaseCleanup(["vscode-v1.0.0"], []),
+      /at least one current tag prefix/,
+    );
+    assert.throws(
+      () => planReleaseCleanup(["vscode-v1.0.0"], ["vscode-v", ""]),
+      /must not be empty/,
+    );
+    assert.deepEqual(planReleaseCleanup(["", "vscode-v1.0.0"], ["vscode-v"]), []);
   });
 });
 

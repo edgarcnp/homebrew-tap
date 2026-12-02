@@ -48,6 +48,7 @@ import {
 import { readRetryPlan, RETRY_CONCLUSIONS, type RetryConclusion } from "./pipeline/retry.ts";
 import { readMetadataField } from "./core/metadata.ts";
 import {
+  planReleaseCleanup,
   planReleasePrune,
   renderReleaseNotes,
   type UpstreamRecord,
@@ -593,6 +594,22 @@ const COMMANDS: Command[] = [
         `[INFO] retaining the newest ${keep}; pruning ${stale.length} of ${versions.length} release(s)\n`,
       );
       for (const version of stale) process.stdout.write(`${version}\n`);
+      return 0;
+    },
+  },
+  {
+    name: "release-cleanup",
+    summary:
+      "Print releases outside every current tag prefix (--prefix P [--prefix P]..., tags...)",
+    options: { prefix: { type: "string", multiple: true } },
+    positionals: true,
+    run: (flags, positionals) => {
+      const prefixes = flags.strList("prefix");
+      const stale = planReleaseCleanup(positionals, prefixes);
+      process.stderr.write(
+        `[INFO] ${stale.length} release(s) outside ${prefixes.length} current tag prefix(es)\n`,
+      );
+      for (const tag of stale) process.stdout.write(`${tag}\n`);
       return 0;
     },
   },

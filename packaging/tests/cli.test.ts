@@ -238,6 +238,27 @@ describe("fbr CLI contract", () => {
     assert.match(duplicate.stderr, /more than once/);
   });
 
+  it("selects orphaned release tags for the cleanup workflow", () => {
+    // The workflow repeats --prefix once per current AppImage descriptor.
+    const cleaned = fbr([
+      "release-cleanup",
+      "--prefix",
+      "vscode-v",
+      "--prefix",
+      "opencode-rune-v",
+      "vscode-v1.0.0",
+      "opencode-rune-v0.0.0-dev-524",
+      "opencode-desktop-v2.4.3",
+    ]);
+    assert.equal(cleaned.status, 0, cleaned.stderr);
+    assert.equal(cleaned.stdout, "opencode-desktop-v2.4.3\n");
+    assert.match(cleaned.stderr, /1 release\(s\) outside 2 current tag prefix\(es\)/);
+
+    const noPrefix = fbr(["release-cleanup", "opencode-desktop-v2.4.3"]);
+    assert.equal(noPrefix.status, 1);
+    assert.match(noPrefix.stderr, /at least one current tag prefix/);
+  });
+
   it("sorts a release-tag version list the way the retention step calls it", () => {
     // The workflow runs exactly this shape: --sort then the stripped versions.
     const sorted = fbr([
