@@ -1,6 +1,6 @@
 cask "zed" do
-  version "1.30.2"
-  sha256 "9423db23e2b78a399e00c2bc7b6b9de12d83636bcadb307e12f7d5b4f1b84624"
+  version "1.31.0"
+  sha256 "3df78d66381ad68a80f39859ff9674d2b25832eb03b70d5511c647b8ed1aa097"
 
   url "https://github.com/edgarcnp/homebrew-tap/releases/download/zed-v#{version}/zed-#{version}-x86_64.AppImage"
   name "Zed"
