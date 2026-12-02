@@ -6,20 +6,23 @@
 # shellcheck disable=SC2154 # globals are provided by the sourcing script
 (return 0 2>/dev/null) || exit 1
 
-info() {
+info()
+{
   printf '[INFO] %s\n' "$*" >&2
 }
 
 # Callers run under `set -Eeuo pipefail`; `set -E` makes this exit visible to
 # the caller's ERR trap.
-error() {
+error()
+{
   printf '[ERROR] %s\n' "$*" >&2
   exit 1
 }
 
 # Sets WORK_DIR (global) from WORK_DIR_OVERRIDE or a fresh temp dir; installs
 # a cleanup trap unless the caller owns the dir via WORK_DIR_OVERRIDE.
-setup_work_dir() {
+setup_work_dir()
+{
   local prefix="$1"
   WORK_DIR="${WORK_DIR_OVERRIDE:-$(mktemp -d "${TMPDIR:-/tmp}/${prefix}.XXXXXX")}" || error "mktemp failed"
   if [[ -z "${WORK_DIR_OVERRIDE:-}" ]]
@@ -32,7 +35,8 @@ setup_work_dir() {
 # Validates and normalizes an absolute, non-root override path
 # (WORK_DIR_OVERRIDE and DIST_DIR_OVERRIDE style), echoing the normalized path
 # so `..` cannot dodge the guards.
-validate_absolute_override() {
+validate_absolute_override()
+{
   local value="$1"
   local label="$2"
   [[ "${value}" == /* ]] || error "${label} must be absolute: ${value}"
@@ -45,7 +49,8 @@ validate_absolute_override() {
 # Resolves APPDIR from APPIMAGE_APPDIR_OVERRIDE or the default inside DIST_DIR.
 # Both must be inside DIST_DIR once normalized, so an override cannot point the
 # stage's rm -rf at a path reached through `..`.
-resolve_appdir_override() {
+resolve_appdir_override()
+{
   local repo_dir="$1"
   local dist_dir="$2"
   local override="${APPIMAGE_APPDIR_OVERRIDE:-}"
@@ -65,13 +70,15 @@ resolve_appdir_override() {
   printf '%s\n' "${default}"
 }
 
-validate_package_version() {
+validate_package_version()
+{
   local version="${1:-}"
   [[ -n "${version}" ]] || error "PACKAGE_VERSION is empty"
   [[ "${version}" != *[/\\]* ]] || error "PACKAGE_VERSION contains path separator"
 }
 
-ensure_file_exists() {
+ensure_file_exists()
+{
   local path="$1"
   local label="$2"
   [[ -f "${path}" ]] || error "Missing ${label}: ${path}"
@@ -82,7 +89,8 @@ ensure_file_exists() {
 # a local build keeps failing loudly without inventing a record. The message is
 # flattened and stripped of quotes/backslashes so the fragment stays one JSON
 # line; callers pass ASCII messages without them anyway.
-classify_failure() {
+classify_failure()
+{
   local code="$1"
   local message="$2"
   [[ -n "${FBR_FAILURE_OUT:-}" ]] || return 0
@@ -91,7 +99,8 @@ classify_failure() {
   printf '{"code":"%s","message":"%s"}\n' "${code}" "${flat}" >"${FBR_FAILURE_OUT}"
 }
 
-normalize_package_payload_permissions() {
+normalize_package_payload_permissions()
+{
   local root="$1"
 
   [[ -d "${root}" ]] || error "Missing package root: ${root}"
@@ -102,7 +111,8 @@ normalize_package_payload_permissions() {
 }
 
 # True while <pid> is a live process; a zombie has already exited.
-smoke_process_running() {
+smoke_process_running()
+{
   local stat_file="/proc/$1/stat"
   local line
   [[ -r "${stat_file}" ]] || return 1
@@ -112,7 +122,8 @@ smoke_process_running() {
 
 # Zombies among <root>'s descendants, one pid per line. Read from /proc so the
 # gate needs no procps in the builder image.
-smoke_defunct_descendants() {
+smoke_defunct_descendants()
+{
   local root="$1"
   local -A parent_of=() state_of=()
   local stat_file line pid rest candidate node depth
@@ -150,7 +161,8 @@ smoke_defunct_descendants() {
 # (the descriptor's smoke.ignoreDefunct, space-separated in
 # SMOKE_IGNORE_DEFUNCT). Names are validated as shell-safe words by the
 # descriptor loader, so word splitting here is the list itself.
-smoke_defunct_ignored() {
+smoke_defunct_ignored()
+{
   local pid="$1" name candidate
   [[ -n "${SMOKE_IGNORE_DEFUNCT:-}" ]] || return 1
   name="$(cat -- "/proc/${pid}/comm" 2>/dev/null)" || return 1
@@ -166,7 +178,8 @@ smoke_defunct_ignored() {
 # seat, and is what the build container carries. The caller reads
 # SMOKE_WAYLAND_DISPLAY; the runtime directory, the pid and the caller's EXIT
 # trap are this function's own.
-smoke_start_compositor() {
+smoke_start_compositor()
+{
   command -v weston >/dev/null 2>&1 || {
     classify_failure GUARD_VIOLATION "smoke test: weston is missing"
     error "The smoke test needs weston.
@@ -209,7 +222,8 @@ Install it on the host, or build with the image from packaging/builder/Dockerfil
 
 # Stops the compositor, removes the runtime directory it owned and puts the
 # caller's EXIT trap back.
-smoke_stop_compositor() {
+smoke_stop_compositor()
+{
   local pid="${SMOKE_COMPOSITOR_PID:-}"
   # Nothing was started (an app that draws on X11), so there is no trap of ours
   # to take back either.
@@ -255,7 +269,8 @@ smoke_stop_compositor() {
 # process name the descriptor declares in smoke.ignoreDefunct (passed here as
 # SMOKE_IGNORE_DEFUNCT) is skipped: a known upstream leak that does not block
 # the app, never a launcher stuck on its dead child.
-smoke_test_appimage() {
+smoke_test_appimage()
+{
   local appimage="$1"
   shift
   local -a launch_args=("$@")

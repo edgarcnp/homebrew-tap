@@ -13,26 +13,31 @@ set -Eeuo pipefail
 # leaves the file untouched.
 
 info() { printf '[INFO] %s\n' "$*" >&2; }
-error() {
+error()
+{
   printf '[ERROR] %s\n' "$*" >&2
   exit 1
 }
 
 # The JSON string value after "image":, up to the closing quote.
-ref_pattern() {
+ref_pattern()
+{
   printf '%s' "\"image\": \"[^\"]+\""
 }
 
-count_refs() {
+count_refs()
+{
   grep -oE "$(ref_pattern)" "$1" | wc -l | tr -d ' ' || true
 }
 
-replace_ref() {
+replace_ref()
+{
   local file="$1" ref="$2"
   sed -i -E "s|\"image\": \"[^\"]+\"|\"image\": \"${ref}\"|" "${file}"
 }
 
-main() {
+main()
+{
   local file="${1:-}" image_ref="${2:-}"
   if [[ -z "${file}" ]] || [[ -z "${image_ref}" ]]
   then

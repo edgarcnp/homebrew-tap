@@ -21,17 +21,20 @@ FBR_ENTRY="${FBR_ENTRY:-${PIPELINE_REPO_DIR}/packaging/bin/fbr.ts}"
 # shellcheck source=lib/shell/shell-common.sh
 . "${PIPELINE_LIB_DIR}/shell-common.sh"
 
-fbr() {
+fbr()
+{
   bun "${FBR_ENTRY}" "$@"
 }
 
-descriptor_field() {
+descriptor_field()
+{
   jq -r "$1" <<<"${APP_JSON}"
 }
 
 # A boolean, as jq's exit status rather than a printed word: `//` counts `false`
 # as absent, so a printed default has already read an opt-out as a yes.
-descriptor_flag() {
+descriptor_flag()
+{
   jq -e "$1" <<<"${APP_JSON}" >/dev/null
 }
 
@@ -41,7 +44,8 @@ descriptor_flag() {
 # else (a name another program on the desktop already uses) does not ship a
 # second "<cask>.desktop" for the app's own desktop integration to install
 # beside it.
-launcher_name() {
+launcher_name()
+{
   local name
   name="$(descriptor_field '.desktopId // .cask')"
   if [[ ! "${name}" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]]
@@ -53,7 +57,8 @@ launcher_name() {
 
 # Loads and validates the descriptor, then resolves the build environment.
 # Usage: pipeline_init <app-id>
-pipeline_init() {
+pipeline_init()
+{
   APP_ID="$1"
   REPO_DIR="${PIPELINE_REPO_DIR}"
   ensure_file_exists "${FBR_ENTRY}" "fbr CLI"
@@ -88,7 +93,8 @@ pipeline_init() {
 }
 
 # Resolves the upstream payload and pins PACKAGE_VERSION.
-pipeline_resolve() {
+pipeline_resolve()
+{
   info "Resolving ${APP_ID} for ${DEB_ARCH}"
   METADATA_PATH="${WORK_DIR}/metadata.json"
   # The requested version is the only version this build may produce: the
@@ -126,7 +132,8 @@ pipeline_resolve() {
 # Unpacks the payload into PAYLOAD_ROOT: dpkg-deb -x for .deb payloads, the
 # AppImage's own --appimage-extract (no FUSE needed) for upstream AppImages, and
 # plain tar for a bundle tarball.
-pipeline_extract() {
+pipeline_extract()
+{
   local kind
   kind="$(descriptor_field '.payload.kind')"
   case "${kind}" in
@@ -166,7 +173,8 @@ pipeline_extract() {
 # The directory inside a tarball payload that pipeline_stage stages. An
 # explicit payload.root wins; otherwise the tarball must contain exactly one
 # top-level directory (GitComet and ArtCraft name it after the version).
-payload_tarball_root() {
+payload_tarball_root()
+{
   local root
   root="$(descriptor_field '.payload.root // empty')"
   if [[ -n "${root}" ]]
@@ -187,7 +195,8 @@ payload_tarball_root() {
   basename -- "${entries[0]}"
 }
 
-is_excluded_payload_entry() {
+is_excluded_payload_entry()
+{
   local name="$1"
   local pattern
   while IFS= read -r pattern
@@ -205,7 +214,8 @@ is_excluded_payload_entry() {
 # carry the requested e_machine. Non-ELF entries (launcher scripts) are skipped.
 # e_machine is the little-endian u16 at offset 18; its low byte identifies
 # x86-64 (62) and aarch64 (183).
-assert_dir_elf_arch() {
+assert_dir_elf_arch()
+{
   local dir="$1"
   local expected
   case "${APPIMAGE_ARCH}" in
@@ -228,14 +238,16 @@ assert_dir_elf_arch() {
   done
 }
 
-assert_bin_elf_arch() {
+assert_bin_elf_arch()
+{
   assert_dir_elf_arch "${APPDIR}/bin"
 }
 
 # Stages the payload into AppDir/bin (and AppDir/usr when the descriptor moves
 # the vendored usr/ to the AppDir root; a bundle tarball is staged at the AppDir
 # root instead, keeping its own bin/ libexec/ lib/ share/ layout).
-pipeline_stage() {
+pipeline_stage()
+{
   local kind
   kind="$(descriptor_field '.payload.kind')"
   rm -rf -- "${APPDIR}"
@@ -345,7 +357,8 @@ pipeline_stage() {
 # (a self-extracting launcher looks for resources/bin/<launcher> there) needs
 # the staged tree linked
 # into that shape before the image is packed.
-pipeline_link_appdir_entries() {
+pipeline_link_appdir_entries()
+{
   local link target full target_relative
   while IFS=$'\t' read -r link target
   do
@@ -365,7 +378,8 @@ pipeline_link_appdir_entries() {
 }
 
 # Neutralizes the app's own updater and fails when a declared endpoint survives.
-pipeline_neutralize() {
+pipeline_neutralize()
+{
   # FBR_FAILURE_OUT (set by the workflow) lets a surviving updater endpoint be
   # classified as UPDATER_RESIDUAL instead of the generic build failure the
   # step would otherwise record.
@@ -377,7 +391,8 @@ pipeline_neutralize() {
   fi
 }
 
-pipeline_render_desktop() {
+pipeline_render_desktop()
+{
   local desktop_file
   desktop_file="$(fbr render-desktop \
     --app "${APP_ID}" \
@@ -386,7 +401,8 @@ pipeline_render_desktop() {
   cp -- "${desktop_file}" "${APPDIR}/share/applications/${LAUNCHER_NAME}.desktop"
 }
 
-pipeline_install_icon() {
+pipeline_install_icon()
+{
   local size base upstream_icon name extension root
   size="$(descriptor_field '.icon.size')"
   base="$(descriptor_field '.icon.base // "payload"')"
@@ -433,7 +449,8 @@ pipeline_install_icon() {
 # bin/<name> wrappers. Helpers the app runs outside the mount never reach this
 # stage: pipeline_restore_host_helpers already put their pristine binaries back
 # (see hostHelpers in the README).
-pipeline_reconcile_sharun_sidecars() {
+pipeline_reconcile_sharun_sidecars()
+{
   local sharun sidecar relative name wrapper real target reconciled
   sharun="${APPDIR}/sharun"
   [[ -x "${sharun}" ]] || return 0
@@ -482,7 +499,8 @@ pipeline_reconcile_sharun_sidecars() {
 # would carry the binary twice. Point the declared path at its wrapper, the one
 # slot sharun resolves without the environment, so the app runs the
 # bundled-loader copy.
-pipeline_link_runtime_targets() {
+pipeline_link_runtime_targets()
+{
   local sharun target destination name wrapper real relative
   sharun="${APPDIR}/sharun"
   [[ -x "${sharun}" ]] || return 0
@@ -521,7 +539,8 @@ pipeline_link_runtime_targets() {
 # wrapper. The shim re-exports APPDIR and SHARUN_DIR: a caller started from
 # inside another AppImage leaves both pointing at its own mount, and sharun
 # would then resolve shared/bin/<name> in that mount instead.
-pipeline_shim_bundle_libexec() {
+pipeline_shim_bundle_libexec()
+{
   local sharun bundle_binary name marker shim
   marker='generated by the fbr pipeline: runs the bundled-loader wrapper'
   sharun="${APPDIR}/sharun"
@@ -563,7 +582,8 @@ EOF
 
 # quick-sharun reads its knobs from the environment; export the descriptor's so
 # CI and a local build.sh apply the same configuration.
-pipeline_export_quick_sharun_env() {
+pipeline_export_quick_sharun_env()
+{
   local hooks key value line
   hooks="$(descriptor_field '.quickSharun.hooks // [] | join(":")')"
   if [[ -n "${hooks}" ]]
@@ -588,7 +608,8 @@ pipeline_export_quick_sharun_env() {
 # executables, and the app copies the helper out at runtime — e.g.
 # opencode-desktop staging bin/resources/opencode-cli to userData — where a
 # sharun wrapper dies with "Interpreter not found!".
-pipeline_stash_host_helpers() {
+pipeline_stash_host_helpers()
+{
   local stash_dir helper source
   stash_dir="${WORK_DIR}/host-helpers"
   while IFS= read -r helper
@@ -612,7 +633,8 @@ pipeline_stash_host_helpers() {
 # its shared/bin duplicate, leaving the pristine upstream binary as the single
 # copy. Runs before the sidecar reconciliation, which then has nothing to
 # repair for these paths.
-pipeline_restore_host_helpers() {
+pipeline_restore_host_helpers()
+{
   local stash_dir helper dest name top real
   stash_dir="${WORK_DIR}/host-helpers"
   [[ -d "${stash_dir}" ]] || return 0
@@ -660,7 +682,8 @@ pipeline_restore_host_helpers() {
 # every library the descriptor declares for a runtime dlopen. quick-sharun
 # bundles a library only when it is a target or reachable from one, and an app
 # that dlopens a library never links it, so ldd would never surface it.
-pipeline_collect_targets() {
+pipeline_collect_targets()
+{
   TARGETS=()
   if [[ "$(descriptor_field '.payload.kind')" = "deb-files" ]]
   then
@@ -716,7 +739,8 @@ pipeline_collect_targets() {
 # could not resolve, which is the whole diagnostic; the workflow's generic
 # BUILD_FAILED told the reader nothing. Anything it cannot attribute stays
 # unclassified, so the record's fallback is still the only guess in play.
-classify_quick_sharun_failure() {
+classify_quick_sharun_failure()
+{
   local log="$1"
   [[ -f "${log}" ]] || return 1
   grep -q 'is missing libraries' "${log}" || return 1
@@ -735,7 +759,8 @@ classify_quick_sharun_failure() {
 # Runs quick-sharun with its output kept. The log is what names a missing-library
 # abort, and it stays in the work dir for the run; a failure it cannot attribute
 # aborts without a classification, exactly as before.
-pipeline_run_quick_sharun() {
+pipeline_run_quick_sharun()
+{
   local log="${WORK_DIR}/quick-sharun.log"
   # A staged tree can keep its libraries beside its binaries (Firefox's deb tree
   # does, and those libraries carry no $ORIGIN rpath), so the staged bin dir must
@@ -754,7 +779,8 @@ pipeline_run_quick_sharun() {
 # Basenames of the desktop entries at the root of an extracted AppImage,
 # sorted. Homebrew's app_image artifact installs exactly these, so this is what
 # a user's applications directory receives from the install.
-desktop_entry_names() {
+desktop_entry_names()
+{
   local appdir_root="$1"
   [[ -d "${appdir_root}" ]] || return 0
   find -L "${appdir_root}" -maxdepth 1 -type f -name '*.desktop' -printf '%f\n' | LC_ALL=C sort
@@ -764,7 +790,8 @@ desktop_entry_names() {
 # and nothing else. The artifact installs every root "*.desktop" it finds, so
 # an entry under another name lands beside the cask's own postflight entry and
 # the app gets two launchers (one under the cask token, one renamed).
-pipeline_assert_packaged_desktop() {
+pipeline_assert_packaged_desktop()
+{
   local appimage="$1" extract_dir expected names
   expected="${LAUNCHER_NAME}.desktop"
   extract_dir="$(mktemp -d "${TMPDIR:-/tmp}/fbr-desktop.XXXXXX")" || error "mktemp failed for the desktop entry check"
@@ -785,7 +812,8 @@ pipeline_assert_packaged_desktop() {
 
 # Packages the AppDir: quick-sharun (AppRun + the runtime closure including
 # libc), then the pkgforge appimagetool via APPIMAGETOOL, then the smoke gate.
-pipeline_pack() {
+pipeline_pack()
+{
   normalize_package_payload_permissions "${APPDIR}"
 
   export APPDIR

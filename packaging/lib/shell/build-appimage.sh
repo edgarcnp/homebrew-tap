@@ -15,7 +15,8 @@ LIB_DIR="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 APP_ID="${1:?usage: build-appimage.sh <app-id>}"
 pipeline_init "${APP_ID}"
 
-main() {
+main()
+{
   pipeline_resolve
   pipeline_extract
   pipeline_stage

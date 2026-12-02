@@ -9,7 +9,8 @@ set -Eeuo pipefail
 # quick-sharun fetches for itself — with no separate SHA-256 to co-update.
 
 info() { printf '[INFO] %s\n' "$*" >&2; }
-error() {
+error()
+{
   printf '[ERROR] %s\n' "$*" >&2
   exit 1
 }
