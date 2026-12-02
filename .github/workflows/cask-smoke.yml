@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
-      image: ghcr.io/homebrew/brew:latest@sha256:af4248b6688e954119fc2f61fbd8a26ea85d309df91ac065913d423c57a04549
+      image: ghcr.io/homebrew/brew:latest@sha256:9c75f048be6efcf13d0857d137a185e09a6f730e934ab040c75c80fe9acc4c49
       options: --privileged
     steps:
       - name: Set up Homebrew
