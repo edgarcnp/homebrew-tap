@@ -1,6 +1,6 @@
 cask "gitcomet" do
-  version "0.3.5"
-  sha256 "5ad729cb4c70f195e25edda63b54032e1c756438b2ace67d71e68be3fca02083"
+  version "0.3.6"
+  sha256 "0eebe91ef5566e128e8e8f7b71a5f3cdfe40cab67d847753af6a562f38c7704f"
 
   url "https://github.com/edgarcnp/homebrew-tap/releases/download/gitcomet-v#{version}/gitcomet-#{version}-x86_64.AppImage"
   name "GitComet"
