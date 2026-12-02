@@ -1,4 +1,4 @@
-name: Clean up replaced cask releases
+name: Clean up cask releases
 
 # Manual, dry-run-first cleanup for releases whose tag prefix no longer belongs
 # to a current AppImage descriptor: a removed cask, or an app replaced under a
