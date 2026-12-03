@@ -123,7 +123,7 @@ pipeline_resolve()
 
   local resolved_version
   resolved_version="$(fbr metadata --file "${METADATA_PATH}" --field version)"
-  [[ "${resolved_version}" = "${requested_version}" ]] || error "Resolved version ${resolved_version} != requested ${requested_version}"
+  [[ "${resolved_version}" == "${requested_version}" ]] || error "Resolved version ${resolved_version} != requested ${requested_version}"
   PACKAGE_VERSION="${resolved_version}"
   validate_package_version "${PACKAGE_VERSION}"
   info "Resolved version ${PACKAGE_VERSION}"
@@ -150,7 +150,7 @@ pipeline_extract()
       mkdir -p -- "${deb_payload}"
       local actual_arch
       actual_arch="$(dpkg-deb -f "${PAYLOAD_PATH}" Architecture)"
-      [[ "${actual_arch}" = "${DEB_ARCH}" ]] || error "Package arch ${actual_arch} != requested ${DEB_ARCH}"
+      [[ "${actual_arch}" == "${DEB_ARCH}" ]] || error "Package arch ${actual_arch} != requested ${DEB_ARCH}"
       dpkg-deb -x "${PAYLOAD_PATH}" "${deb_payload}"
       PAYLOAD_ROOT="${deb_payload}"
       ;;
@@ -228,7 +228,7 @@ assert_dir_elf_arch()
   do
     [[ -f "${entry}" ]] || continue
     magic="$(head -c 4 -- "${entry}" | od -An -tx1 | tr -d ' \n')"
-    [[ "${magic}" = "7f454c46" ]] || continue
+    [[ "${magic}" == "7f454c46" ]] || continue
     machine="$(od -An -tu1 -j 18 -N 1 -- "${entry}" | tr -d ' ')"
     if [[ "${machine}" != "${expected}" ]]
     then
@@ -292,7 +292,7 @@ pipeline_stage()
         name="$(basename -- "${entry}")"
         is_excluded_payload_entry "${name}" && continue
         # usr/ is copied to the AppDir root below, not into bin/.
-        [[ "${name}" = "usr" && "${move_usr}" = "true" ]] && continue
+        [[ "${name}" == "usr" && "${move_usr}" == "true" ]] && continue
         target="$(jq -r --arg name "${name}" \
           '(.payload.rename // {})[$name] // empty' <<<"${APP_JSON}")"
         if [[ -n "${target}" ]]
@@ -302,7 +302,7 @@ pipeline_stage()
           cp -a -- "${entry}" "${APPDIR}/bin/"
         fi
       done < <(find "${PAYLOAD_ROOT}" -mindepth 1 -maxdepth 1 -print0)
-      if [[ "${move_usr}" = "true" ]]
+      if [[ "${move_usr}" == "true" ]]
       then
         cp -a -- "${PAYLOAD_ROOT}/usr" "${APPDIR}/usr"
       fi
@@ -406,13 +406,13 @@ pipeline_install_icon()
   local size base upstream_icon name extension root
   size="$(descriptor_field '.icon.size')"
   base="$(descriptor_field '.icon.base // "payload"')"
-  if [[ "${base}" = "app" ]]
+  if [[ "${base}" == "app" ]]
   then
     # A repo-owned icon for an upstream tarball that ships none (GitComet).
     upstream_icon="${PIPELINE_REPO_DIR}/$(descriptor_field '.sourceDir')/$(descriptor_field '.icon.source')"
   else
     upstream_icon="${PAYLOAD_ROOT}/$(descriptor_field '.icon.source')"
-    if [[ ! -f "${upstream_icon}" && "$(descriptor_field '.payload.kind')" = "tarball-tree" ]]
+    if [[ ! -f "${upstream_icon}" && "$(descriptor_field '.payload.kind')" == "tarball-tree" ]]
     then
       # The icon path is relative to the payload's own tree, not the tarball's
       # wrapper directory.
@@ -426,7 +426,7 @@ pipeline_install_icon()
   # the historical .png name.
   name="${upstream_icon##*/}"
   extension="${name##*.}"
-  if [[ "${extension}" = "${name}" ]]
+  if [[ "${extension}" == "${name}" ]]
   then
     extension="png"
   fi
@@ -460,14 +460,14 @@ pipeline_reconcile_sharun_sidecars()
   while IFS= read -r -d '' sidecar
   do
     # every hardlink of sharun (a real sidecar binary is a distinct inode)
-    if [[ "${sidecar}" = "${sharun}" ]]
+    if [[ "${sidecar}" == "${sharun}" ]]
     then
       continue
     fi
     relative="${sidecar#"${APPDIR}/"}"
     name="${sidecar##*/}"
     # a wrapper directly under bin/ is the one slot sharun resolves
-    if [[ "${sidecar%/*}" = "${APPDIR}/bin" ]]
+    if [[ "${sidecar%/*}" == "${APPDIR}/bin" ]]
     then
       continue
     fi
@@ -517,7 +517,7 @@ pipeline_link_runtime_targets()
     fi
     [[ -x "${real}" ]] || error "Runtime target ${target} was not deployed to shared/bin/${name}"
     relative="$(realpath --relative-to="$(dirname -- "${destination}")" "${wrapper}")"
-    if [[ -L "${destination}" ]] && [[ "$(readlink -- "${destination}")" = "${relative}" ]]
+    if [[ -L "${destination}" ]] && [[ "$(readlink -- "${destination}")" == "${relative}" ]]
     then
       continue
     fi
@@ -685,7 +685,7 @@ pipeline_restore_host_helpers()
 pipeline_collect_targets()
 {
   TARGETS=()
-  if [[ "$(descriptor_field '.payload.kind')" = "deb-files" ]]
+  if [[ "$(descriptor_field '.payload.kind')" == "deb-files" ]]
   then
     local file
     while IFS= read -r file
@@ -705,7 +705,7 @@ pipeline_collect_targets()
     # libexec/zed-editor), so those are targets too: quick-sharun bundles a
     # library only when a target reaches it, and the editor is what dlopens
     # Vulkan and the GL stack.
-    if [[ "$(descriptor_field '.payload.kind')" = "tarball-tree" ]]
+    if [[ "$(descriptor_field '.payload.kind')" == "tarball-tree" ]]
     then
       local bundle_binary
       for bundle_binary in "${APPDIR}/libexec/"*
@@ -867,7 +867,7 @@ Install the Anylinux tools (packaging/scripts/install-anylinux-tools.sh) or add 
   # payload container: a Chromium AppDir is Chromium however its tree was
   # staged, and a native one is native with or without dpkg.
   local -a smoke_launch_args=()
-  if [[ "$(descriptor_field '.waylandBackend // "auto"')" = "electron" ]]
+  if [[ "$(descriptor_field '.waylandBackend // "auto"')" == "electron" ]]
   then
     smoke_launch_args=(--no-sandbox)
   fi

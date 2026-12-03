@@ -84,7 +84,7 @@ mapfile -t found < <(
 )
 
 count="${#found[@]}"
-if [[ "${count}" -eq 1 && "${found[0]}" = "${expected}" ]]
+if [[ "${count}" -eq 1 && "${found[0]}" == "${expected}" ]]
 then
   echo "ok ${app}: ${expected}"
   exit 0

@@ -51,7 +51,7 @@ main()
 
   local count
   count="$(count_refs "${file}")"
-  [[ "${count}" = "1" ]] ||
+  [[ "${count}" == "1" ]] ||
     error "expected exactly one image reference in ${file}, found ${count}"
 
   replace_ref "${file}" "${image_ref}"

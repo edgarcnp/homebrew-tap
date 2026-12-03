@@ -13,8 +13,9 @@ cd "${TAP_DIR}"
 
 echo "=== shellcheck ==="
 # globbed so a new script is covered automatically; -x follows the sourced
-# pipeline libraries from packaging/
-find packaging -name '*.sh' -print0 | xargs -0 shellcheck -x -P packaging
+# pipeline libraries from packaging/, and --enable=all turns on the optional
+# checks `brew style` runs, so they fail here before they fail in CI
+find packaging -name '*.sh' -print0 | xargs -0 shellcheck --enable=all -x -P packaging
 echo "shellcheck: OK"
 
 echo "=== packaging dev dependencies ==="

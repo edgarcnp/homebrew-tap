@@ -141,12 +141,12 @@ smoke_defunct_descendants()
   done
   for candidate in "${!state_of[@]}"
   do
-    [[ "${state_of[${candidate}]}" = "Z" ]] || continue
+    [[ "${state_of[${candidate}]}" == "Z" ]] || continue
     node="${parent_of[${candidate}]:-}"
     depth=0
     while [[ -n "${node}" && "${node}" != "0" && "${depth}" -lt 128 ]]
     do
-      if [[ "${node}" = "${root}" ]]
+      if [[ "${node}" == "${root}" ]]
       then
         printf '%s\n' "${candidate}"
         break
@@ -168,7 +168,7 @@ smoke_defunct_ignored()
   name="$(cat -- "/proc/${pid}/comm" 2>/dev/null)" || return 1
   for candidate in ${SMOKE_IGNORE_DEFUNCT}
   do
-    [[ "${name}" = "${candidate}" ]] && return 0
+    [[ "${name}" == "${candidate}" ]] && return 0
   done
   return 1
 }
