@@ -16,7 +16,7 @@ error()
 }
 
 ANYLINUX_TOOLS_DIR="${ANYLINUX_TOOLS_DIR:-/usr/local/bin}"
-PINNED_COMMIT="9cf7e7a9ba3e839ca06f102a8a4a1e8fa807e548"
+PINNED_COMMIT="28139f2e61103d1336ac7db60c44f65adcc55a5b"
 BASE_URL="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/${PINNED_COMMIT}/useful-tools"
 declare -a TOOLS=(
   quick-sharun
