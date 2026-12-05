@@ -14,7 +14,10 @@ cask "vscode" do
   end
 
   auto_updates false
-  conflicts_with cask: ["visual-studio-code", "vscodium"]
+  conflicts_with cask: [
+    "visual-studio-code",
+    "vscodium",
+  ]
   depends_on arch: :x86_64
   depends_on :linux
 
