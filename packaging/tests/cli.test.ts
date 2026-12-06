@@ -124,9 +124,9 @@ describe("fbr CLI contract", () => {
   });
 
   it("resolves an app name the way the build plan calls it", () => {
-    const hyphenated = fbr(["resolve-app", "--name", "opencode-desktop"]);
+    const hyphenated = fbr(["resolve-app", "--name", "opencode-rune"]);
     assert.equal(hyphenated.status, 0, hyphenated.stderr);
-    assert.equal(hyphenated.stdout.trim(), "opencode-desktop");
+    assert.equal(hyphenated.stdout.trim(), "opencode-rune");
 
     const plain = fbr(["resolve-app", "--name", "vscode"]);
     assert.equal(plain.status, 0, plain.stderr);
@@ -207,7 +207,7 @@ describe("fbr CLI contract", () => {
   });
 
   it("rejects a duplicated flag instead of letting the last value win", () => {
-    const duplicated = fbr(["descriptor", "--app", "vscode", "--app", "opencode-desktop"]);
+    const duplicated = fbr(["descriptor", "--app", "vscode", "--app", "opencode-rune"]);
     assert.equal(duplicated.status, 2);
     assert.match(duplicated.stderr, /--app was given more than once/);
   });

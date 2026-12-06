@@ -51,7 +51,7 @@ function pickupLine(): string {
 
 // Where the artifact action can put a single report-code.json download.
 const LAYOUTS = [
-  ["per-artifact", path.join("report-codes", "report-code-opencode-desktop-build-amd64", "report-code.json")],
+  ["per-artifact", path.join("report-codes", "report-code-opencode-rune-build-amd64", "report-code.json")],
   ["flat", path.join("report-codes", "report-code.json")],
 ] as const;
 

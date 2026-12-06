@@ -25,7 +25,7 @@ describe("readCask", () => {
   });
 
   it("reads the single-arch cask with one checksum", () => {
-    const descriptor = loadAppImageDescriptor("opencode-desktop");
+    const descriptor = loadAppImageDescriptor("opencode-rune");
     const state = readCaskFile(caskPath(descriptor.cask));
     assert.equal(state.kind, "appimage");
     if (state.kind !== "appimage") return;
@@ -136,7 +136,7 @@ describe("checkCask", () => {
   });
 
   it("ignores a commented-out checksum and rejects an arch mapping on a single-arch cask", () => {
-    const single = loadAppImageDescriptor("opencode-desktop");
+    const single = loadAppImageDescriptor("opencode-rune");
     const singleSource = fs.readFileSync(caskPath(single.cask), "utf8");
     const commented = `${singleSource}\n  # arm64_linux: "${HASH_A}"\n`;
     assert.deepEqual(checkCask(single, commented), []);
@@ -191,7 +191,7 @@ describe("checkCask", () => {
 
     // A descriptor that asks for a payload entry still rejects a cask that
     // writes its own: the two install paths must not both run.
-    const other = loadAppImageDescriptor("opencode-desktop");
+    const other = loadAppImageDescriptor("opencode-rune");
     const otherSource = fs.readFileSync(caskPath(other.cask), "utf8");
     const borrowed = checkCask(
       { ...other, caskDesktopEntry: { from: "share/applications/dev.zed.Zed.desktop", exec: "Exec=zed" } },
@@ -246,7 +246,7 @@ describe("zap", () => {
   });
 
   it("removes OpenCode Rune's profile but not OpenCode Desktop's", () => {
-    const descriptor = loadAppImageDescriptor("opencode-desktop");
+    const descriptor = loadAppImageDescriptor("opencode-rune");
     const paths = zapPaths(fs.readFileSync(caskPath(descriptor.cask), "utf8"));
     for (const path of [
       "~/.cache/rune-opencode",

@@ -52,7 +52,7 @@ describe("descriptor loading", () => {
     // Dispatch names apps by id or cask token; validateDescriptor requires the
     // two to be the same string, so both forms resolve directly.
     assert.equal(resolveApp("little-genius"), "little-genius");
-    assert.equal(resolveApp("opencode-desktop"), "opencode-desktop");
+    assert.equal(resolveApp("opencode-rune"), "opencode-rune");
     assert.equal(resolveApp("gitcomet"), "gitcomet");
     assert.equal(resolveApp("vscode"), "vscode");
     // Every app's id and cask token are one name; an AppImage app also
@@ -186,8 +186,8 @@ describe("descriptor contents (regression against the previous per-app scripts)"
     assert.equal(descriptor.updater.residualScan?.severity, "error");
   });
 
-  it("keeps opencode-desktop's Rune .deb, share tree and atom watch", () => {
-    const descriptor = loadAppImageDescriptor("opencode-desktop");
+  it("keeps Rune's .deb, share tree and atom watch", () => {
+    const descriptor = loadAppImageDescriptor("opencode-rune");
     assert.equal(descriptor.artifact.kind, "github-release");
     if (descriptor.artifact.kind === "github-release") {
       assert.equal(
@@ -201,8 +201,8 @@ describe("descriptor contents (regression against the previous per-app scripts)"
       );
       assert.equal(descriptor.artifact.packageName, "opencode-rune");
     }
-    // The cask token stays opencode-desktop, but Rune builds get their own
-    // release prefix so the old Electron line is not in the prune window.
+    // Rune builds keep their own release prefix so the old Electron line is
+    // not in the prune window.
     assert.equal(descriptor.tagPrefix, "opencode-rune-v");
     assert.equal(descriptor.payload.kind, "deb-files");
     assert.deepEqual(
@@ -570,14 +570,14 @@ describe("descriptor contents (regression against the previous per-app scripts)"
     assert.throws(
       () =>
         validateDescriptor(
-          mutated("opencode-desktop", (copy) => {
+          mutated("opencode-rune", (copy) => {
             copy["payload"] = {
               kind: "deb-tree",
               tree: "usr",
               trees: [{ source: "usr/share/opencode-rune", target: "share/opencode-rune" }],
             };
           }),
-          "opencode-desktop",
+          "opencode-rune",
         ),
       /payload\.trees is not a known field/,
     );
@@ -1072,7 +1072,7 @@ describe("release watch", () => {
       versionPattern: "^(\\d+\\.\\d+\\.\\d+)$",
       repo: "microsoft/vscode",
     });
-    assert.deepEqual(loadAppImageDescriptor("opencode-desktop").watch, {
+    assert.deepEqual(loadAppImageDescriptor("opencode-rune").watch, {
       feedUrl: "https://github.com/anomalyco/opencode-rune/releases.atom",
       format: "atom",
       versionPattern: "^OpenCode \\(Rune\\) (\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
@@ -1130,7 +1130,7 @@ describe("release watch", () => {
     const values: Record<string, [string, string]> = {
       "artcraft-launcher": ["ArtCraft Launcher v0.20.7", "0.20.7"],
       vscode: ["1.137.0", "1.137.0"],
-      "opencode-desktop": ["OpenCode (Rune) 0.0.0-dev-524", "0.0.0-dev-524"],
+      "opencode-rune": ["OpenCode (Rune) 0.0.0-dev-524", "0.0.0-dev-524"],
       gitcomet: ["GitComet v0.3.6", "0.3.6"],
       firefox: ["161.0.1", "161.0.1"],
       // JSON feeds carry no titles; the pattern applies to the versionField
@@ -1570,7 +1570,7 @@ describe("descriptor validation", () => {
     const withUpdateManifest = (
       mutate: (copy: Record<string, unknown>) => void,
     ): Record<string, unknown> =>
-      mutated("opencode-desktop", (copy) => {
+      mutated("opencode-rune", (copy) => {
         copy["artifact"] = {
           kind: "update-manifest",
           repository: "https://example.com/manifest.json",
@@ -1585,7 +1585,7 @@ describe("descriptor validation", () => {
       () =>
         validateDescriptor(
           withUpdateManifest((copy) => { delete nested(copy, "artifact")["assetTemplate"]; }),
-          "opencode-desktop",
+          "opencode-rune",
         ),
       /artifact\.assetTemplate: Invalid input: expected string/,
     );
@@ -1595,7 +1595,7 @@ describe("descriptor validation", () => {
           withUpdateManifest((copy) => {
             nested(copy, "artifact")["assetTemplate"] = "opencode.desb";
           }),
-          "opencode-desktop",
+          "opencode-rune",
         ),
       /must contain \{arch\}/,
     );
@@ -1603,7 +1603,7 @@ describe("descriptor validation", () => {
       () =>
         validateDescriptor(
           withUpdateManifest((copy) => { nested(copy, "artifact")["downloadHosts"] = []; }),
-          "opencode-desktop",
+          "opencode-rune",
         ),
       /downloadHosts: Too small/,
     );
@@ -1613,7 +1613,7 @@ describe("descriptor validation", () => {
           withUpdateManifest((copy) => {
             nested(copy, "artifact")["downloadHosts"] = "opencode.ai";
           }),
-          "opencode-desktop",
+          "opencode-rune",
         ),
       /downloadHosts: Invalid input: expected array/,
     );
@@ -1948,7 +1948,7 @@ describe("descriptor env and output lines", () => {
   });
 
   it("emits an empty build package list when an app declares none", () => {
-    const lines = descriptorLines(loadAppImageDescriptor("opencode-desktop"), "env");
+    const lines = descriptorLines(loadAppImageDescriptor("opencode-rune"), "env");
     assert.ok(lines.includes("BUILD_PACKAGES="));
   });
 

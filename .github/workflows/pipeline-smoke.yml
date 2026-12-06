@@ -7,7 +7,7 @@ name: Pipeline smoke (build only)
 #   wfhelper          github-release + appimage-tree
 #   firefox           mozilla-release + tarball-tree
 #   little-genius     avakot + deb-files
-#   opencode-desktop  github-release + deb-files
+#   opencode-rune     github-release + deb-files
 #
 # Run this before releasing a change that touches the descriptor schema, the
 # shell staging stages, or the pack/smoke path. It is intentionally manual:
@@ -44,7 +44,7 @@ jobs:
           - wfhelper
           - firefox
           - little-genius
-          - opencode-desktop
+          - opencode-rune
     uses: ./.github/workflows/build-appimage.yml
     with:
       app: ${{ matrix.app }}

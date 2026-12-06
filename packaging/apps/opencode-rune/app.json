@@ -1,24 +1,24 @@
 {
-  "id": "opencode-desktop",
+  "id": "opencode-rune",
   "appName": "OpenCode (Rune)",
   "displayName": "OpenCode (Rune)",
   "comment": "OpenCode (Rune) native desktop client",
-  "cask": "opencode-desktop",
+  "cask": "opencode-rune",
   "watch": {
     "feedUrl": "https://github.com/anomalyco/opencode-rune/releases.atom",
     "format": "atom",
     "versionPattern": "^OpenCode \\(Rune\\) (\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
     "repo": "anomalyco/opencode-rune"
   },
-  "assetPrefix": "opencode-desktop",
+  "assetPrefix": "opencode-rune",
   "tagPrefix": "opencode-rune-v",
   "sourceRepo": "edgarcnp/homebrew-tap",
   "sourceOwner": "edgarcnp",
-  "sourceDir": "packaging/apps/opencode-desktop",
+  "sourceDir": "packaging/apps/opencode-rune",
   "buildCommand": "./build.sh",
   "debloatArgs": "--add-common --prefer-nano ffmpeg-mini gdk-pixbuf2-mini",
   "architectures": ["amd64"],
-  "binaryTargets": ["opencode-desktop"],
+  "binaryTargets": ["opencode-rune"],
   "artifact": {
     "kind": "github-release",
     "repository": "https://api.github.com/repos/anomalyco/opencode-rune",
@@ -37,7 +37,7 @@
     "source": "usr/share/icons/hicolor/128x128/apps/opencode-rune.png",
     "size": "128x128"
   },
-  "desktopTemplate": "templates/opencode-desktop.desktop",
+  "desktopTemplate": "templates/opencode-rune.desktop",
   "quickSharun": {
     "hooks": ["fix-namespaces.hook"]
   },

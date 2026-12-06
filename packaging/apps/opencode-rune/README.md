@@ -1,4 +1,4 @@
-# opencode-desktop
+# opencode-rune
 
 Descriptor: [`app.json`](app.json). Shared stages and the field reference are in
 the [pipeline README](../../README.md).
@@ -20,21 +20,24 @@ channel (`0.0.0-dev-<n>`).
   titles are `OpenCode (Rune) <version>`; capture group 1 is `0.0.0-dev-<n>`.
   The cask starts at `0.0.0`, so the first watcher tick dispatches the newest
   dev release; `repo` stays `anomalyco/opencode-rune` for the API's watcher.
-- **Release line** — the tap tags Rune builds `opencode-rune-v<version>` while
-  the cask keeps its `opencode-desktop` token. The previous Electron line's
+- **Release line** — the tap tags Rune builds `opencode-rune-v<version>`, and
+  the cask token is `opencode-rune`. The previous Electron line's
   `opencode-desktop-v2.x` releases are orphans for the release cleanup
   workflow; separating the prefix also keeps them out of the 3-newest publish
   prune, which sorts by dpkg and would otherwise rank `2.4.3` above
   `0.0.0-dev-524`.
+- **Renamed from `opencode-desktop`** — there is no automatic cask migration.
+  Uninstall the old cask without `--zap` to keep Rune's profile, then install
+  this one; the postflight removes the old desktop entry and icon.
 - **Payload** — `deb-files`: `usr/bin/opencode-rune` into `AppDir/bin`, and
   `usr/share/opencode-rune` into `AppDir/share/opencode-rune`, where the
   binary's `../share/opencode-rune` lookup finds `opencode-cli`, its version
   file and the AppArmor profile. The tree is outside `bin/`, so quick-sharun
   leaves the CLI host-runnable and `hostHelpers` is not needed.
 - **Desktop entry and icon** — rendered from
-  `templates/opencode-desktop.desktop`: `Exec=opencode-rune`,
+  `templates/opencode-rune.desktop`: `Exec=opencode-rune`,
   `StartupWMClass=opencode-rune`, and the `x-scheme-handler/opencode-rune`
-  scheme; the cask exposes the AppImage as `opencode-desktop` and writes its
+  scheme; the cask exposes the AppImage as `opencode-rune` and writes its
   own entry under the cask token. The icon is the deb's `opencode-rune.png`.
 - **Updater** — Linux packages are manual, the binary disables its updater
   under Linux and the deb ships no `app-update.yml`, so the descriptor declares

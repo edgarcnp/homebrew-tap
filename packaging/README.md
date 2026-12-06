@@ -584,7 +584,7 @@ artifact/payload family with `publish: false` and `force_build: true`:
 - `wfhelper` — github-release + appimage-tree
 - `firefox` — mozilla-release + tarball-tree
 - `little-genius` — avakot + deb-files
-- `opencode-desktop` — github-release + deb-files
+- `opencode-rune` — github-release + deb-files
 
 It creates no release and changes no cask. For a focused app check, dispatch
 **Build AppImages** with that app, `publish: false`, `force_build: true`
@@ -603,12 +603,13 @@ checkbox ticked, removes each release with its assets and tag; left unchecked,
 it only lists them. Every release under a current prefix is left alone for the
 publish prune.
 
-A replacement therefore takes a new `tagPrefix`, even when the cask token
-stays: `opencode-desktop` still installs Rune, but its releases are tagged
-`opencode-rune-v<version>`, so the old `opencode-desktop-v2.x` line is
-orphaned for the cleanup instead of being ranked above the new dev builds by
-the dpkg-ordered prune. Run the workflow after the descriptor change is on
-`main`; a dry run is the default.
+A replacement therefore takes a new `tagPrefix`: Rune's releases are tagged
+`opencode-rune-v<version>`, so the previous Electron line's
+`opencode-desktop-v2.x` releases are orphans for the cleanup instead of being
+ranked above the new dev builds by the dpkg-ordered prune. (The cask token was
+`opencode-desktop` when Rune first landed; it has since moved to
+`opencode-rune`, while the tag prefix was already the new name.) Run the
+workflow after the descriptor change is on `main`; a dry run is the default.
 
 ## Tests and gates
 
