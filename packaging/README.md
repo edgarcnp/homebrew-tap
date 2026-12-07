@@ -431,14 +431,17 @@ Builds run in the pinned base builder image (`packaging/builder/Dockerfile`):
 toolchain. Pack-time libraries an app needs beyond it are declared in the
 descriptor's `buildPackages` and installed by the build job. The builder
 workflow tags one manifest with a sortable version (`YYYY.MM.DD.<run>`) and
-`sha-<short>`, and labels it with the OCI source, revision and version. Its
-`pin` job reads those labels back from GHCR — refusing the image unless they
-name this commit and tag, and the sha tag resolves to the same digest — before
-committing the version tag+digest into `packaging/builder/pins.json`, which the
-build job reads for its container, so the reference cannot drift from the
-image. The workflow also prunes the registry after each main run, keeping at
-least the newest three images, so a build re-run whose pin has fallen outside
-that window can no longer pull its container. The build job then upgrades the
+`sha-<short>`, and labels it with the OCI source, revision and version. It
+disables BuildKit's provenance and SBOM attestations, which would otherwise
+attach to an image index as untagged child manifests and show up as untagged
+versions in the registry. Its `pin` job reads those labels back from GHCR —
+refusing the image unless they name this commit and tag, and the sha tag
+resolves to the same digest — before committing the version tag+digest into
+`packaging/builder/pins.json`, which the build job reads for its container, so
+the reference cannot drift from the image. The workflow also prunes the
+registry after each main run, keeping the newest three images, so a build
+re-run whose pin has fallen outside that window can no longer pull its
+container. The build job then upgrades the
 container (`pacman -Syu`) before installing anything: the image's package
 database is frozen at build time while mirrors keep only the current package
 files, so dependency resolution follows the live repos between image rebuilds.

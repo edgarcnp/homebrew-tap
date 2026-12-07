@@ -69,8 +69,13 @@ jobs:
           VERSION: ${{ steps.image.outputs.version }}
         run: |
           # The labels are what the pin job reads back from GHCR before it
-          # trusts the image.
+          # trusts the image. Attestations stay off: BuildKit attaches them to
+          # an image index as extra untagged manifests, which GHCR then lists
+          # as untagged versions. Without them the image is one manifest under
+          # both tags.
           docker build \
+            --provenance=false \
+            --sbom=false \
             --file packaging/builder/Dockerfile \
             --tag "${IMAGE_REF}" \
             --tag "${SHA_REF}" \
@@ -223,14 +228,14 @@ jobs:
           echo "could not push the builder image pin after 5 attempts" >&2
           exit 1
       # Prune only after the new pin is on main. A failed pin must never leave
-      # pins.json pointing at a deleted image. Each image carries two tags
-      # (version and sha), and each tag is an index, a platform manifest and an
-      # attestation, so eighteen versions keep at least three images.
-      # Best-effort: a failed prune must not fail a run whose pin succeeded.
+      # pins.json pointing at a deleted image. Each image is one manifest
+      # carrying both tags, so three versions keep exactly the newest three
+      # images. Best-effort: a failed prune must not fail a run whose pin
+      # succeeded.
       - name: Prune the older builder images
         continue-on-error: true
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with:
           package-name: fbr-builder-base
           package-type: container
-          min-versions-to-keep: 18
+          min-versions-to-keep: 3
