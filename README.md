@@ -1,7 +1,7 @@
 # edgarcnp/tap
 
 A Homebrew tap of Linux desktop apps with FUSE3 support, repackaged as AppImages,
-plus one font cask installed straight from its upstream release.
+plus font casks installed straight from their upstream releases.
 
 > [!WARNING]
 > This is a personal tap, not an official distribution channel for any of the
@@ -88,19 +88,14 @@ you may have used:
 The apps themselves are the same official releases the projects publish. Only
 the packaging around them is different.
 
-The font cask is not an AppImage and none of the above applies to it: it
-installs font files into your local font directory (`~/.local/share/fonts`
-unless `HOMEBREW_XDG_DATA_HOME` says otherwise), and Homebrew removes them on
-uninstall.
-
 ## Requirements
 
 - Linux with Homebrew. Fedora is the best-supported system here, Atomic flavor
   included, though the apps run on other distributions too.
 - A Wayland desktop, for the app casks. Every one refuses to start without a
   Wayland session and asks its toolkit for a native Wayland window; `thinkrail`
-  is the one that runs on X11, because the runtime it ships chooses it. The font
-  cask needs no desktop at all.
+  is the one that runs on X11, because the runtime it ships chooses it. Font
+  casks need no desktop at all.
 
 ## What a cask installs
 
@@ -109,8 +104,12 @@ uninstall.
 - A launcher on your `PATH`, so you can start the app from a terminal, plus a
   menu entry and icon under `~/.local/share/`.
 
-The font cask installs the family's files into the font directory above and
-nothing else.
+## Font casks
+
+Font casks are not AppImages, and none of the AppImage details above apply to
+them. They install the family's files into your local font directory
+(`~/.local/share/fonts` unless `HOMEBREW_XDG_DATA_HOME` says otherwise) and
+nothing else. Homebrew removes them on uninstall.
 
 ## Uninstall
 
