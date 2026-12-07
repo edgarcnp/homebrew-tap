@@ -397,6 +397,11 @@ jobs:
           TARGET_ARCH: ${{ matrix.architecture }}
           PACKAGE_VERSION: ${{ needs.detect.outputs.version }}
           REQUESTED_VERSION: ${{ needs.detect.outputs.requested_version }}
+          # The resolver lists upstream releases and reads asset digests;
+          # unauthenticated, that call shares the runner IP's rate limit and
+          # comes back 403. The pipeline drops the token right after resolving,
+          # before it unpacks or smoke-runs the upstream payload.
+          GH_TOKEN: ${{ github.token }}
           # quick-sharun drives appimagetool via env vars, not CLI args; the
           # builder image installs it on PATH.
           APPIMAGETOOL: /usr/local/bin/appimagetool

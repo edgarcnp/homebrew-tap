@@ -15,6 +15,7 @@ import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { REPO_ROOT } from "../../lib/core/paths.ts";
 
 const PIPELINE_LIB = path.join(REPO_ROOT, "packaging", "lib", "shell", "appimage-pipeline.sh");
+const BUILD_SCRIPT = path.join(REPO_ROOT, "packaging", "lib", "shell", "build-appimage.sh");
 const SHELL_COMMON = path.join(REPO_ROOT, "packaging", "lib", "shell", "shell-common.sh");
 const STAGE = "pipeline_reconcile_sharun_sidecars";
 
@@ -1400,5 +1401,33 @@ describe("pipeline_link_runtime_targets", () => {
     const { status, stderr } = linkRuntimeTargets();
     assert.equal(status, 1);
     assert.match(stderr, /Runtime target lib\/App\/resources\/node\/node has no sharun wrapper at bin\/node/);
+  });
+});
+
+describe("GitHub API token scope", () => {
+  it("unsets both token spellings", () => {
+    const probe = [
+      'set -Eeuo pipefail; . "$PIPELINE_LIB";',
+      "export GH_TOKEN=gh GITHUB_TOKEN=github;",
+      "pipeline_drop_github_token;",
+      "printf '%s|%s\\n' \"${GH_TOKEN:-}\" \"${GITHUB_TOKEN:-}\"",
+    ].join(" ");
+    const result = spawnSync("bash", ["-c", probe], {
+      encoding: "utf8",
+      env: { ...process.env, PIPELINE_LIB },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "|");
+  });
+
+  it("runs after resolve and before the payload is unpacked", () => {
+    const script = fs.readFileSync(BUILD_SCRIPT, "utf8");
+    const resolve = script.indexOf("pipeline_resolve");
+    const drop = script.indexOf("pipeline_drop_github_token");
+    const extract = script.indexOf("pipeline_extract");
+    assert.ok(
+      resolve >= 0 && drop > resolve && extract > drop,
+      "build-appimage.sh must drop the token between resolve and extract",
+    );
   });
 });

@@ -481,6 +481,13 @@ describe("build workflow contract", () => {
     assert.match(workflow, /NOT_READY: \$\{\{ needs\.detect\.outputs\.not_ready \}\}/);
     assert.match(entry, /requested_version: \$\{\{ inputs\.requested_version \}\}/);
   });
+
+  it("authenticates the build job's resolver", () => {
+    // The build step resolves the payload again. Without a token the release
+    // list shares the runner IP's rate limit and 403s (issue #168); the
+    // pipeline drops it after resolve, so upstream code never inherits it.
+    assert.match(stepBody("Build AppImage"), /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  });
 });
 
 describe("classified failure exit codes", () => {

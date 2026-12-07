@@ -18,6 +18,9 @@ pipeline_init "${APP_ID}"
 main()
 {
   pipeline_resolve
+  # The resolver is the only stage that needs the GitHub API token; drop it
+  # before the payload is unpacked or smoke-run.
+  pipeline_drop_github_token
   pipeline_extract
   pipeline_stage
   pipeline_neutralize

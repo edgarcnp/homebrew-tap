@@ -129,6 +129,15 @@ pipeline_resolve()
   info "Resolved version ${PACKAGE_VERSION}"
 }
 
+# The resolver is the only stage that needs the GitHub API token. Drop it
+# before the payload is unpacked or run: extracting an upstream AppImage and
+# the smoke gate execute third-party code, which must not inherit the
+# credential the workflow handed to the build.
+pipeline_drop_github_token()
+{
+  unset GH_TOKEN GITHUB_TOKEN
+}
+
 # Unpacks the payload into PAYLOAD_ROOT: dpkg-deb -x for .deb payloads, the
 # AppImage's own --appimage-extract (no FUSE needed) for upstream AppImages, and
 # plain tar for a bundle tarball.
