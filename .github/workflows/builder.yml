@@ -6,8 +6,10 @@ name: Builder image
 # descriptor's buildPackages.
 #
 # Renovate owns the pins inside the image (packaging/builder/Dockerfile); the
-# pin job below commits the pushed tag+digest into packaging/builder/pins.json,
-# which the AppImage build workflow reads for its container image.
+# pin job below reads the pushed image back, holds its OCI labels and sha tag
+# to this commit, then commits the version tag+digest into
+# packaging/builder/pins.json, which the AppImage build workflow reads for its
+# container image.
 
 on:
   push:
@@ -46,20 +48,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compose the image reference
+      - name: Compose the image references
         id: image
         run: |
-          # GHCR requires a lowercase path; date.run makes the tag sortable.
+          # One manifest carries two tags: GHCR requires a lowercase path;
+          # date.run makes the version tag sortable, and sha-<short> names the
+          # commit that built it. The pin records the version tag and digest.
           owner="${GITHUB_REPOSITORY_OWNER,,}"
-          tag="${owner}/fbr-builder-base:$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}"
-          echo "ref=ghcr.io/${tag}" >> "${GITHUB_OUTPUT}"
+          image="ghcr.io/${owner}/fbr-builder-base"
+          version="$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}"
+          {
+            echo "ref=${image}:${version}"
+            echo "sha_ref=${image}:sha-${GITHUB_SHA:0:7}"
+            echo "version=${version}"
+          } >> "${GITHUB_OUTPUT}"
       - name: Build the image
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
+          SHA_REF: ${{ steps.image.outputs.sha_ref }}
+          VERSION: ${{ steps.image.outputs.version }}
         run: |
+          # The labels are what the pin job reads back from GHCR before it
+          # trusts the image.
           docker build \
             --file packaging/builder/Dockerfile \
             --tag "${IMAGE_REF}" \
+            --tag "${SHA_REF}" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.version=${VERSION}" \
             .
       - name: Smoke-test the image
         env:
@@ -83,27 +100,36 @@ jobs:
       - name: Push the image
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
+          SHA_REF: ${{ steps.image.outputs.sha_ref }}
         run: |
           docker push "${IMAGE_REF}"
+          docker push "${SHA_REF}"
           digest="$(docker inspect --format '{{index .RepoDigests 0}}' "${IMAGE_REF}" 2>/dev/null || true)"
           sha="sha256:${digest##*sha256:}"
           [[ "${sha}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for ${IMAGE_REF}"; exit 1; }
           echo "${IMAGE_REF}@${sha}" > image-ref.txt
+          echo "${SHA_REF}" > sha-ref.txt
           {
             echo "### Builder image pushed"
             echo ""
             echo "\`$(cat image-ref.txt)\`"
+            echo ""
+            echo "The same manifest is tagged \`$(cat sha-ref.txt)\`."
           } >> "${GITHUB_STEP_SUMMARY}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-ref
-          path: image-ref.txt
+          path: |
+            image-ref.txt
+            sha-ref.txt
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-  # After the image is pushed, commit the new tag+digest into
-  # packaging/builder/pins.json so dispatches always run the image this
-  # workflow produced. Signed and pushed with the same PAT the cask pins use,
+  # After the image is pushed, read it back and commit the new tag+digest
+  # into packaging/builder/pins.json so dispatches always run the image this
+  # workflow produced. The verification step refuses an image whose labels or
+  # sha tag disagree with this run. Signed and pushed with the same PAT the
+  # cask pins use,
   # because main requires changes through a PR; the pins live outside
   # .github/workflows/ so that PAT needs no `workflow` scope.
   pin:
@@ -126,6 +152,20 @@ jobs:
         with:
           name: image-ref
           path: image-refs
+      - name: Hold the image to this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Read the pushed image back from GHCR: the labels must name this
+          # commit and version tag, and the sha-<short> tag must name the same
+          # digest. The pin below writes only after this passes.
+          set +x
+          echo "${GH_TOKEN}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          bash packaging/scripts/verify-builder-image.sh \
+            "$(cat image-refs/image-ref.txt)" \
+            "$(cat image-refs/sha-ref.txt)" \
+            "${GITHUB_SHA}" \
+            "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
       - name: Pin the builder image
         run: |
           bash packaging/scripts/pin-builder-image.sh \
@@ -183,8 +223,9 @@ jobs:
           echo "could not push the builder image pin after 5 attempts" >&2
           exit 1
       # Prune only after the new pin is on main. A failed pin must never leave
-      # pins.json pointing at a deleted image. Each tag is an index, a platform
-      # manifest and an attestation, so nine versions keep three tags.
+      # pins.json pointing at a deleted image. Each image carries two tags
+      # (version and sha), and each tag is an index, a platform manifest and an
+      # attestation, so eighteen versions keep at least three images.
       # Best-effort: a failed prune must not fail a run whose pin succeeded.
       - name: Prune the older builder images
         continue-on-error: true
@@ -192,4 +233,4 @@ jobs:
         with:
           package-name: fbr-builder-base
           package-type: container
-          min-versions-to-keep: 9
+          min-versions-to-keep: 18
