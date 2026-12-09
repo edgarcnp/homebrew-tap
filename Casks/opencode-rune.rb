@@ -1,6 +1,6 @@
 cask "opencode-rune" do
-  version "0.0.0-dev-560"
-  sha256 "47c0378ec95ccbbf7ef386dff27389a21b5176aacdcfb0e61c22cceb09e817c9"
+  version "0.0.0-dev-561"
+  sha256 "e8c8560fe744712f62d4cf998f481bac4faf48415acb88b0d7e45c7e1609fb74"
 
   url "https://github.com/edgarcnp/homebrew-tap/releases/download/opencode-rune-v#{version}/opencode-rune-#{version}-x86_64.AppImage"
   name "OpenCode (Rune)"
