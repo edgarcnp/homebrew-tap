@@ -35,7 +35,7 @@
 # the per-run builds used it before this image existed, and every AppImage
 # bundles its glibc and friends. Renovate owns the digest; do not swap the base
 # for a "minimal" image without re-validating the pkgforge tools against it.
-FROM ghcr.io/pkgforge-dev/archlinux:v2026.12.09@sha256:1062cbf7114c646d31423af60b5de44e2f21c84cc015787ace1bcc060cd31cd0
+FROM ghcr.io/pkgforge-dev/archlinux:v2026.12.12@sha256:23bf3b9551080899595eb6474583f8c39442f1d8ecdf90ebe12c5ca98ffb2b4b
 
 # renovate: datasource=npm depName=bun
 ARG BUN_VERSION=1.4.5
