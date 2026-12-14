@@ -1,6 +1,6 @@
 cask "artcraft-launcher" do
-  version "0.20.9"
-  sha256 "002d8093f755ded5dac95d70f38f77c5be8f1b47f3e23d46968234382184c964"
+  version "0.21.0"
+  sha256 "28abc89e72e969cd19db4b89374f6edc62122154c23f5d7347cb0f89c1a40f7b"
 
   url "https://github.com/edgarcnp/homebrew-tap/releases/download/artcraft-launcher-v#{version}/artcraft-launcher-#{version}-x86_64.AppImage"
   name "ArtCraft Launcher"
