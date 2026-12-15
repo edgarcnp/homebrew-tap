@@ -1,6 +1,6 @@
 cask "firefox" do
-  version "162.0"
-  sha256 "d6b1868a78d6aa293fcc55dabf40cceba52f811528c56f782c15ffadf6ce1d13"
+  version "162.0.1"
+  sha256 "46316db7e5347380c6913223bcf7d9353a07121e04a6279a4d2052fe8f25d9da"
 
   url "https://github.com/edgarcnp/homebrew-tap/releases/download/firefox-v#{version}/firefox-#{version}-x86_64.AppImage"
   name "Firefox"
