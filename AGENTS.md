@@ -137,9 +137,8 @@ memory or habit.
   writes, and any autostart entry the app creates. Never zap a path a bundled
   helper shares with a standalone install (`~/.opencode`,
   `~/.config/opencode`, `~/.local/share/opencode`, `~/.local/state/opencode`,
-  `~/.cache/opencode`, `~/.pi`) or another app's profile
-  (`~/.config/ai.opencode.desktop`); list those shared paths in the app README
-  and the cask caveat.
+  `~/.cache/opencode`, `~/.pi`) or another app's profile; list those shared
+  paths in the app README and the cask caveat.
 - Report findings outside the requested scope instead of fixing them.
 - Homebrew/brew's contributor conventions are not this repo's: its
   `AGENTS.md` in the parent checkout is written for people sending patches

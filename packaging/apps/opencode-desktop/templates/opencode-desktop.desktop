@@ -2,12 +2,12 @@
 [Desktop Entry]
 Name=__PACKAGE_DISPLAY_NAME__
 Comment=__PACKAGE_COMMENT__
-Exec=opencode-rune %U
+Exec=ai.opencode %U
 Icon=__PACKAGE_NAME__
 Terminal=false
 Type=Application
 StartupNotify=true
-StartupWMClass=opencode-rune
+StartupWMClass=ai.opencode.desktop
 Categories=Development;
-MimeType=x-scheme-handler/opencode-rune;
+MimeType=x-scheme-handler/opencode;
 X-AppImage-Version=__VERSION__

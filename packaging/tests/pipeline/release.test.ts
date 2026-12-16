@@ -66,8 +66,8 @@ describe("planReleaseCleanup", () => {
       "vscode-v1.0.0",
     ];
     assert.deepEqual(
-      planReleaseCleanup(tags, ["vscode-v", "opencode-rune-v"]),
-      ["opencode-desktop-v2.4.3", "other-v9.9.9"],
+      planReleaseCleanup(tags, ["vscode-v", "opencode-desktop-v"]),
+      ["opencode-rune-v0.0.0-dev-524", "other-v9.9.9"],
     );
   });
 

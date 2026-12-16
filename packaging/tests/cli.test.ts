@@ -124,9 +124,9 @@ describe("fbr CLI contract", () => {
   });
 
   it("resolves an app name the way the build plan calls it", () => {
-    const hyphenated = fbr(["resolve-app", "--name", "opencode-rune"]);
+    const hyphenated = fbr(["resolve-app", "--name", "opencode-desktop"]);
     assert.equal(hyphenated.status, 0, hyphenated.stderr);
-    assert.equal(hyphenated.stdout.trim(), "opencode-rune");
+    assert.equal(hyphenated.stdout.trim(), "opencode-desktop");
 
     const plain = fbr(["resolve-app", "--name", "vscode"]);
     assert.equal(plain.status, 0, plain.stderr);
@@ -207,7 +207,7 @@ describe("fbr CLI contract", () => {
   });
 
   it("rejects a duplicated flag instead of letting the last value win", () => {
-    const duplicated = fbr(["descriptor", "--app", "vscode", "--app", "opencode-rune"]);
+    const duplicated = fbr(["descriptor", "--app", "vscode", "--app", "opencode-desktop"]);
     assert.equal(duplicated.status, 2);
     assert.match(duplicated.stderr, /--app was given more than once/);
   });
@@ -245,16 +245,16 @@ describe("fbr CLI contract", () => {
       "--prefix",
       "vscode-v",
       "--prefix",
-      "opencode-rune-v",
+      "opencode-desktop-v",
       "vscode-v1.0.0",
       "opencode-rune-v0.0.0-dev-524",
       "opencode-desktop-v2.4.3",
     ]);
     assert.equal(cleaned.status, 0, cleaned.stderr);
-    assert.equal(cleaned.stdout, "opencode-desktop-v2.4.3\n");
+    assert.equal(cleaned.stdout, "opencode-rune-v0.0.0-dev-524\n");
     assert.match(cleaned.stderr, /1 release\(s\) outside 2 current tag prefix\(es\)/);
 
-    const noPrefix = fbr(["release-cleanup", "opencode-desktop-v2.4.3"]);
+    const noPrefix = fbr(["release-cleanup", "opencode-rune-v0.0.0-dev-524"]);
     assert.equal(noPrefix.status, 1);
     assert.match(noPrefix.stderr, /at least one current tag prefix/);
   });

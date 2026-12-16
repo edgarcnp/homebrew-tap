@@ -291,7 +291,7 @@ Each check lives in one place:
   keys, inside the repo); descriptor paths are repo-relative.
 - **Updaters** — descriptor-declared, then verified: a survivor declared
   `severity: error` fails the build, while a `warning` scan records it instead
-  (wfhelper intentionally leaves inert copies behind).
+  (opencode-desktop and wfhelper intentionally leave inert copies behind).
 - **Casks** — one parser reads `Casks/*.rb`; `fbr cask --action check` asserts
   the cask agrees with its descriptor (URL, asset name, binaries, icon size,
   desktop entry — written from the template, or patched from the payload when
@@ -468,9 +468,9 @@ non-FHS and old distros.
   `quick-sharun` and restored after, with auto-created `bin/<name>` wrappers
   and their `shared/bin/<name>` duplicates removed. A sharun wrapper cannot run
   outside the mount (it resolves `shared/bin` from its own location), so
-  without this an app that copies a helper out at runtime (e.g. a Tauri
-  payload's sidecar CLI) ships a helper that dies with `Interpreter not found!`.
-  No app in the tap sets it today.
+  without this an app that copies a helper out at runtime — opencode-desktop
+  staging `bin/resources/opencode-cli` to userData — ships a helper that dies
+  with `Interpreter not found!`.
 - A staged payload tree can keep its libraries beside its binaries (Firefox's
   release tree does, and those libraries carry no `$ORIGIN` rpath). The
   pack stage runs `quick-sharun` with `LD_LIBRARY_PATH=<AppDir>/bin` for exactly
@@ -590,7 +590,7 @@ artifact/payload family with `publish: false` and `force_build: true`:
 - `wfhelper` — github-release + appimage-tree
 - `firefox` — mozilla-release + tarball-tree
 - `little-genius` — avakot + deb-files
-- `opencode-rune` — github-release + deb-files
+- `opencode-desktop` — update-manifest + deb-tree
 
 It creates no release and changes no cask. For a focused app check, dispatch
 **Build AppImages** with that app, `publish: false`, `force_build: true`
@@ -609,13 +609,11 @@ checkbox ticked, removes each release with its assets and tag; left unchecked,
 it only lists them. Every release under a current prefix is left alone for the
 publish prune.
 
-A replacement therefore takes a new `tagPrefix`: Rune's releases are tagged
-`opencode-rune-v<version>`, so the previous Electron line's
-`opencode-desktop-v2.x` releases are orphans for the cleanup instead of being
-ranked above the new dev builds by the dpkg-ordered prune. (The cask token was
-`opencode-desktop` when Rune first landed; it has since moved to
-`opencode-rune`, while the tag prefix was already the new name.) Run the
-workflow after the descriptor change is on `main`; a dry run is the default.
+A replacement therefore takes a new `tagPrefix`: the tap's Rune builds are
+tagged `opencode-rune-v<version>`, outside the restored `opencode-desktop-v`
+prefix, so the cleanup workflow removes that line instead of the publish prune
+ranking it against the Electron builds. Run the workflow after the descriptor
+change is on `main`; a dry run is the default.
 
 ## Tests and gates
 
