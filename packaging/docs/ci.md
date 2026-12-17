@@ -94,10 +94,11 @@ action and shell-script contracts (those build `fbr` in `TestMain` and need
 runs all three plus `go build ./cmd/fbr`. The signature tests need
 `gpg`/`gpgv` (the `gnupg` package).
 
-`packaging/scripts/check-tools.sh` builds `packaging/bin/fbr` on demand and
-runs `fbr check --all`: every descriptor, its CI projection, the JSON Schema
-export and every cask, without a build.
+`packaging/scripts/check-tools.sh` builds `packaging/bin/fbr` (unless
+`FBR_BIN` names a binary) and runs `fbr check --all`: every descriptor, its CI
+projection, the JSON Schema export and every cask, without a build.
 
 `packaging/scripts/style.sh` runs `brew style` over the authored Ruby, shell
 and workflow files. `scripts/check-style.sh` runs the full local gate —
-shellcheck, the Go gates when `go` is on `PATH`, `check-tools.sh`, brew
+shellcheck, the Go gates (requiring `go` on `PATH`), `check-tools.sh`, brew
+style/audit and actionlint — the same set CI runs per PR and main push.

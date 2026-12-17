@@ -57,7 +57,9 @@ jobs:
           tap="${owner}/${repo#homebrew-}"
           # Iterate descriptors rather than cask filenames: the descriptor is
           # the source of truth, and its cask token (== app id) names the file.
-          for app in $(fbr list-apps); do
+          apps="$(fbr list-apps)"
+          while IFS= read -r app; do
+            [[ -n "$app" ]] || continue
             name="$(fbr descriptor --app "$app" --field cask)"
             cask="${tap}/${name}"
             # Casks with a placeholder sha256 can't be installed until their
@@ -72,29 +74,35 @@ jobs:
               # there is nothing to find.
               brew install --cask "$cask"
               fonts_dir="${HOMEBREW_XDG_DATA_HOME:-$HOME/.local/share}/fonts"
-              for file in $(fbr descriptor --app "$app" --field payload.files | jq -r '.[]'); do
+              fonts_files="$(fbr descriptor --app "$app" --field payload.files | jq -r '.[]')"
+              while IFS= read -r file; do
+                [[ -n "$file" ]] || continue
                 test -f "${fonts_dir}/${file}"
-              done
+              done <<<"${fonts_files}"
               continue
             fi
             if [[ "$(jq -r '.sha256.amd64' <<<"$cask_json")" = "$(printf '0%.0s' {1..64})" ]]; then
               version="$(jq -r '.version' <<<"$cask_json")"
+              tag_prefix="$(fbr descriptor --app "$app" --field tagPrefix)"
+              asset_prefix="$(fbr descriptor --app "$app" --field assetPrefix)"
               case "$(uname -m)" in
                 aarch64|arm64) arch="aarch64" ;;
                 *) arch="x86_64" ;;
               esac
-              url="https://github.com/$TAP_REPO/releases/download/${name}-v${version}/${name}-${version}-${arch}.AppImage"
+              url="https://github.com/$TAP_REPO/releases/download/${tag_prefix}${version}/${asset_prefix}-${version}-${arch}.AppImage"
               if ! curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /dev/null -I -L "$url"; then
                 echo "release asset ${url} not found; skipping ${name} (placeholder sha256 until first publish)" >&2
                 continue
               fi
             fi
             brew install --cask "$cask"
-            brew info --cask --json=v2 "$cask" | jq -r '.casks[0].artifacts[] | select(.binary) | .target' | while read -r bin; do
+            binaries="$(brew info --cask --json=v2 "$cask" | jq -r '.casks[0].artifacts[] | select(.binary) | .target')"
+            while IFS= read -r bin; do
+              [[ -n "$bin" ]] || continue
               test -x "$bin"
-            done
+            done <<<"${binaries}"
             # One launcher per app: Homebrew's app_image artifact installs the
             # desktop entry packed into the AppImage, and the cask's postflight
             # writes its own. A name mismatch leaves two icons that each parse.
             fbr check-desktop-entries --app "$app"
-          done
+          done <<<"${apps}"

@@ -99,10 +99,11 @@ jobs:
       - name: Log in to GHCR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
         run: |
           # The workflow's default -x would trace the token into the log.
           set +x
-          echo "${GH_TOKEN}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          echo "${GH_TOKEN}" | docker login ghcr.io --username "${ACTOR}" --password-stdin
       - name: Push the image
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
@@ -162,12 +163,13 @@ jobs:
       - name: Hold the image to this commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
         run: |
           # Read the pushed image back from GHCR: the labels must name this
           # commit and version tag, and the sha-<short> tag must name the same
           # digest. The pin below writes only after this passes.
           set +x
-          echo "${GH_TOKEN}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          echo "${GH_TOKEN}" | docker login ghcr.io --username "${ACTOR}" --password-stdin
           fbr verify-builder-image \
             --pinned-ref "$(cat image-refs/image-ref.txt)" \
             --sha-ref "$(cat image-refs/sha-ref.txt)" \

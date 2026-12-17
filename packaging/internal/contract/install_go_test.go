@@ -89,6 +89,54 @@ func TestInstallGoInstallsAndCleansScratch(t *testing.T) {
 	}
 }
 
+func TestInstallGoReplacesExistingToolchainSafely(t *testing.T) {
+	f := newInstallGoFixture(t, "#!/bin/sh\ncat >/dev/null\nexit 0\n")
+	oldBin := filepath.Join(f.dest, "go", "bin")
+	if err := os.MkdirAll(oldBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldBin, "go"), []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res := f.run(t)
+	if res.status != 0 {
+		t.Fatalf("status = %d, stderr = %s", res.status, res.stderr)
+	}
+	out, err := exec.Command(filepath.Join(f.dest, "go", "bin", "go"), "env", "GOVERSION").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "go1.27.5" {
+		t.Errorf("GOVERSION = %q", got)
+	}
+	entries, err := os.ReadDir(f.dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "go" {
+		t.Errorf("dest entries = %v, want only go", entries)
+	}
+}
+
+func TestInstallGoFailureKeepsExistingToolchain(t *testing.T) {
+	f := newInstallGoFixture(t, "#!/bin/sh\ncat >/dev/null\nexit 1\n")
+	oldBin := filepath.Join(f.dest, "go", "bin")
+	if err := os.MkdirAll(oldBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldBin, "go"), []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res := f.run(t)
+	if res.status == 0 {
+		t.Fatal("expected failure")
+	}
+	data, err := os.ReadFile(filepath.Join(oldBin, "go"))
+	if err != nil || string(data) != "old" {
+		t.Errorf("existing toolchain = (%q, %v), want old", data, err)
+	}
+}
+
 func TestInstallGoRejectsChecksumMismatchAndCleansUp(t *testing.T) {
 	f := newInstallGoFixture(t, "#!/bin/sh\ncat >/dev/null\nexit 1\n")
 	res := f.run(t)

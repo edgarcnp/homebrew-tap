@@ -52,15 +52,18 @@ runs:
           || { echo "descriptor prefixes disagree with the workflow inputs" >&2; exit 1; }
         echo "cask=${cask}" >> "$GITHUB_OUTPUT"
         # Only trust assets from a final release this pipeline's bot published;
-        # anyone with contents:write could otherwise re-upload and be pinned.
-        release_meta="$(gh release view "${TAG_PREFIX}${PACKAGE_VERSION}" \
-          --repo "$GITHUB_REPOSITORY" --json author,isDraft,isPrerelease \
-          --jq '[.author.login, (.isDraft|tostring), (.isPrerelease|tostring)] | join(" ")')"
-        read -r release_author release_draft release_prerelease <<<"${release_meta}"
+        # anyone with contents:write could otherwise replace an asset and be
+        # pinned, so the release author and every downloaded asset's uploader
+        # must both be the bot.
+        tag="${TAG_PREFIX}${PACKAGE_VERSION}"
+        release_json="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}")"
+        release_author="$(jq -r '.author.login // ""' <<<"${release_json}")"
+        release_draft="$(jq -r '.draft // false' <<<"${release_json}")"
+        release_prerelease="$(jq -r '.prerelease // false' <<<"${release_json}")"
         if [[ "${release_author}" != "github-actions[bot]" \
           || "${release_draft}" == "true" \
           || "${release_prerelease}" == "true" ]]; then
-          echo "warning: release ${TAG_PREFIX}${PACKAGE_VERSION} (author=${release_author}, draft=${release_draft}, prerelease=${release_prerelease}) is not a trusted bot release; not pinning cask, rebuild required" >&2
+          echo "warning: release ${tag} (author=${release_author}, draft=${release_draft}, prerelease=${release_prerelease}) is not a trusted bot release; not pinning cask, rebuild required" >&2
           exit 1
         fi
         # Hash the released assets (not the run artifacts) so the cask matches
@@ -70,10 +73,22 @@ runs:
         [[ "${arches}" == *amd64* ]] && patterns+=(--pattern "${ASSET_PREFIX}-*-x86_64.AppImage")
         [[ "${arches}" == *arm64* ]] && patterns+=(--pattern "${ASSET_PREFIX}-*-aarch64.AppImage")
         [ "${#patterns[@]}" -gt 0 ] || { echo "no supported architectures in ${arches}" >&2; exit 1; }
-        gh release download "${TAG_PREFIX}${PACKAGE_VERSION}" \
+        gh release download "${tag}" \
           --repo "$GITHUB_REPOSITORY" \
           "${patterns[@]}" \
           --dir assets --clobber
+        shopt -s nullglob
+        downloaded=(assets/*)
+        shopt -u nullglob
+        [ "${#downloaded[@]}" -gt 0 ] || { echo "no release assets downloaded for ${tag}" >&2; exit 1; }
+        for asset in "${downloaded[@]}"; do
+          asset_name="$(basename -- "${asset}")"
+          uploader="$(jq -r --arg name "${asset_name}" '.assets[] | select(.name == $name) | .uploader.login // ""' <<<"${release_json}")"
+          if [[ "${uploader}" != "github-actions[bot]" ]]; then
+            echo "warning: release asset ${asset_name} was not uploaded by github-actions[bot] (uploader=${uploader}); not pinning cask, rebuild required" >&2
+            exit 1
+          fi
+        done
         set_args=(--action set-version --app "${APP}" --version "${PACKAGE_VERSION}")
         if [[ "${arches}" == *amd64* ]]; then
           x86_64_sha="$(sha256sum assets/"${ASSET_PREFIX}"-*-x86_64.AppImage | awk '{print $1}')"
@@ -117,6 +132,9 @@ runs:
           sleep 10
           git fetch origin main
           git rebase FETCH_HEAD
+          # A rebase replays the commit without its signature; branch
+          # protection rejects an unsigned commit, so sign it again.
+          git commit --amend --no-edit -S
         done
         echo "could not push cask update after 5 attempts" >&2
         exit 1

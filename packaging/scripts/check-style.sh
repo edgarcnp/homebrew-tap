@@ -19,18 +19,18 @@ find packaging -name '*.sh' -print0 | xargs -0 shellcheck --enable=all -x -P pac
 echo "shellcheck: OK"
 
 echo "=== Go packaging engine ==="
-if command -v go >/dev/null 2>&1
+if ! command -v go >/dev/null 2>&1
 then
-  (
-    cd packaging
-    test -z "$(gofmt -l .)"
-    go vet ./...
-    go test ./...
-  )
-  echo "Go packaging engine: OK"
-else
-  echo "go: not installed; skipping Go gates (CI still runs them)"
+  echo "[ERROR] go: not installed; install Go 1.27.5 or run packaging/scripts/setup-fbr.sh" >&2
+  exit 1
 fi
+(
+  cd packaging
+  test -z "$(gofmt -l .)"
+  go vet ./...
+  go test ./...
+)
+echo "Go packaging engine: OK"
 
 echo "=== packaging tools ==="
 packaging/scripts/check-tools.sh
@@ -48,13 +48,13 @@ done
 echo "brew audit: OK"
 
 echo "=== actionlint ==="
-if command -v actionlint >/dev/null 2>&1
+if ! command -v actionlint >/dev/null 2>&1
 then
-  # no arguments: actionlint discovers .github/workflows/*.yml itself
-  actionlint
-  echo "actionlint: OK"
-else
-  echo "actionlint: not installed; skipping (CI still runs it)"
+  echo "[ERROR] actionlint: not installed" >&2
+  exit 1
 fi
+# no arguments: actionlint discovers .github/workflows/*.yml itself
+actionlint
+echo "actionlint: OK"
 
 echo "--- all gates passed ---"

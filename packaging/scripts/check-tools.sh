@@ -11,13 +11,8 @@ cd "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 fbr="${FBR_BIN:-}"
 if [[ -z "${fbr}" ]]
 then
-  if command -v fbr >/dev/null 2>&1
-  then
-    fbr="fbr"
-  else
-    bash packaging/scripts/setup-fbr.sh .
-    fbr="packaging/bin/fbr"
-  fi
+  bash packaging/scripts/setup-fbr.sh .
+  fbr="packaging/bin/fbr"
 fi
 
 "${fbr}" check --all

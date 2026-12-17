@@ -76,11 +76,25 @@ main()
     error "Go archive checksum mismatch"
   tar -C "${tmp_dir}" -xzf "${archive}"
   mkdir -p -- "${dest}"
-  if [[ "${dest}" != "/" && -d "${dest}/go" ]]
+  local backup=""
+  if [[ -e "${dest}/go" || -L "${dest}/go" ]]
   then
-    rm -rf -- "${dest}/go"
+    backup="${dest}/.go-backup.$$"
+    rm -rf -- "${backup}"
+    mv -- "${dest}/go" "${backup}"
   fi
-  mv -- "${tmp_dir}/go" "${dest}/go"
+  if ! mv -- "${tmp_dir}/go" "${dest}/go"
+  then
+    if [[ -n "${backup}" ]]
+    then
+      mv -- "${backup}" "${dest}/go" || true
+    fi
+    error "Failed to install Go ${GO_VERSION} at ${dest}/go"
+  fi
+  if [[ -n "${backup}" ]]
+  then
+    rm -rf -- "${backup}"
+  fi
   info "Installed Go ${GO_VERSION} at ${dest}/go"
 }
 
