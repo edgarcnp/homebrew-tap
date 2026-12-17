@@ -62,7 +62,7 @@ same pinned JSON manifest (`https://api.avakot.org/lg/manifest.json`).
 ## Local run
 
 Locally, `libayatana-appindicator` must already be present or
-`pipeline_collect_targets` stops with `Missing quick-sharun library`.
+`fbr build` stops with `Missing quick-sharun library`.
 `PACKAGE_VERSION` is the requested version and is required; the build fails
 if the resolved version differs (CI always sets it).
 

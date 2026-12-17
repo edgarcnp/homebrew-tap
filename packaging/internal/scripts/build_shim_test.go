@@ -60,7 +60,4 @@ func TestBuildShimFailsWhenBinaryMissing(t *testing.T) {
 	if !strings.Contains(res.stderr, "fbr binary not found at") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
-	if strings.Contains(res.stderr, "build-appimage.sh") {
-		t.Errorf("stderr mentions the legacy pipeline: %q", res.stderr)
-	}
 }

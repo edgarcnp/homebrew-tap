@@ -74,7 +74,7 @@ func emittingSources(t *testing.T, root string) []contractSource {
 				return nil
 			}
 			switch filepath.Ext(entry.Name()) {
-			case ".yml", ".ts", ".sh", ".go":
+			case ".yml", ".sh", ".go":
 			default:
 				return nil
 			}
@@ -120,7 +120,6 @@ func TestWorkflowFailureSites(t *testing.T) {
 		`"code":"([A-Z_]+)"`,
 		`--code\s+([A-Z_]+)\b`,
 		`\bcode="([A-Z_]+)"`,
-		`\bclassify_failure\s+([A-Z_]+)\b`,
 		`\bfailure\("([A-Z_]+)"`,
 		`report\.FailureCode\("([A-Z_]+)"\)`,
 	} {
@@ -386,11 +385,6 @@ func TestBuildWorkflowContract(t *testing.T) {
 	}
 	if !strings.Contains(workflow, "uses: ./tap/.github/actions/setup-packaging") {
 		t.Error("build workflow does not use setup-packaging")
-	}
-	for name, text := range map[string]string{"build-appimage.yml": workflow, "build.yml": entry} {
-		if strings.Contains(text, "bun ") {
-			t.Errorf("%s still calls bun", name)
-		}
 	}
 
 	resolve := workflowStepBody(t, workflow, "Resolve the requested version and gate")

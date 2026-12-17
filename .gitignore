@@ -7,7 +7,6 @@ vendor/bundle/
 *.rbc
 pkg/
 coverage/
-node_modules/
 .env
 .env.*
 *.log

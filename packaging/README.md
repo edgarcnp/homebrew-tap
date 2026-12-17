@@ -11,8 +11,7 @@ The packaging engine is a Go binary, `fbr`, built from `packaging/cmd/fbr` by
 `packaging/scripts/install-go.sh` when Go is not already on `PATH`). The
 descriptor schema is Go types in `packaging/internal/descriptor`, and the JSON
 Schema is generated from them. Workflows, repository scripts and the app
-`build.sh` shims call the Go binary; there is no separate TypeScript or bash
-pipeline.
+`build.sh` shims call the Go binary.
 
 ## Layout
 
@@ -391,7 +390,7 @@ family the way Homebrew's own `font-*` casks do: the cask points at an upstream
 release archive and names the entries it installs. There is no payload to stage,
 no AppDir, no AppImage and no build, so `list-apps --kind appimage` is what the
 build matrix and the dispatch plan read, and `fbr descriptor-env`, `resolve`,
-`gate`, `neutralize`, `render-desktop` and `build-appimage.sh` refuse a font app
+`gate`, `neutralize`, `render-desktop` and `build` refuse a font app
 by name rather than running against fields it does not carry. The API's
 discovery reads `packaging/apps/` only, so a font is not an app it can dispatch
 either — which is the point: there is nothing here to build.
