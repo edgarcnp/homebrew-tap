@@ -71,10 +71,7 @@
         "GO_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
       ],
       "datasourceTemplate": "golang-version",
-      "depNameTemplate": "go",
-      "prBodyNotes": [
-        "Go is downloaded with the SHA-256 digests in packaging/scripts/install-go.sh and packaging/go.mod must agree with GO_VERSION; update both files for the new release before merging."
-      ]
+      "depNameTemplate": "go"
     },
     {
       "description": "quick-sharun and get-debloated-pkgs, pinned to a commit of Anylinux-AppImages",
@@ -177,6 +174,15 @@
         "ghcr.io/edgarcnp/tapbuild-base"
       ],
       "enabled": false
+    },
+    {
+      "description": "Go toolchain bumps must update the install-go.sh checksums and packaging/go.mod version",
+      "matchDatasources": [
+        "golang-version"
+      ],
+      "prBodyNotes": [
+        "Go is downloaded with the SHA-256 digests in packaging/scripts/install-go.sh and packaging/go.mod must agree with GO_VERSION; update both files for the new release before merging."
+      ]
     },
     {
       "description": "actionlint is addressed by a URL Renovate rewrites, so its PR carries no local SHA-256",
