@@ -199,6 +199,14 @@ func TestCaskReadAndCheck(t *testing.T) {
 	if code != 2 || stdout != "" || stderr != "ERROR: Unknown cask action: bogus\n" {
 		t.Errorf("cask bogus action = (%d, %q, %q)", code, stdout, stderr)
 	}
+	code, stdout, stderr = runCommand(t, "cask", "--action", "read", "--app", "zed", "--version", "1.0.0")
+	if code != 2 || stdout != "" || stderr != "ERROR: option --version is not valid for cask read\n" {
+		t.Errorf("cask read extra option = (%d, %q, %q)", code, stdout, stderr)
+	}
+	code, stdout, stderr = runCommand(t, "cask", "--action", "check", "--app", "zed", "--sha256", strings.Repeat("a", 64))
+	if code != 2 || stdout != "" || stderr != "ERROR: option --sha256 is not valid for cask check\n" {
+		t.Errorf("cask check extra option = (%d, %q, %q)", code, stdout, stderr)
+	}
 	code, stdout, stderr = runCommand(t, "cask")
 	if code != 2 || stdout != "" || stderr != "ERROR: Missing required flag --app\n" {
 		t.Errorf("cask missing app = (%d, %q, %q)", code, stdout, stderr)

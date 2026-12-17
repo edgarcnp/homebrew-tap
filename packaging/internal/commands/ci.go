@@ -57,21 +57,45 @@ func ciCommand(stdout, stderr io.Writer) cli.Command {
 			if len(positionals) > 1 {
 				return &cli.UsageError{Message: "unexpected argument: " + positionals[1]}
 			}
-			switch positionals[0] {
+			action := positionals[0]
+			switch action {
 			case "plan-apps":
+				if err := flags.OnlyOptions("ci plan-apps", "repo", "requested", "failure-out"); err != nil {
+					return err
+				}
 				return runPlanApps(flags, stdout, stderr)
 			case "matrix":
+				if err := flags.OnlyOptions("ci matrix", "repo", "app", "failure-out"); err != nil {
+					return err
+				}
 				return runMatrix(flags, stdout)
 			case "source":
+				if err := flags.OnlyOptions("ci source", "source-repo", "source-owner", "failure-out"); err != nil {
+					return err
+				}
 				return runSource(flags, stdout)
 			case "detect":
+				if err := flags.OnlyOptions("ci detect", "repo", "app", "tap", "source-dir", "requested-version", "force-build", "repository", "failure-out"); err != nil {
+					return err
+				}
 				return runDetect(flags, stdout)
 			case "report":
+				if err := flags.OnlyOptions("ci report",
+					"requested-app", "app", "detect-result", "build-result", "publish-result",
+					"pin-cask-result", "skipped", "repair-cask", "not-ready", "reason",
+					"resolved-version", "cask-version", "request-id", "run-id", "run-attempt",
+					"fragments-dir", "download-outcome", "detect-failure-code", "output",
+					"public-output", "failure-out"); err != nil {
+					return err
+				}
 				return runReport(flags, stdout, stderr)
 			case "publish-rollback":
+				if err := flags.OnlyOptions("ci publish-rollback", "tag", "release-created", "release-exists", "tag-exists", "failure-out"); err != nil {
+					return err
+				}
 				return runPublishRollback(flags, stdout, stderr)
 			default:
-				return &cli.UsageError{Message: "Unknown ci action: " + positionals[0]}
+				return &cli.UsageError{Message: "Unknown ci action: " + action}
 			}
 		},
 	}
@@ -196,7 +220,10 @@ func runReport(flags *cli.Flags, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	publicOutput, _ := flags.OptStr("public-output")
+	publicOutput, publicPresent := flags.OptStr("public-output")
+	if publicPresent && publicOutput == "" {
+		return &cli.UsageError{Message: "--public-output must not be empty"}
+	}
 	detectResult, _ := flags.OptStr("detect-result")
 	buildResult, _ := flags.OptStr("build-result")
 	publishResult, _ := flags.OptStr("publish-result")

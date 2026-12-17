@@ -226,6 +226,12 @@ func TestReportCommandValidation(t *testing.T) {
 			want: "ERROR: --public-output must differ from --output\n",
 		},
 		{
+			name: "empty public output",
+			args: append(append([]string(nil), base...), "--public-output", ""),
+			code: 2,
+			want: "ERROR: --public-output must not be empty\n",
+		},
+		{
 			name: "invalid app",
 			args: replace(base, "--app", "VSCode"),
 			code: 1,

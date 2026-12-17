@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 )
 
@@ -120,6 +121,25 @@ func (f *Flags) StrList(name string) []string {
 		return nil
 	}
 	return append([]string(nil), list...)
+}
+
+// OnlyOptions rejects any provided flag outside the allowed set for an action.
+func (f *Flags) OnlyOptions(action string, allowed ...string) error {
+	permitted := make(map[string]bool, len(allowed))
+	for _, name := range allowed {
+		permitted[name] = true
+	}
+	unexpected := make([]string, 0)
+	for name := range f.values {
+		if !permitted[name] {
+			unexpected = append(unexpected, name)
+		}
+	}
+	if len(unexpected) == 0 {
+		return nil
+	}
+	sort.Strings(unexpected)
+	return &UsageError{Message: fmt.Sprintf("option --%s is not valid for %s", unexpected[0], action)}
 }
 
 // CLI runs one command table against a pair of output writers.

@@ -159,6 +159,9 @@ func parseReportInput(flags *cli.Flags) (report.ReportInput, string, string, boo
 		return report.ReportInput{}, "", "", false, err
 	}
 	publicOutput, publicPresent := flags.OptStr("public-output")
+	if publicPresent && publicOutput == "" {
+		return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--public-output must not be empty"}
+	}
 	if publicPresent && publicOutput != "" {
 		absPublic, _ := filepath.Abs(publicOutput)
 		absOutput, _ := filepath.Abs(output)

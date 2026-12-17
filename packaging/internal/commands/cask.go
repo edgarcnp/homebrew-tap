@@ -15,8 +15,11 @@ import (
 
 func reportCaskProblems(stderr io.Writer, d *descriptor.Descriptor, file string) (int, error) {
 	if _, err := os.Stat(file); err != nil {
-		fmt.Fprintf(stderr, "[ERROR] missing cask %s\n", file)
-		return 1, nil
+		if os.IsNotExist(err) {
+			fmt.Fprintf(stderr, "[ERROR] missing cask %s\n", file)
+			return 1, nil
+		}
+		return 0, err
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
@@ -50,10 +53,19 @@ func caskCommand(stdout, stderr io.Writer) cli.Command {
 			}
 			switch action {
 			case "read":
+				if err := flags.OnlyOptions("cask read", "action", "app", "tap", "repo"); err != nil {
+					return err
+				}
 				return caskRead(flags, stdout)
 			case "check":
+				if err := flags.OnlyOptions("cask check", "action", "app", "tap", "repo"); err != nil {
+					return err
+				}
 				return caskCheck(flags, stderr)
 			case "set-version":
+				if err := flags.OnlyOptions("cask set-version", "action", "app", "tap", "repo", "version", "sha256", "sha256-x86-64", "sha256-arm-64"); err != nil {
+					return err
+				}
 				return caskSetVersion(flags, stdout)
 			default:
 				return &cli.UsageError{Message: "Unknown cask action: " + action}

@@ -386,6 +386,14 @@ func TestCICommands(t *testing.T) {
 	if code != 2 || !strings.Contains(stderr, "Unknown ci action: bogus") {
 		t.Errorf("ci bogus = (%d, %q)", code, stderr)
 	}
+	code, _, stderr = runCommand(t, "ci", "matrix", "--app", "zed", "--tag", "zed-v1.0.0")
+	if code != 2 || stderr != "ERROR: option --tag is not valid for ci matrix\n" {
+		t.Errorf("ci matrix extra option = (%d, %q)", code, stderr)
+	}
+	code, _, stderr = runCommand(t, "ci", "detect", "--app", "zed", "--tag", "zed-v1.0.0")
+	if code != 2 || stderr != "ERROR: option --tag is not valid for ci detect\n" {
+		t.Errorf("ci detect extra option = (%d, %q)", code, stderr)
+	}
 
 	code, stdout, stderr = runCommand(t, "ci", "publish-rollback", "--tag", "zed-v1.0.0")
 	if code != 0 || stdout != "none\n" || !strings.Contains(stderr, "did not create release") {
@@ -437,6 +445,10 @@ func TestCIReportCommand(t *testing.T) {
 	code, _, stderr = runCommand(t, "ci", "report", "--requested-app", "zed", "--run-id", "0", "--run-attempt", "1", "--output", output)
 	if code != 2 || !strings.Contains(stderr, "--run-id must be a positive run number") {
 		t.Errorf("report bad run id = (%d, %q)", code, stderr)
+	}
+	code, _, stderr = runCommand(t, "ci", "report", "--requested-app", "zed", "--run-id", "42", "--run-attempt", "1", "--output", output, "--public-output", "")
+	if code != 2 || stderr != "ERROR: --public-output must not be empty\n" {
+		t.Errorf("report empty public output = (%d, %q)", code, stderr)
 	}
 }
 
