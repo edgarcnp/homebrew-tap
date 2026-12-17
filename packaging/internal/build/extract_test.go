@@ -67,6 +67,35 @@ func TestExtractAppImageTree(t *testing.T) {
 	}
 }
 
+func TestExtractAppImageTreeClearsReusedDirectory(t *testing.T) {
+	workDir := t.TempDir()
+	stale := filepath.Join(workDir, "extracted", "squashfs-root", "stale")
+	if err := os.MkdirAll(filepath.Dir(stale), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stale, []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	payload := filepath.Join(workDir, "payload.AppImage")
+	script := "#!/bin/sh\nset -eu\nmkdir -p squashfs-root/bin\necho binary > squashfs-root/bin/app\n"
+	if err := os.WriteFile(payload, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := workspaceDescriptor()
+	d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{Kind: "appimage-tree"}}
+	ws := extractWorkspace(t, d, payload)
+	ws.WorkDir = workDir
+	if err := ExtractPayload(context.Background(), ws); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Errorf("stale extracted file survived: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(workDir, "extracted", "squashfs-root", "bin", "app")); err != nil || string(data) != "binary\n" {
+		t.Errorf("fresh extracted app = (%q, %v)", data, err)
+	}
+}
+
 func TestExtractAppImageMissingRoot(t *testing.T) {
 	workDir := t.TempDir()
 	payload := filepath.Join(workDir, "payload.AppImage")

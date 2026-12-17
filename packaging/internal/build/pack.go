@@ -30,7 +30,11 @@ func RunQuickSharun(ctx context.Context, ws *Workspace, targets []string, env ma
 		additions[key] = value
 	}
 	searchPath := filepath.Join(ws.AppDir, "bin")
-	if ambient := os.Getenv("LD_LIBRARY_PATH"); ambient != "" {
+	configured := additions["LD_LIBRARY_PATH"]
+	if configured != "" {
+		searchPath += ":" + configured
+	}
+	if ambient := os.Getenv("LD_LIBRARY_PATH"); ambient != "" && ambient != configured {
 		searchPath += ":" + ambient
 	}
 	additions["LD_LIBRARY_PATH"] = searchPath
@@ -51,7 +55,7 @@ func RunQuickSharun(ctx context.Context, ws *Workspace, targets []string, env ma
 		if message, attributed := ClassifyQuickSharunFailure(logPath); attributed {
 			return &MissingPayloadLibError{Message: "quick-sharun failed", Fragment: message}
 		}
-		return fmt.Errorf("quick-sharun failed")
+		return fmt.Errorf("quick-sharun failed: %w", runErr)
 	}
 	return closeErr
 }
@@ -148,7 +152,7 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 		ws.Runner = &Runner{Stdout: ws.Stdout, Stderr: ws.Stderr}
 	}
 	if err := ws.Runner.Run(ctx, CommandSpec{Name: appImageTool, Env: env}); err != nil {
-		return fmt.Errorf("appimagetool failed")
+		return fmt.Errorf("appimagetool failed: %w", err)
 	}
 	outputFile := filepath.Join(ws.DistDir, env["OUTNAME"])
 	info, err := os.Stat(outputFile)

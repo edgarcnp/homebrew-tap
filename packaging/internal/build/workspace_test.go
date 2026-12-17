@@ -48,6 +48,32 @@ func TestValidateAbsoluteOverride(t *testing.T) {
 	}
 }
 
+func TestResolveAppDirOverrideSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	realDist := filepath.Join(dir, "real-dist")
+	if err := os.MkdirAll(realDist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkDist := filepath.Join(dir, "dist-link")
+	if err := os.Symlink(realDist, linkDist); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := ResolveAppDirOverride(dir, linkDist, filepath.Join(linkDist, "appdir"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved != filepath.Join(realDist, "appdir") {
+		t.Errorf("resolved override = %q, want %q", resolved, filepath.Join(realDist, "appdir"))
+	}
+	rootLink := filepath.Join(dir, "root-link")
+	if err := os.Symlink("/", rootLink); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ValidateAbsoluteOverride(rootLink, "TEST"); err == nil || !strings.Contains(err.Error(), "refusing TEST=/") {
+		t.Errorf("symlink to root error = %v", err)
+	}
+}
+
 func TestResolveAppDirOverride(t *testing.T) {
 	repoDir := "/repo"
 	distDir := "/repo/dist"

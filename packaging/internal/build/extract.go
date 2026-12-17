@@ -15,6 +15,9 @@ func ExtractPayload(ctx context.Context, ws *Workspace) error {
 	switch d.Payload.Kind {
 	case "appimage-tree":
 		payloadDir := filepath.Join(ws.WorkDir, "extracted")
+		if err := os.RemoveAll(payloadDir); err != nil {
+			return err
+		}
 		if err := os.MkdirAll(payloadDir, 0o755); err != nil {
 			return err
 		}
@@ -41,6 +44,9 @@ func ExtractPayload(ctx context.Context, ws *Workspace) error {
 		return nil
 	case "deb-tree", "deb-files":
 		debPayload := filepath.Join(ws.WorkDir, "deb-payload")
+		if err := os.RemoveAll(debPayload); err != nil {
+			return err
+		}
 		if err := os.MkdirAll(debPayload, 0o755); err != nil {
 			return err
 		}
@@ -65,6 +71,9 @@ func ExtractPayload(ctx context.Context, ws *Workspace) error {
 		return nil
 	case "tarball-tree":
 		tarPayload := filepath.Join(ws.WorkDir, "tar-payload")
+		if err := os.RemoveAll(tarPayload); err != nil {
+			return err
+		}
 		if err := os.MkdirAll(tarPayload, 0o755); err != nil {
 			return err
 		}

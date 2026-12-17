@@ -3,10 +3,15 @@ package build
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
+	"time"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 // Runner executes external build tools with a token-free environment.
@@ -25,28 +30,13 @@ type CommandSpec struct {
 	Stderr io.Writer
 }
 
-func filteredEnv(environ []string) []string {
-	out := make([]string, 0, len(environ))
-	for _, entry := range environ {
-		key := entry
-		if index := strings.IndexByte(entry, '='); index >= 0 {
-			key = entry[:index]
-		}
-		if key == "GH_TOKEN" || key == "GITHUB_TOKEN" {
-			continue
-		}
-		out = append(out, entry)
-	}
-	return out
-}
-
 func mergedEnv(environ []string, additions map[string]string) []string {
 	if len(additions) == 0 {
-		return filteredEnv(environ)
+		return guard.TokenFreeEnv(environ)
 	}
 	order := []string{}
 	values := map[string]string{}
-	for _, entry := range filteredEnv(environ) {
+	for _, entry := range guard.TokenFreeEnv(environ) {
 		key, value := entry, ""
 		if index := strings.IndexByte(entry, '='); index >= 0 {
 			key, value = entry[:index], entry[index+1:]
@@ -89,6 +79,17 @@ func (r *Runner) command(ctx context.Context, spec CommandSpec, stdout, stderr i
 	cmd.Env = mergedEnv(os.Environ(), spec.Env)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); !errors.Is(err, syscall.ESRCH) {
+			return err
+		}
+		return nil
+	}
+	cmd.WaitDelay = 5 * time.Second
 	return cmd
 }
 

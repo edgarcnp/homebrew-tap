@@ -45,6 +45,38 @@ func cleanAbs(value string) (string, error) {
 	return filepath.Clean(absolute), nil
 }
 
+// resolveRealPath resolves every symlink in the existing prefix of value and
+// appends the remaining components unchanged.
+func resolveRealPath(value string) (string, error) {
+	normalized, err := cleanAbs(value)
+	if err != nil {
+		return "", err
+	}
+	current := normalized
+	suffix := []string{}
+	for {
+		resolved, err := filepath.EvalSymlinks(current)
+		if err == nil {
+			for index := len(suffix) - 1; index >= 0; index-- {
+				resolved = filepath.Join(resolved, suffix[index])
+			}
+			return filepath.Clean(resolved), nil
+		}
+		if !os.IsNotExist(err) {
+			return "", err
+		}
+		if info, statErr := os.Lstat(current); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("path contains a dangling symlink: %s", current)
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return normalized, nil
+		}
+		suffix = append(suffix, filepath.Base(current))
+		current = parent
+	}
+}
+
 // ValidateAbsoluteOverride normalizes an absolute override path and refuses /.
 func ValidateAbsoluteOverride(value, label string) (string, error) {
 	if !filepath.IsAbs(value) {
@@ -57,20 +89,30 @@ func ValidateAbsoluteOverride(value, label string) (string, error) {
 	if normalized == string(filepath.Separator) {
 		return "", fmt.Errorf("refusing %s=/", label)
 	}
-	return normalized, nil
+	resolved, err := resolveRealPath(normalized)
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve %s: %s", label, err)
+	}
+	if resolved == string(filepath.Separator) {
+		return "", fmt.Errorf("refusing %s=/", label)
+	}
+	return resolved, nil
 }
 
 // ResolveAppDirOverride picks the AppDir inside DIST_DIR and enforces containment.
 func ResolveAppDirOverride(repoDir, distDir, override string) (string, error) {
-	normalizedDist, err := cleanAbs(distDir)
+	normalizedDist, err := resolveRealPath(distDir)
 	if err != nil {
 		return "", fmt.Errorf("cannot normalize DIST_DIR: %s", distDir)
+	}
+	if normalizedDist == string(filepath.Separator) {
+		return "", fmt.Errorf("refusing DIST_DIR=/")
 	}
 	if override != "" {
 		if !filepath.IsAbs(override) {
 			return "", fmt.Errorf("APPIMAGE_APPDIR_OVERRIDE must be absolute: %s", override)
 		}
-		normalized, err := cleanAbs(override)
+		normalized, err := resolveRealPath(override)
 		if err != nil {
 			return "", fmt.Errorf("cannot normalize APPIMAGE_APPDIR_OVERRIDE: %s", override)
 		}
@@ -83,7 +125,7 @@ func ResolveAppDirOverride(repoDir, distDir, override string) (string, error) {
 		}
 		return normalized, nil
 	}
-	normalizedRepo, err := cleanAbs(repoDir)
+	normalizedRepo, err := resolveRealPath(repoDir)
 	if err != nil {
 		return "", err
 	}

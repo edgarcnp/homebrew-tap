@@ -20,7 +20,7 @@ func desktopEntryNames(root string) []string {
 		if !strings.HasSuffix(entry.Name(), ".desktop") {
 			continue
 		}
-		info, err := os.Stat(filepath.Join(root, entry.Name()))
+		info, err := os.Lstat(filepath.Join(root, entry.Name()))
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}

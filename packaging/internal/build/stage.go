@@ -3,6 +3,7 @@ package build
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -23,7 +24,7 @@ func PayloadTarballRoot(d *descriptor.AppImageDescriptor, payloadRoot string) (s
 	if len(entries) != 1 {
 		return "", fmt.Errorf("Tarball payload must have exactly one top-level directory, or declare payload.root")
 	}
-	info, err := os.Stat(filepath.Join(payloadRoot, entries[0].Name()))
+	info, err := os.Lstat(filepath.Join(payloadRoot, entries[0].Name()))
 	if err != nil || !info.IsDir() {
 		return "", fmt.Errorf("Tarball payload must have exactly one top-level directory, or declare payload.root")
 	}
@@ -85,20 +86,26 @@ func AssertDirELFArch(dir, appimageArch string) error {
 	sort.Strings(names)
 	for _, name := range names {
 		entry := filepath.Join(dir, name)
-		info, err := os.Stat(entry)
+		info, err := os.Lstat(entry)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		data, err := os.ReadFile(entry)
+		file, err := os.Open(entry)
 		if err != nil {
 			return err
 		}
-		if len(data) < 4 || string(data[:4]) != "\x7fELF" {
+		var header [20]byte
+		n, readErr := file.ReadAt(header[:], 0)
+		_ = file.Close()
+		if readErr != nil && readErr != io.EOF {
+			return readErr
+		}
+		if n < 4 || string(header[:4]) != "\x7fELF" {
 			continue
 		}
 		machine := byte(0)
-		if len(data) > 18 {
-			machine = data[18]
+		if n > 18 {
+			machine = header[18]
 		}
 		if machine != expected {
 			return &guard.GuardViolationError{
@@ -148,33 +155,33 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 			tree = d.Payload.DebTree.Tree
 		}
 		source := filepath.Join(payloadRoot, tree)
-		if info, err := os.Stat(source); err != nil || !info.IsDir() {
+		if info, err := os.Lstat(source); err != nil || !info.IsDir() {
 			return fmt.Errorf("Missing payload tree: %s", source)
 		}
-		return copyDirContents(source, filepath.Join(ws.AppDir, "bin"))
+		return copyDirContents(source, filepath.Join(ws.AppDir, "bin"), ws.AppDir)
 	case "deb-files":
 		if d.Payload.DebFiles == nil {
 			return fmt.Errorf("deb-files payload is missing")
 		}
 		for _, file := range d.Payload.DebFiles.Files {
 			source := filepath.Join(payloadRoot, file)
-			if info, err := os.Stat(source); err != nil || !info.Mode().IsRegular() {
+			if info, err := os.Lstat(source); err != nil || !info.Mode().IsRegular() {
 				return fmt.Errorf("Missing payload file %s: %s", file, source)
 			}
-			if err := copyPath(source, filepath.Join(ws.AppDir, "bin", filepath.Base(file))); err != nil {
+			if err := copyPath(source, filepath.Join(ws.AppDir, "bin", filepath.Base(file)), ws.AppDir); err != nil {
 				return err
 			}
 		}
 		for _, tree := range d.Payload.DebFiles.Trees {
 			source := filepath.Join(payloadRoot, tree.Source)
-			if info, err := os.Stat(source); err != nil || !info.IsDir() {
+			if info, err := os.Lstat(source); err != nil || !info.IsDir() {
 				return fmt.Errorf("Missing payload tree: %s", source)
 			}
-			destination := filepath.Join(ws.AppDir, tree.Target)
-			if err := os.MkdirAll(destination, 0o755); err != nil {
+			destination, err := ensureDirInside(ws.AppDir, filepath.Join(ws.AppDir, tree.Target), "payload tree target")
+			if err != nil {
 				return err
 			}
-			if err := copyDirContents(source, destination); err != nil {
+			if err := copyDirContents(source, destination, ws.AppDir); err != nil {
 				return err
 			}
 		}
@@ -198,15 +205,15 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 			}
 			target := payload.Rename[name]
 			if target != "" {
-				if err := copyPath(entry, filepath.Join(ws.AppDir, "bin", target)); err != nil {
+				if err := copyPath(entry, filepath.Join(ws.AppDir, "bin", target), ws.AppDir); err != nil {
 					return err
 				}
-			} else if err := copyPath(entry, filepath.Join(ws.AppDir, "bin", name)); err != nil {
+			} else if err := copyPath(entry, filepath.Join(ws.AppDir, "bin", name), ws.AppDir); err != nil {
 				return err
 			}
 		}
 		if payload.MoveUsrToRoot {
-			if err := copyPath(filepath.Join(payloadRoot, "usr"), filepath.Join(ws.AppDir, "usr")); err != nil {
+			if err := copyPath(filepath.Join(payloadRoot, "usr"), filepath.Join(ws.AppDir, "usr"), ws.AppDir); err != nil {
 				return err
 			}
 		}
@@ -217,7 +224,7 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 			return err
 		}
 		sourceDir := filepath.Join(payloadRoot, root)
-		if info, err := os.Stat(sourceDir); err != nil || !info.IsDir() {
+		if info, err := os.Lstat(sourceDir); err != nil || !info.IsDir() {
 			return fmt.Errorf("Missing payload tree: %s", sourceDir)
 		}
 		target := "root"
@@ -242,14 +249,14 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 			if IsExcludedPayloadEntry(d, name) {
 				continue
 			}
-			if err := copyPath(entry, filepath.Join(destination, name)); err != nil {
+			if err := copyPath(entry, filepath.Join(destination, name), ws.AppDir); err != nil {
 				return err
 			}
 		}
 		if err := AssertDirELFArch(filepath.Join(ws.AppDir, "bin"), ws.AppImageArch); err != nil {
 			return err
 		}
-		if info, err := os.Stat(filepath.Join(ws.AppDir, "libexec")); err == nil && info.IsDir() {
+		if info, err := os.Lstat(filepath.Join(ws.AppDir, "libexec")); err == nil && info.IsDir() {
 			return AssertDirELFArch(filepath.Join(ws.AppDir, "libexec"), ws.AppImageArch)
 		}
 		return nil

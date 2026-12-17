@@ -3,6 +3,7 @@ package build
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,11 @@ var (
 type Survivor struct {
 	File    string
 	Pattern string
+}
+
+type scanNeedle struct {
+	pattern string
+	bytes   []byte
 }
 
 // NeutralizeReport records what neutralization changed and found.
@@ -123,14 +129,14 @@ func patchEndpoint(appDirPath string, patch *descriptor.EndpointPatch, report *N
 		}
 	}
 	for _, file := range targets {
-		info, err := os.Stat(file)
+		info, err := os.Lstat(file)
 		if err != nil || !info.Mode().IsRegular() {
 			if !patch.Targets.All {
 				return fmt.Errorf("endpoint patch target does not exist: %s", file)
 			}
 			continue
 		}
-		original, err := os.ReadFile(file)
+		original, err := readFileInside(appDirPath, file, "endpoint patch target")
 		if err != nil {
 			return err
 		}
@@ -149,7 +155,7 @@ func patchEndpoint(appDirPath string, patch *descriptor.EndpointPatch, report *N
 		if elf && len(updated) != len(original) {
 			return fmt.Errorf("ELF patch changed the size of %s: %d -> %d", file, len(original), len(updated))
 		}
-		if err := os.WriteFile(file, updated, 0o644); err != nil {
+		if err := writeFileInside(appDirPath, file, updated, 0o644); err != nil {
 			return err
 		}
 		report.PatchedFiles = append(report.PatchedFiles, file)
@@ -158,15 +164,18 @@ func patchEndpoint(appDirPath string, patch *descriptor.EndpointPatch, report *N
 }
 
 func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeReport) error {
-	full := filepath.Join(appDirPath, file)
-	if _, err := os.Stat(full); err != nil {
+	full, err := resolveInside(appDirPath, filepath.Join(appDirPath, file), "JSON updater file", true)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(full); err != nil {
 		if os.IsNotExist(err) {
 			report.Warnings = append(report.Warnings, fmt.Sprintf("%s not found; no JSON updater keys removed", file))
 			return nil
 		}
 		return err
 	}
-	data, err := os.ReadFile(full)
+	data, err := readFileInside(appDirPath, full, "JSON updater file")
 	if err != nil {
 		return err
 	}
@@ -191,7 +200,7 @@ func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeRe
 			return err
 		}
 		encoded = append(encoded, '\n')
-		if err := os.WriteFile(full, encoded, 0o644); err != nil {
+		if err := writeFileInside(appDirPath, full, encoded, 0o644); err != nil {
 			return err
 		}
 		for _, key := range keys {
@@ -214,8 +223,11 @@ func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeRe
 
 func removeFeeds(appDirPath string, paths []string, required bool, report *NeutralizeReport) error {
 	for _, relative := range paths {
-		full := filepath.Join(appDirPath, relative)
-		if _, err := os.Stat(full); err != nil {
+		full, err := resolveInside(appDirPath, filepath.Join(appDirPath, relative), "update feed", true)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Lstat(full); err != nil {
 			if os.IsNotExist(err) {
 				if required {
 					return &guard.GuardViolationError{
@@ -235,30 +247,84 @@ func removeFeeds(appDirPath string, paths []string, required bool, report *Neutr
 }
 
 func scanForSurvivors(appDirPath string, patterns []string, report *NeutralizeReport) error {
-	type needle struct {
-		pattern string
-		bytes   []byte
-	}
-	needles := make([]needle, 0, len(patterns))
+	needles := make([]scanNeedle, 0, len(patterns))
 	for _, pattern := range patterns {
-		needles = append(needles, needle{pattern: pattern, bytes: []byte(pattern)})
+		needles = append(needles, scanNeedle{pattern: pattern, bytes: []byte(pattern)})
 	}
 	files, err := walkFiles(appDirPath, map[string]bool{})
 	if err != nil {
 		return err
 	}
 	for _, file := range files {
-		data, err := os.ReadFile(file)
+		found, err := scanFileForNeedles(file, needles)
 		if err != nil {
-			continue
+			return fmt.Errorf("scanning %s: %w", file, err)
 		}
-		for _, item := range needles {
-			if bytes.Contains(data, item.bytes) {
-				report.Survivors = append(report.Survivors, Survivor{File: file, Pattern: item.pattern})
-			}
+		for _, pattern := range found {
+			report.Survivors = append(report.Survivors, Survivor{File: file, Pattern: pattern})
 		}
 	}
 	return nil
+}
+
+func scanFileForNeedles(file string, needles []scanNeedle) ([]string, error) {
+	handle, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer handle.Close()
+	maxLen := 0
+	for _, item := range needles {
+		if len(item.bytes) > maxLen {
+			maxLen = len(item.bytes)
+		}
+	}
+	matched := make([]bool, len(needles))
+	found := []string{}
+	overlap := []byte{}
+	buffer := make([]byte, 64*1024)
+	for {
+		n, readErr := handle.Read(buffer)
+		if n > 0 {
+			data := make([]byte, len(overlap)+n)
+			copy(data, overlap)
+			copy(data[len(overlap):], buffer[:n])
+			for index, item := range needles {
+				if matched[index] {
+					continue
+				}
+				if bytes.Contains(data, item.bytes) {
+					matched[index] = true
+					found = append(found, item.pattern)
+				}
+			}
+			all := true
+			for _, seen := range matched {
+				if !seen {
+					all = false
+					break
+				}
+			}
+			if all {
+				return found, nil
+			}
+			if maxLen > 1 {
+				tail := len(data) - (maxLen - 1)
+				if tail < 0 {
+					tail = 0
+				}
+				overlap = append(overlap[:0], data[tail:]...)
+			} else {
+				overlap = overlap[:0]
+			}
+		}
+		if readErr != nil {
+			if readErr == io.EOF {
+				return found, nil
+			}
+			return nil, readErr
+		}
+	}
 }
 
 // NeutralizeUpdater applies the descriptor's updater neutralization and scan.
@@ -305,15 +371,12 @@ func NeutralizeUpdater(d *descriptor.AppImageDescriptor, appDirPath string) (Neu
 	return report, nil
 }
 
-func copyFile(source, destination string, mode os.FileMode) error {
+func copyFile(source, destination, root string, mode os.FileMode) error {
 	data, err := os.ReadFile(source)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(destination, data, mode); err != nil {
-		return err
-	}
-	return os.Chmod(destination, mode)
+	return writeFileInside(root, destination, data, mode)
 }
 
 // FinalizeApp writes .env, runtime hooks and extra files into the AppDir.
@@ -328,9 +391,11 @@ func finalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandH
 	if updater.Env != nil {
 		envPath := filepath.Join(appDirPath, ".env")
 		existing := ""
-		if data, err := os.ReadFile(envPath); err == nil {
+		if data, err := readFileInside(appDirPath, envPath, ".env"); err == nil {
 			existing = string(data)
-		} else if !os.IsNotExist(err) {
+		} else if _, statErr := os.Lstat(envPath); statErr != nil && os.IsNotExist(statErr) {
+			// no existing .env
+		} else {
 			return notes, err
 		}
 		lines := []string{}
@@ -360,7 +425,7 @@ func finalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandH
 				lines = append(lines, line)
 			}
 		}
-		if err := os.WriteFile(envPath, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		if err := writeFileInside(appDirPath, envPath, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 			return notes, err
 		}
 		notes = append(notes, fmt.Sprintf("wrote %s to %s", strings.Join(keys, ", "), envPath))
@@ -372,11 +437,11 @@ func finalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandH
 			return notes, fmt.Errorf("Missing runtime hook: %s", source)
 		}
 		binDir := filepath.Join(appDirPath, "bin")
-		if _, err := os.Stat(binDir); err != nil {
+		if info, err := os.Lstat(binDir); err != nil || !info.IsDir() {
 			return notes, fmt.Errorf("Missing AppDir bin directory: %s", binDir)
 		}
 		destination := filepath.Join(binDir, filepath.Base(source))
-		if err := copyFile(source, destination, 0o755); err != nil {
+		if err := copyFile(source, destination, appDirPath, 0o755); err != nil {
 			return notes, err
 		}
 		notes = append(notes, fmt.Sprintf("installed runtime hook %s", destination))
@@ -384,7 +449,7 @@ func finalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandH
 
 	if d.WaylandOnly {
 		binDir := filepath.Join(appDirPath, "bin")
-		if _, err := os.Stat(binDir); err != nil {
+		if info, err := os.Lstat(binDir); err != nil || !info.IsDir() {
 			return notes, fmt.Errorf("Missing AppDir bin directory: %s", binDir)
 		}
 		var guard []byte
@@ -406,11 +471,7 @@ func finalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandH
 			content = content + "\n" + strings.Join(exports, "\n") + "\n"
 		}
 		destination := filepath.Join(binDir, WaylandHookName)
-		_ = os.Remove(destination)
-		if err := os.WriteFile(destination, []byte(content), 0o755); err != nil {
-			return notes, err
-		}
-		if err := os.Chmod(destination, 0o755); err != nil {
+		if err := writeFileInside(appDirPath, destination, []byte(content), 0o755); err != nil {
 			return notes, err
 		}
 		notes = append(notes, fmt.Sprintf("installed Wayland-only hook %s", destination))
@@ -423,6 +484,9 @@ func finalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandH
 			return notes, fmt.Errorf("Missing extra file: %s", source)
 		}
 		destination := filepath.Join(appDirPath, file.Target)
+		if _, err := resolveInside(appDirPath, destination, "extra file", true); err != nil {
+			return notes, err
+		}
 		existing, readErr := os.ReadFile(destination)
 		if readErr == nil {
 			sourceData, err := os.ReadFile(source)
@@ -433,10 +497,7 @@ func finalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandH
 				return notes, fmt.Errorf("Refusing to overwrite existing file: %s", destination)
 			}
 		} else if os.IsNotExist(readErr) {
-			if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
-				return notes, err
-			}
-			if err := copyFile(source, destination, 0o644); err != nil {
+			if err := copyFile(source, destination, appDirPath, 0o644); err != nil {
 				return notes, err
 			}
 		} else {

@@ -33,6 +33,9 @@ func smokeApp(t *testing.T, dir, script string) string {
 
 func westonStubDir(t *testing.T) string {
 	t.Helper()
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
 	dir := t.TempDir()
 	weston := strings.Join([]string{
 		"#!/bin/sh",
@@ -170,6 +173,17 @@ func TestSmokeUnreapedChildAndIgnore(t *testing.T) {
 	}
 	if err := SmokeTestAppImage(context.Background(), app, nil, "wayland", []string{"sh"}, io.Discard); err != nil {
 		t.Errorf("ignored defunct error = %v", err)
+	}
+}
+
+func TestSmokeNonzeroExitFails(t *testing.T) {
+	withSmokePath(t, westonStubDir(t))
+	t.Setenv("SMOKE_TIMEOUT", "8")
+	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nexit 1\n")
+	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, io.Discard)
+	var smokeErr *SmokeFailedError
+	if !errors.As(err, &smokeErr) || smokeErr.FailureMessage() != "smoke test: nonzero exit" || !strings.Contains(err.Error(), "exited with") {
+		t.Errorf("nonzero exit error = %#v", err)
 	}
 }
 

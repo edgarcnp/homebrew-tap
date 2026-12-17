@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -146,7 +147,33 @@ func (c *smokeCompositor) stop() {
 	}
 }
 
-func startSmokeCompositor(stderr io.Writer) (*smokeCompositor, string, error) {
+const smokeOutputLimit = 1 << 20
+
+type limitedWriter struct {
+	writer    io.Writer
+	remaining int
+}
+
+func (w *limitedWriter) Write(p []byte) (int, error) {
+	original := len(p)
+	if w.remaining <= 0 {
+		return original, nil
+	}
+	if len(p) > w.remaining {
+		p = p[:w.remaining]
+	}
+	written, err := w.writer.Write(p)
+	w.remaining -= written
+	if err != nil {
+		return written, err
+	}
+	if written < len(p) {
+		return written, io.ErrShortWrite
+	}
+	return original, nil
+}
+
+func startSmokeCompositor(ctx context.Context, stderr io.Writer) (*smokeCompositor, string, error) {
 	if _, err := exec.LookPath("weston"); err != nil {
 		return nil, "", &guard.GuardViolationError{
 			Message:  "The smoke test needs weston.\nInstall it on the host, or build with the image from packaging/builder/Dockerfile.",
@@ -190,7 +217,12 @@ func startSmokeCompositor(stderr io.Writer) (*smokeCompositor, string, error) {
 		if !smokeProcessRunning(cmd.Process.Pid) {
 			break
 		}
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			compositor.stop()
+			return nil, "", ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 	if compositor.cmd != nil && compositor.cmd.Process != nil {
 		_ = compositor.cmd.Process.Kill()
@@ -254,7 +286,7 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 	timeoutValue := strconv.Itoa(timeoutSeconds)
 	switch display {
 	case "wayland":
-		compositor, displayPath, err := startSmokeCompositor(stderr)
+		compositor, displayPath, err := startSmokeCompositor(ctx, stderr)
 		if err != nil {
 			_ = outputFile.Close()
 			return err
@@ -276,14 +308,17 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 	}
 	cmd.Env = mergedEnv(os.Environ(), envAdditions)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Stdout = outputFile
-	cmd.Stderr = outputFile
+	cmd.WaitDelay = 5 * time.Second
+	outputWriter := &limitedWriter{writer: outputFile, remaining: smokeOutputLimit}
+	cmd.Stdout = outputWriter
+	cmd.Stderr = outputWriter
 	if err := cmd.Start(); err != nil {
 		_ = outputFile.Close()
 		return err
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
+	var waitErr error
 
 	firstSeen := map[int]int{}
 	elapsed := 0
@@ -293,7 +328,8 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 	finished := false
 	for !finished && stuck == 0 {
 		select {
-		case <-done:
+		case err := <-done:
+			waitErr = err
 			finished = true
 		case <-ticker.C:
 			elapsed++
@@ -333,6 +369,16 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 			Message: fmt.Sprintf("Smoke test failed: %s kept pid %d defunct for %ds or more, so its parent is waiting on a process that already exited\n%s",
 				appImage, stuck, defunctSeconds, output),
 			Fragment: "smoke test: unreaped child",
+		}
+	}
+	if waitErr != nil {
+		var exitErr *exec.ExitError
+		allowed := errors.As(waitErr, &exitErr) && (exitErr.ExitCode() == 124 || exitErr.ExitCode() == 137)
+		if !allowed {
+			return &SmokeFailedError{
+				Message:  fmt.Sprintf("Smoke test failed: %s exited with %v\n%s", appImage, waitErr, output),
+				Fragment: "smoke test: nonzero exit",
+			}
 		}
 	}
 	if loaderErrorPattern.MatchString(output) {
