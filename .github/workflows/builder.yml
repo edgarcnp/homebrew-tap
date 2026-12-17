@@ -154,6 +154,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/setup-packaging
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image-ref
@@ -167,16 +168,16 @@ jobs:
           # digest. The pin below writes only after this passes.
           set +x
           echo "${GH_TOKEN}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-          bash packaging/scripts/verify-builder-image.sh \
-            "$(cat image-refs/image-ref.txt)" \
-            "$(cat image-refs/sha-ref.txt)" \
-            "${GITHUB_SHA}" \
-            "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          fbr verify-builder-image \
+            --pinned-ref "$(cat image-refs/image-ref.txt)" \
+            --sha-ref "$(cat image-refs/sha-ref.txt)" \
+            --commit "${GITHUB_SHA}" \
+            --source-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
       - name: Pin the builder image
         run: |
-          bash packaging/scripts/pin-builder-image.sh \
-            packaging/builder/pins.json \
-            "$(cat image-refs/image-ref.txt)"
+          fbr pin-builder-image \
+            --pins-file packaging/builder/pins.json \
+            --image-ref "$(cat image-refs/image-ref.txt)"
       - name: Import GPG signing key
         id: import-gpg
         uses: ./.github/actions/import-gpg

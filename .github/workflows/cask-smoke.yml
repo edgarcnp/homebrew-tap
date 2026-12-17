@@ -96,5 +96,5 @@ jobs:
             # One launcher per app: Homebrew's app_image artifact installs the
             # desktop entry packed into the AppImage, and the cask's postflight
             # writes its own. A name mismatch leaves two icons that each parse.
-            packaging/scripts/check-desktop-entries.sh --app "$app"
+            fbr check-desktop-entries --app "$app"
           done

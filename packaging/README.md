@@ -41,12 +41,14 @@ packaging/
                            one module per artifact kind
   internal/build/          the Go AppImage build pipeline
   internal/cask/           cask parse, read, update and check
+  internal/desktop/        installed desktop-entry check
   internal/gate/           cask gate decision
   internal/report/         failure registry, run records, fragments, redaction
   internal/retry/          retry-plan construction
   internal/release/        release notes, prune and cleanup plans
   internal/ci/             workflow-facing plan, matrix, source, detect,
-                           report and rollback logic
+                           report, rollback and builder-image pin/verify
+                           logic
   internal/contract/       contract tests for workflows, actions and shell
                            scripts
   internal/testutil/       shared test helpers for repo root and fixtures
@@ -54,8 +56,7 @@ packaging/
   builder/pins.json        the image refs the build workflow reads
   scripts/                 repo tooling: install-go.sh, setup-fbr.sh,
                            check-tools.sh, check-style.sh, style.sh,
-                           install-anylinux-tools.sh, pin-builder-image.sh,
-                           verify-builder-image.sh, check-desktop-entries.sh
+                           install-anylinux-tools.sh
 ```
 
 `internal/` is a library with no import-time side effects; `internal/commands`
@@ -193,6 +194,12 @@ fbr build --app X [--repo D] [--failure-out F]
                                              run the Go AppImage build pipeline
 fbr check --all [--repo D]                   validate every descriptor, CI projection,
                                              schema export and cask
+fbr check-desktop-entries --app X [--applications-dir D] [--repo D]
+                                             require exactly one installed desktop entry for the app
+fbr pin-builder-image --pins-file F --image-ref R
+                                             rewrite the pinned builder image ref in pins.json
+fbr verify-builder-image --pinned-ref R --sha-ref S --commit C --source-url U
+                                             verify a pushed builder image's labels and sha tag
 fbr ci plan-apps --requested X|all [--repo D]
                                              GITHUB_OUTPUT lines for the build app list
 fbr ci matrix --app X [--repo D]             pinned builder image + build matrix
@@ -363,7 +370,7 @@ Each check lives in one place:
   native bundle rejects the flag and exits before it starts, which would make
   the gate vacuous. The release pins the AppImage SHA-256 back into the cask.
 - **The installed launcher** — `cask-smoke.yml` installs every cask and runs
-  `packaging/scripts/check-desktop-entries.sh`, which requires exactly one
+  `fbr check-desktop-entries`, which requires exactly one
   entry in the applications directory for that app: the artifact's entry and
   the cask's postflight entry must be the same file. The build gate asserts
   the root name; this one asserts what a user's desktop actually received.
@@ -673,7 +680,7 @@ the packages it covers as `*_test.go`. It covers the CLI contract, descriptors
 and schema, artifact resolution and verification, the build stages, casks,
 gates, reports, retry plans, releases, and the `internal/contract` workflow,
 action and shell-script contracts (those build `fbr` in `TestMain` and need
-`bash` and `jq`). `gofmt -l .` and
+`bash`). `gofmt -l .` and
 `go vet ./...` are part of the same gate. The push/PR workflow's
 `go-engine` job installs the pinned toolchain through `install-go.sh` and
 runs all three plus `go build ./cmd/fbr`. The signature tests need

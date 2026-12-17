@@ -113,5 +113,8 @@ func Table(stdout, stderr io.Writer) []cli.Command {
 		buildCommand(stdout, stderr),
 		ciCommand(stdout, stderr),
 		checkCommand(stdout, stderr),
+		checkDesktopEntriesCommand(stdout, stderr),
+		pinBuilderImageCommand(stderr),
+		verifyBuilderImageCommand(stderr),
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -17,8 +18,8 @@ func writeDesktopEntry(t *testing.T, dir, name, execLine string) {
 
 func checkDesktopEntries(t *testing.T, app string, applications string) result {
 	t.Helper()
-	script := filepath.Join(repoRoot(t), "packaging", "scripts", "check-desktop-entries.sh")
-	return runScript(t, script, []string{"--app", app, "--applications-dir", applications}, withEnv(os.Environ(), "FBR_BIN="+fbrBin))
+	env := withEnv(os.Environ(), "FBR_REPO_ROOT="+repoRoot(t))
+	return runFBR(t, []string{"check-desktop-entries", "--app", app, "--applications-dir", applications}, env)
 }
 
 func TestCheckDesktopEntriesAcceptsCaskEntryAlone(t *testing.T) {
@@ -66,6 +67,16 @@ func TestCheckDesktopEntriesRejectsMissingEntry(t *testing.T) {
 	}
 	if !regexp.MustCompile(`vscode: no desktop entry in `).MatchString(res.stderr) {
 		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+func TestCaskSmokeUsesFBRDesktopCheck(t *testing.T) {
+	workflow := readContractFile(t, repoRoot(t), ".github/workflows/cask-smoke.yml")
+	if !strings.Contains(workflow, "fbr check-desktop-entries --app \"$app\"") {
+		t.Error("cask-smoke.yml does not call fbr check-desktop-entries")
+	}
+	if strings.Contains(workflow, "check-desktop-entries.sh") {
+		t.Error("cask-smoke.yml still calls check-desktop-entries.sh")
 	}
 }
 

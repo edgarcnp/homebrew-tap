@@ -51,12 +51,11 @@ func copyPinsFile(t *testing.T) string {
 
 func runPin(t *testing.T, file, ref string, env ...string) result {
 	t.Helper()
-	script := filepath.Join(repoRoot(t), "packaging", "scripts", "pin-builder-image.sh")
 	base := os.Environ()
 	if len(env) > 0 {
 		base = withEnv(base, env...)
 	}
-	return runScript(t, script, []string{file, ref}, base)
+	return runFBR(t, []string{"pin-builder-image", "--pins-file", file, "--image-ref", ref}, base)
 }
 
 func TestPinBuilderImageRewritesOnlyTheRef(t *testing.T) {
@@ -223,7 +222,6 @@ func verifyFixture(t *testing.T) string {
 
 func runVerify(t *testing.T, docker, pinned, shaRef, commit, source string, extra ...string) result {
 	t.Helper()
-	script := filepath.Join(repoRoot(t), "packaging", "scripts", "verify-builder-image.sh")
 	env := withEnv(os.Environ(),
 		"DOCKER="+docker,
 		"FAKE_REVISION="+verifyCommit,
@@ -232,7 +230,32 @@ func runVerify(t *testing.T, docker, pinned, shaRef, commit, source string, extr
 		"FAKE_REPO_DIGEST="+verifyName+"@"+verifyDigest,
 	)
 	env = withEnv(env, extra...)
-	return runScript(t, script, []string{pinned, shaRef, commit, source}, env)
+	args := []string{
+		"verify-builder-image",
+		"--pinned-ref", pinned,
+		"--sha-ref", shaRef,
+		"--commit", commit,
+		"--source-url", source,
+	}
+	return runFBR(t, args, env)
+}
+
+func TestBuilderWorkflowUsesFBRCommands(t *testing.T) {
+	workflow := readContractFile(t, repoRoot(t), ".github/workflows/builder.yml")
+	for _, want := range []string{
+		"uses: ./.github/actions/setup-packaging",
+		"fbr verify-builder-image",
+		"fbr pin-builder-image",
+	} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("builder.yml missing %q", want)
+		}
+	}
+	for _, script := range []string{"verify-builder-image.sh", "pin-builder-image.sh"} {
+		if strings.Contains(workflow, script) {
+			t.Errorf("builder.yml still calls %s", script)
+		}
+	}
 }
 
 func TestVerifyBuilderImageAcceptsMatchingImage(t *testing.T) {

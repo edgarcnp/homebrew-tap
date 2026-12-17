@@ -60,18 +60,17 @@ for a font), never a forked script.
 | `Casks/<app>.rb` | the cask: version and `sha256` pinned |
 | `packaging/apps/<app>/` | `app.json` descriptor, plus a `build.sh` shim, templates and key material for an AppImage app |
 | `packaging/fonts/<app>/` | `app.json` descriptor for a font app: no shim, no templates, nothing to build |
-| `packaging/cmd/fbr/`, `packaging/internal/` | Go CLI entry point and library: `cli`, `commands`, `arch`, `debversion`, `metadata`, `guard`, `jsonx`, `fsutil`, `repo`, `template`, `descriptor`, `artifact`, `build`, `cask`, `gate`, `report`, `retry`, `release`, `ci`, `contract`, `testutil` |
+| `packaging/cmd/fbr/`, `packaging/internal/` | Go CLI entry point and library: `cli`, `commands`, `arch`, `debversion`, `metadata`, `guard`, `jsonx`, `fsutil`, `repo`, `template`, `descriptor`, `artifact`, `build`, `cask`, `desktop`, `gate`, `report`, `retry`, `release`, `ci`, `contract`, `testutil` |
 | `packaging/bin/fbr` | built Go binary (gitignored; `packaging/scripts/setup-fbr.sh` writes it) |
 | `packaging/builder/` | the pinned builder image: `Dockerfile`, `pins.json` (the ref the build job reads) |
-| `packaging/scripts/` | repo tooling: `setup-fbr.sh`, `install-go.sh`, `check-tools.sh`, `check-style.sh`, `style.sh`, `install-anylinux-tools.sh`, `pin-builder-image.sh`, `verify-builder-image.sh`, `check-desktop-entries.sh` |
+| `packaging/scripts/` | repo tooling: `setup-fbr.sh`, `install-go.sh`, `check-tools.sh`, `check-style.sh`, `style.sh`, `install-anylinux-tools.sh` |
 | `.github/workflows/`, `.github/actions/` | build, publish, dispatch, tests, cask pinning (`setup-packaging`, `import-gpg`, `update-cask`, `deliver-report`) |
 | `dist/` | build output, gitignored |
 
 ## Prerequisites
 
 - `shellcheck`, `gnupg` (`gpg`/`gpgv` for the Mozilla detached-signature
-  tests), `jq` (for `check-desktop-entries.sh` and the shell-script tests),
-  and a Homebrew install for `brew style` and `brew audit`.
+  tests), and a Homebrew install for `brew style` and `brew audit`.
 - Go 1.27.5 (pinned by `packaging/scripts/install-go.sh`; `setup-fbr.sh`
   downloads it when no matching `go` is on `PATH`). Build the CLI with
   `packaging/scripts/setup-fbr.sh .` — it writes `packaging/bin/fbr`, which

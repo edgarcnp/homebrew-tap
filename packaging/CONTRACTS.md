@@ -48,6 +48,9 @@ Invocation: `fbr <command> [flags]`.
 | `build` | `--app` [`--repo`] [`--failure-out`] | Run the Go build pipeline for one AppImage app: resolve, extract, stage, neutralize, render desktop, install icon, pack/finalize/desktop gate/smoke gate. Classified failures write the fragment to `--failure-out` (or `FBR_FAILURE_OUT` when the flag is absent); typed not-ready exits 8 with no fragment. |
 | `ci` | `plan-apps --requested NAME|all`, `matrix --app`, `source --source-repo --source-owner`, `detect --app [--tap] [--source-dir] [--requested-version] [--force-build] [--repository]`, `report --requested-app [--app] --run-id --run-attempt --output ...`, `publish-rollback --tag [--release-created] [--release-exists] [--tag-exists]` | Workflow-facing logic moved out of YAML: plan the build app list, select the pinned builder image and matrix, choose the source repository, resolve/gate across architectures, merge failure fragments into the run record, and decide publish rollback. Outputs `GITHUB_OUTPUT` lines except `publish-rollback` (prints the action; message on stderr). |
 | `check` | `--all` [`--repo`] | Validate every descriptor, exercise the AppImage CI projection, export the JSON Schema and check every cask against its descriptor. Prints `checked <app>`; warnings on stderr; problems exit 1. |
+| `check-desktop-entries` | `--app` [`--applications-dir D`] [`--repo D`] | Require exactly one installed desktop entry for the app: the launcher entry (or the payload entry's basename when `caskDesktopEntry` is set), matched by the app's binaries or AppImage. Prints `ok <app>: <entry>`; failures exit 1 with the diagnostic on stderr. |
+| `pin-builder-image` | `--pins-file F` `--image-ref R` | Rewrite the single `"image"` ref in `pins.json` after validating the owner (`GITHUB_REPOSITORY_OWNER` or the file's existing owner, lowercased) and the pinned `ghcr.io/<owner>/fbr-builder-base:<date>.<run>@sha256:<64 hex>` shape. A failure leaves the file untouched. |
+| `verify-builder-image` | `--pinned-ref R` `--sha-ref S` `--commit C` `--source-url U` | Pull and inspect the image with `$DOCKER` (default `docker`): the OCI revision, version and source labels must match, and the `sha-<short>` tag must resolve to the same digest. Info line on stderr. |
 
 ### Domain invariants (not just CLI details)
 
@@ -241,9 +244,10 @@ Environment contract consumed by the pipeline/workflows:
 External tools the build pipeline invokes: `dpkg-deb`, `tar`, `unzip`,
 `gpg`/`gpgv`, `quick-sharun` and `get-debloated-pkgs` (pinned in
 `install-anylinux-tools.sh`), `APPIMAGETOOL`, `weston`, `xvfb-run`. The
-repository shell scripts use `bash` and `jq` for CI helpers such as
-`check-desktop-entries.sh`. The Go engine keeps external commands
-argument-driven with explicit environments and timeouts.
+repository shell scripts use `bash` for setup and CI helpers;
+`fbr verify-builder-image` invokes `docker` (overridable with `DOCKER`). The
+Go engine keeps external commands argument-driven with explicit environments
+and timeouts.
 
 **Repo-root resolution:**
 `--repo` > `FBR_REPO_ROOT` > walk up from the working directory to a

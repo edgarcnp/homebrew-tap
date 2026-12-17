@@ -51,9 +51,9 @@ type result struct {
 	stderr string
 }
 
-func runScript(t *testing.T, script string, args []string, env []string) result {
+func runCommand(t *testing.T, name string, args []string, env []string) result {
 	t.Helper()
-	cmd := exec.Command("bash", append([]string{script}, args...)...)
+	cmd := exec.Command(name, args...)
 	if env != nil {
 		cmd.Env = env
 	}
@@ -66,10 +66,20 @@ func runScript(t *testing.T, script string, args []string, env []string) result 
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			status = exitErr.ExitCode()
 		} else {
-			t.Fatalf("run %s: %v", script, err)
+			t.Fatalf("run %s: %v", name, err)
 		}
 	}
 	return result{status: status, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+func runScript(t *testing.T, script string, args []string, env []string) result {
+	t.Helper()
+	return runCommand(t, "bash", append([]string{script}, args...), env)
+}
+
+func runFBR(t *testing.T, args []string, env []string) result {
+	t.Helper()
+	return runCommand(t, fbrBin, args, env)
 }
 
 func withEnv(env []string, pairs ...string) []string {
