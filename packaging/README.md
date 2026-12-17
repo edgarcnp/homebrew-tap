@@ -24,10 +24,17 @@ packaging/
   fonts/<app>/app.json     descriptor for a font app: no build, no AppDir
   bin/fbr                  built Go binary (gitignored)
   cmd/fbr/main.go          Go CLI entry point
-  internal/cli/            command registry and typed flag parser
-  internal/commands/       command wiring and failure classification
-  internal/core/           primitives: paths, guards, patterns, version,
-                           architecture, template, metadata, atomic IO
+  internal/cli/            command registry, typed flag parser, failure policy
+  internal/commands/       thin CLI adapters, command table and failure
+                           classification
+  internal/arch/           AppImage and Homebrew architecture tables
+  internal/debversion/     Debian version parsing, ordering and sorting
+  internal/metadata/       metadata.json validation, read and write
+  internal/guard/          path, host, pattern and input guards
+  internal/jsonx/          ordered JSON parsing/encoding and marshal helpers
+  internal/fsutil/         atomic file writes
+  internal/repo/           repository root discovery and layout paths
+  internal/template/       placeholder substitution
   internal/descriptor/     app.json types, validation, loading, JSON Schema,
                            CI projection
   internal/artifact/       resolver interface, HTTP client, verification,
@@ -40,7 +47,9 @@ packaging/
   internal/release/        release notes, prune and cleanup plans
   internal/ci/             workflow-facing plan, matrix, source, detect,
                            report and rollback logic
-  internal/scripts/        contract tests for the repository shell scripts
+  internal/contract/       contract tests for workflows, actions and shell
+                           scripts
+  internal/testutil/       shared test helpers for repo root and fixtures
   builder/Dockerfile       the pinned Arch builder image
   builder/pins.json        the image refs the build workflow reads
   scripts/                 repo tooling: install-go.sh, setup-fbr.sh,
@@ -50,11 +59,14 @@ packaging/
 ```
 
 `internal/` is a library with no import-time side effects; `internal/commands`
-composes the CLI. The folders group by role, not file kind — `core/` knows
-nothing about a cask, `descriptor/` owns the `app.json` types and invariants,
-`build/` implements the descriptor-driven build steps, `artifact/` resolves
-upstream sources. Go tests live beside each package as `*_test.go`; the
-`internal/scripts` package holds the shell-script contract tests.
+holds the thin CLI adapters and command table. The folders group by role, not
+file kind — the shared primitives (`arch`, `debversion`, `metadata`, `guard`,
+`jsonx`, `fsutil`, `repo`, `template`) know nothing about a cask,
+`descriptor/` owns the `app.json` types and invariants, `build/` implements the
+descriptor-driven build steps, `artifact/` resolves upstream sources. Go tests
+live beside each package as `*_test.go`; `internal/contract` holds the
+workflow, action and shell-script contract tests, and `internal/testutil` holds
+shared fixture helpers.
 
 `packaging/internal/descriptor/` is the single source of truth for the
 descriptor: its Go types are both the validator and the source of the JSON
@@ -65,7 +77,8 @@ Schema for editors.
 
 The artifact resolvers share one download path (`internal/artifact/`) and one
 GitHub API client, so a resolver only supplies its URL, expected content and
-hosts. Shared regexes, the arch table and name templating live in `internal/core/`.
+hosts. Shared regexes, the arch table and name templating live in
+`internal/guard/`, `internal/arch/` and `internal/template/`.
 `watch` lives only in the descriptor: the API reads it for the version, and the
 tap never resolves "the newest".
 
@@ -658,9 +671,9 @@ change is on `main`; a dry run is the default.
 The Go suite runs with `go test ./...` (from `packaging/`) and lives beside
 the packages it covers as `*_test.go`. It covers the CLI contract, descriptors
 and schema, artifact resolution and verification, the build stages, casks,
-gates, reports, retry plans, releases, the `internal/ci` workflow and action
-contracts, and the `internal/scripts` shell-script contracts (those build
-`fbr` in `TestMain` and need `bash` and `jq`). `gofmt -l .` and
+gates, reports, retry plans, releases, and the `internal/contract` workflow,
+action and shell-script contracts (those build `fbr` in `TestMain` and need
+`bash` and `jq`). `gofmt -l .` and
 `go vet ./...` are part of the same gate. The push/PR workflow's
 `go-engine` job installs the pinned toolchain through `install-go.sh` and
 runs all three plus `go build ./cmd/fbr`. The signature tests need

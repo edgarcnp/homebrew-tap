@@ -35,7 +35,11 @@ for a font), never a forked script.
   of truth, and `fbr descriptor-schema` generates the JSON Schema from them.
   Adding a Go dependency is a decision, not a convenience.
 - `packaging/internal/` is a library with no import-time side effects;
-  `internal/commands/` composes the CLI. `internal/descriptor/` owns the
+  `internal/commands/` holds thin CLI adapters, domain logic lives in the
+  owning package (`descriptor`, `artifact`, `build`, `cask`, `gate`,
+  `report`, `retry`, `release`, `ci`), and shared primitives live in
+  `arch`, `debversion`, `metadata`, `guard`, `jsonx`, `fsutil`, `repo`
+  and `template`. `internal/descriptor/` owns the
   `app.json` types, validation and generated JSON Schema. The descriptor has
   two kinds:
   `appimage` (the default, so a descriptor that omits `kind` keeps loading) and
@@ -56,7 +60,7 @@ for a font), never a forked script.
 | `Casks/<app>.rb` | the cask: version and `sha256` pinned |
 | `packaging/apps/<app>/` | `app.json` descriptor, plus a `build.sh` shim, templates and key material for an AppImage app |
 | `packaging/fonts/<app>/` | `app.json` descriptor for a font app: no shim, no templates, nothing to build |
-| `packaging/cmd/fbr/`, `packaging/internal/` | Go CLI entry point and library: `cli`, `commands`, `core`, `descriptor`, `artifact`, `build`, `cask`, `gate`, `report`, `retry`, `release`, `ci` |
+| `packaging/cmd/fbr/`, `packaging/internal/` | Go CLI entry point and library: `cli`, `commands`, `arch`, `debversion`, `metadata`, `guard`, `jsonx`, `fsutil`, `repo`, `template`, `descriptor`, `artifact`, `build`, `cask`, `gate`, `report`, `retry`, `release`, `ci`, `contract`, `testutil` |
 | `packaging/bin/fbr` | built Go binary (gitignored; `packaging/scripts/setup-fbr.sh` writes it) |
 | `packaging/builder/` | the pinned builder image: `Dockerfile`, `pins.json` (the ref the build job reads) |
 | `packaging/scripts/` | repo tooling: `setup-fbr.sh`, `install-go.sh`, `check-tools.sh`, `check-style.sh`, `style.sh`, `install-anylinux-tools.sh`, `pin-builder-image.sh`, `verify-builder-image.sh`, `check-desktop-entries.sh` |
@@ -123,9 +127,10 @@ Take commands from this file or the workflows — not from memory or habit.
   local `127.0.0.1` server and every other URL in the tests is a string
   fixture. Do not add a test that reaches the real network. `gofmt -l .` must
   be empty and `go vet ./...` clean.
-- Workflow and shell-script contract tests live in `packaging/internal/ci`
-  and `packaging/internal/scripts`. They scan the workflows and scripts for
-  the contract shapes and run the shell scripts against temporary fixtures.
+- Workflow and shell-script contract tests live in
+  `packaging/internal/contract`; shared repo and fixture helpers live in
+  `packaging/internal/testutil`. They scan the workflows and scripts for the
+  contract shapes and run the shell scripts against temporary fixtures.
 - Cover the failure path, not only the happy path. Classified failures exit 3
   (upstream unavailable), 4 (guard), 5 (checksum), 6 (updater residue), 7
   (upstream conflict) and write a `--failure-out` fragment; everything else

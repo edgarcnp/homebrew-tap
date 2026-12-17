@@ -82,18 +82,9 @@ func resolveCommand(stdout io.Writer) cli.Command {
 				Token:            token,
 				RepoRoot:         repo.Root,
 			}
-			var art descriptor.Artifact
-			if loaded.Kind == descriptor.KindFont {
-				if loaded.Font == nil {
-					return &descriptor.DescriptorError{Message: "font descriptor is missing"}
-				}
-				fontArtifact := loaded.Font.Artifact
-				art = descriptor.Artifact{Kind: "github-release", GitHubRelease: &fontArtifact}
-			} else {
-				if loaded.AppImage == nil {
-					return &descriptor.DescriptorError{Message: "appimage descriptor is missing"}
-				}
-				art = loaded.AppImage.Artifact
+			art, err := loaded.Artifact()
+			if err != nil {
+				return err
 			}
 			outcome, err := artifact.ResolveWith(artifact.NewClient(), art, request)
 			if err != nil {

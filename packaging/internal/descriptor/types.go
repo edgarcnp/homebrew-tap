@@ -47,6 +47,21 @@ func (d Descriptor) ID() string {
 	return ""
 }
 
+// Artifact returns the descriptor's active artifact union branch.
+func (d *Descriptor) Artifact() (Artifact, error) {
+	if d.Kind == KindFont {
+		if d.Font == nil {
+			return Artifact{}, &DescriptorError{Message: "font descriptor is missing"}
+		}
+		artifact := d.Font.Artifact
+		return Artifact{Kind: "github-release", GitHubRelease: &artifact}, nil
+	}
+	if d.AppImage == nil {
+		return Artifact{}, &DescriptorError{Message: "appimage descriptor is missing"}
+	}
+	return d.AppImage.Artifact, nil
+}
+
 // WatchConfig is the release-watch block.
 type WatchConfig struct {
 	FeedURL        string `json:"feedUrl"`
