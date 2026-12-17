@@ -272,7 +272,7 @@ func TestMozillaReleaseSignature(t *testing.T) {
 	}
 	signature := filepath.Join(fixtureDir, "payload.txt.asc")
 	fixtureKey := filepath.Join(fixtureDir, "release-key.asc")
-	fingerprint := "36041EC6C8BCF1CC11EC50DC1A109BC1DB4F9184"
+	fingerprint := "9351B820E807156EE0C353206A221A69B06098C8"
 	if err := VerifyDetachedSignature(payload, signature, fixtureKey, fingerprint, dir); err != nil {
 		t.Errorf("verify detached signature = %v", err)
 	}
@@ -295,7 +295,7 @@ func TestResolveWithMozillaRelease(t *testing.T) {
 	artifact := &descriptor.MozillaReleaseArtifact{
 		Kind: "mozilla-release", URLTemplate: "https://ftp.mozilla.org/firefox/{version}/payload.txt",
 		SignatureTemplate: "{url}.asc", PackageName: "firefox",
-		Fingerprint: "36041EC6C8BCF1CC11EC50DC1A109BC1DB4F9184",
+		Fingerprint: "9351B820E807156EE0C353206A221A69B06098C8",
 		KeyPath:     "packaging/internal/artifact/testdata/signature/release-key.asc",
 	}
 	client := testClient(func(rawURL string) (*FetchResponse, error) {
