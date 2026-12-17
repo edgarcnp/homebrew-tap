@@ -46,8 +46,7 @@ brew install --cask <cask>
 | `firefox` | [Firefox](https://github.com/mozilla-firefox/firefox) | en-US build; [hardware decoding notes](packaging/apps/firefox/README.md) |
 | `gitcomet` | [GitComet](https://github.com/Auto-Explore/GitComet) | |
 | `little-genius` | [Little Genius](https://lg.avakot.org/) | |
-| `opencode-desktop` | [OpenCode Desktop](https://opencode.ai/) | |
-| `thinkrail` | [ThinkRail](https://github.com/JetBrains/thinkrail) | stable channel only; X11 only, since Electrobun forces it |
+| `opencode-desktop` | [OpenCode Desktop](https://github.com/anomalyco/opencode) | |
 | `vscode` | [Visual Studio Code](https://github.com/microsoft/vscode) | |
 | `wfhelper` | [WFHelper](https://github.com/WFHelper/WFHelper) | |
 | `zed` | [Zed](https://github.com/zed-industries/zed) | stable channel only |
@@ -93,9 +92,8 @@ the packaging around them is different.
 - Linux with Homebrew. Fedora is the best-supported system here, Atomic flavor
   included, though the apps run on other distributions too.
 - A Wayland desktop, for the app casks. Every one refuses to start without a
-  Wayland session and asks its toolkit for a native Wayland window; `thinkrail`
-  is the one that runs on X11, because the runtime it ships chooses it. Font
-  casks need no desktop at all.
+  Wayland session and asks its toolkit for a native Wayland window. Font casks
+  need no desktop at all.
 
 ## What a cask installs
 

@@ -329,62 +329,6 @@ describe("descriptor contents (regression against the previous per-app scripts)"
     assert.equal(descriptor.updater.residualScan, undefined);
   });
 
-  it("keeps thinkrail's zstd bundle, layout links and updater patch", () => {
-    const descriptor = loadAppImageDescriptor("thinkrail");
-    assert.equal(descriptor.artifact.kind, "github-release");
-    if (descriptor.artifact.kind === "github-release") {
-      assert.equal(descriptor.artifact.repository, "https://api.github.com/repos/JetBrains/thinkrail");
-      assert.equal(
-        descriptor.artifact.assetNameTemplate,
-        "stable-linux-x64-ThinkRail-{version}.tar.zst",
-      );
-      assert.equal(descriptor.artifact.tagPrefix, "v");
-    }
-    // The Atom feed lists the nightlies too; the pattern accepts only a
-    // `vX.Y.Z` title, so the reader takes the first stable entry it sees.
-    assert.deepEqual(descriptor.watch, {
-      feedUrl: "https://github.com/JetBrains/thinkrail/releases.atom",
-      format: "atom",
-      versionPattern: "^v(\\d+\\.\\d+\\.\\d+)$",
-      repo: "JetBrains/thinkrail",
-    });
-    assert.equal(descriptor.payload.kind, "tarball-tree");
-    assert.equal(
-      descriptor.payload.kind === "tarball-tree" ? descriptor.payload.root : "",
-      "ThinkRail",
-    );
-    // The bundle ships its own entry (Exec=launcher); the pipeline renders the
-    // one a user installs.
-    assert.deepEqual(
-      descriptor.payload.kind === "tarball-tree" ? descriptor.payload.exclude : undefined,
-      ["ThinkRail.desktop"],
-    );
-    // The Electrobun runtime resolves Resources/ beside bin/ and its private
-    // libraries from the bun process, which quick-sharun moves to shared/bin.
-    assert.deepEqual(descriptor.appDirLinks, [
-      { link: "shared/Resources", target: "Resources" },
-      { link: "shared/bin/libElectrobunCore.so", target: "bin/libElectrobunCore.so" },
-      { link: "shared/bin/libNativeWrapper.so", target: "bin/libNativeWrapper.so" },
-      { link: "shared/bin/libasar.so", target: "bin/libasar.so" },
-    ]);
-    // libNativeWrapper.so carries GTK and WebKit as NEEDED entries, so the
-    // closure scan finds them in the debloated packages. libayatana-appindicator
-    // is the one nothing else pulls in, so it is the only declared package.
-    assert.deepEqual(descriptor.buildPackages, ["libayatana-appindicator"]);
-    assert.equal(descriptor.quickSharun.libraries, undefined);
-    assert.equal(descriptor.debloatArgs, "--add-common --prefer-nano webkit2gtk-4.1-mini gdk-pixbuf2-mini");
-    assert.deepEqual(descriptor.binaryTargets, ["thinkrail"]);
-    // One JSON field carries the whole updater endpoint.
-    const patch = descriptor.updater.patchEndpoint;
-    assert.deepEqual(patch?.targets, ["Resources/version.json"]);
-    assert.equal(patch?.binaryReplacement.length, patch?.from.length);
-    assert.equal(descriptor.updater.residualScan?.severity, "error");
-    // Electrobun's native wrapper sets GDK_BACKEND=x11 inside the process
-    // before gtk_init, so this app draws through Xwayland and cannot honour
-    // the tap's Wayland-only rule.
-    assert.equal(descriptor.waylandOnly, false);
-  });
-
   it("validates a payload-owned cask desktop entry", () => {
     const descriptor = loadAppImageDescriptor("zed");
     assert.deepEqual(descriptor.caskDesktopEntry, {
@@ -441,25 +385,24 @@ describe("descriptor contents (regression against the previous per-app scripts)"
   });
 
   it("pairs a zstd tarball container with a tarball-tree payload", () => {
-    // ThinkRail publishes its desktop bundle zstd-compressed; `tar -f` reads
-    // that like any other tarball, so the container is a tarball too.
+    // A zstd-compressed bundle is still a tarball; `tar -f` reads it like any
+    // other tarball, so the container is a tarball too.
     const descriptor = validateAppImage(
       mutated("zed", (copy) => {
-        nested(copy, "artifact")["assetNameTemplate"] =
-          "stable-linux-x64-ThinkRail-{version}.tar.zst";
+        nested(copy, "artifact")["assetNameTemplate"] = "bundle-linux-x64-{version}.tar.zst";
       }),
       "zed",
     );
     assert.equal(
       descriptor.artifact.kind === "github-release" ? descriptor.artifact.assetNameTemplate : "",
-      "stable-linux-x64-ThinkRail-{version}.tar.zst",
+      "bundle-linux-x64-{version}.tar.zst",
     );
     // Still a tarball, not a licence to skip the payload kind it stages.
     assert.throws(
       () =>
         validateDescriptor(
           mutated("zed", (copy) => {
-            nested(copy, "artifact")["assetNameTemplate"] = "ThinkRail-{version}.tar.zst";
+            nested(copy, "artifact")["assetNameTemplate"] = "bundle-{version}.tar.zst";
             copy["payload"] = { kind: "appimage-tree" };
           }),
           "zed",
@@ -482,23 +425,24 @@ describe("descriptor contents (regression against the previous per-app scripts)"
     // An omitted root is valid: the pipeline uses the tarball's single
     // top-level directory.
     const withoutRoot = validateAppImage(
-      mutated("thinkrail", (copy) => {
+      mutated("zed", (copy) => {
         delete nested(copy, "payload")["root"];
+        nested(copy, "payload")["exclude"] = ["zed.desktop"];
       }),
-      "thinkrail",
+      "zed",
     );
     assert.equal(withoutRoot.payload.kind === "tarball-tree" ? withoutRoot.payload.root : "x", undefined);
     assert.deepEqual(
       withoutRoot.payload.kind === "tarball-tree" ? withoutRoot.payload.exclude : undefined,
-      ["ThinkRail.desktop"],
+      ["zed.desktop"],
     );
     assert.throws(
       () =>
         validateDescriptor(
-          mutated("thinkrail", (copy) => {
+          mutated("zed", (copy) => {
             nested(copy, "payload")["exclude"] = ["../evil"];
           }),
-          "thinkrail",
+          "zed",
         ),
       /payload\.exclude\[0\] must be a top-level name or glob/,
     );
@@ -1096,12 +1040,6 @@ describe("release watch", () => {
       versionField: "version",
       versionPattern: "^(\\d+\\.\\d+\\.\\d+(?:[.-]\\w+)*)$",
     });
-    assert.deepEqual(loadAppImageDescriptor("thinkrail").watch, {
-      feedUrl: "https://github.com/JetBrains/thinkrail/releases.atom",
-      format: "atom",
-      versionPattern: "^v(\\d+\\.\\d+\\.\\d+)$",
-      repo: "JetBrains/thinkrail",
-    });
     assert.deepEqual(loadAppImageDescriptor("wfhelper").watch, {
       feedUrl: "https://github.com/WFHelper/WFHelper/releases.atom",
       format: "atom",
@@ -1136,7 +1074,6 @@ describe("release watch", () => {
       // value instead — vscode reads "productVersion", while opencode-desktop
       // and little-genius read their top-level "version".
       "little-genius": ["0.6.7", "0.6.7"],
-      thinkrail: ["v0.5.0", "0.5.0"],
       wfhelper: ["v2.1.1", "2.1.1"],
       zed: ["v1.31.0", "1.31.0"],
     };
@@ -1154,7 +1091,6 @@ describe("release watch", () => {
     const titles: Record<string, string> = {
       "artcraft-launcher": "ArtCraft Launcher v0.21.0-beta.1",
       gitcomet: "GitComet v0.3.7-rc.1",
-      thinkrail: "Nightly 0.6.0-nightly.5",
       wfhelper: "v2.2.0-beta.1",
       zed: "v1.32.0-pre",
     };
@@ -1760,7 +1696,7 @@ describe("descriptor validation", () => {
       );
     }
     // A json watch pointed at the releases API reads the release object itself
-    // (ThinkRail's tag), which is the same transport: the pinned path and the
+    // (its tag), which is the same transport: the pinned path and the
     // identifier fields are enforced there too, so the tag read cannot walk
     // back out of the guard.
     const tagWatch = {
@@ -1881,10 +1817,11 @@ describe("descriptor validation", () => {
     assert.throws(
       () =>
         validateDescriptor(
-          mutated("thinkrail", (copy) => {
+          mutated("zed", (copy) => {
+            copy["waylandOnly"] = false;
             copy["waylandBackend"] = "gdk";
           }),
-          "thinkrail",
+          "zed",
         ),
       /waylandBackend is set on an app that opts out of the rule/,
     );
@@ -1901,7 +1838,14 @@ describe("descriptor validation", () => {
     // Absent means on, and the descriptor a consumer reads says so: one
     // boolean rather than a value that is sometimes missing.
     assert.equal(loadAppImageDescriptor("zed").waylandOnly, true);
-    assert.equal(loadAppImageDescriptor("thinkrail").waylandOnly, false);
+    const optedOut = validateAppImage(
+      mutated("zed", (copy) => {
+        copy["waylandOnly"] = false;
+        delete copy["waylandBackend"];
+      }),
+      "zed",
+    );
+    assert.equal(optedOut.waylandOnly, false);
   });
 });
 

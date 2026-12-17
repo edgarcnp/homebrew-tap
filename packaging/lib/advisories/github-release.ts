@@ -57,8 +57,8 @@ export function isAppImageAsset(name: string): boolean {
 
 // The extension the payload is written with, which also tells the extract
 // stage how to unpack it: dpkg for a `.deb`, its own extraction for an
-// `.AppImage`, `tar` for a tarball, whatever its compression (ThinkRail
-// publishes its desktop bundle zstd-compressed, and `tar -f` reads that too).
+// `.AppImage`, `tar` for a tarball, whatever its compression (`tar -f` reads a
+// `.tar.zst` bundle the same way).
 // A `.zip` is a font archive: the cask installs its entries, so resolve only
 // measures it. Any other container is a layout this pipeline cannot handle, so
 // it fails here instead of writing a mislabelled file the build would only trip
