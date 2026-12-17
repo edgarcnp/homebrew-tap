@@ -1,6 +1,6 @@
 cask "opencode-desktop" do
-  version "2.5.1"
-  sha256 "872f01425db4d037ce583ac76bc0a93770fd2c6e32cb991d9d9a7038f925bc3b"
+  version "2.6.0"
+  sha256 "6bda3cb241fc98be5daadcdb08f856373448d7ab7384dede02a392229216307d"
 
   url "https://github.com/edgarcnp/homebrew-tap/releases/download/opencode-desktop-v#{version}/opencode-desktop-#{version}-x86_64.AppImage"
   name "OpenCode Desktop"
