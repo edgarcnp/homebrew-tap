@@ -15,7 +15,6 @@ import (
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/artifact"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cask"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/gate"
@@ -189,8 +188,8 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 				result.NotReady = true
 				break
 			}
-			var usageErr *cli.UsageError
-			if errors.As(resolveErr, &usageErr) {
+			var usageErr interface{ Usage() bool }
+			if errors.As(resolveErr, &usageErr) && usageErr.Usage() {
 				return DetectResult{}, failure("USAGE", 2, "fbr resolve rejected its inputs")
 			}
 			return DetectResult{}, resolveErr

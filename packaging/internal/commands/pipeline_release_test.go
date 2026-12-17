@@ -349,7 +349,7 @@ func TestClassifiedFailureWritesFragment(t *testing.T) {
 			}
 		},
 	}}, &stdout, &stderr)
-	runner.SetFailurePolicy(&cli.FailurePolicy{Classify: ClassifyFailure})
+	runner.SetFailurePolicy(NewFailurePolicy())
 	code := runner.Run([]string{"boom", "--failure-out", fragment})
 	if code != 3 || stdout.Len() != 0 || stderr.String() != "ERROR: registry timed out\n" {
 		t.Fatalf("classified run = (%d, %q, %q)", code, stdout.String(), stderr.String())

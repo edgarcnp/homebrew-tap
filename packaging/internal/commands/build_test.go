@@ -81,7 +81,7 @@ func TestClassifiedFailureUsesFailureMessageForFragment(t *testing.T) {
 			return &core.GuardViolationError{Message: "full diagnostic", Fragment: "short fragment"}
 		},
 	}}, &stdout, &stderr)
-	runner.SetFailurePolicy(&cli.FailurePolicy{Classify: ClassifyFailure})
+	runner.SetFailurePolicy(NewFailurePolicy())
 	code := runner.Run([]string{"boom", "--failure-out", fragment})
 	if code != 4 || !strings.Contains(stderr.String(), "full diagnostic") {
 		t.Errorf("run = (%d, %q)", code, stderr.String())

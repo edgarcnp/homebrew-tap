@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"errors"
 	"io"
 	"net/url"
 	"path/filepath"
@@ -9,13 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/build"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/ci"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/release"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 )
 
 const maxSafeInteger int64 = 9007199254740991
@@ -89,62 +85,6 @@ func parseUpstreamSpec(spec string) (core.Architecture, release.UpstreamRecord, 
 		return "", release.UpstreamRecord{}, &cli.UsageError{Message: "--upstream url must be https: \"" + rawURL + "\""}
 	}
 	return core.Architecture(architecture), release.UpstreamRecord{Sha256: strings.ToLower(sha256), URL: rawURL}, nil
-}
-
-func copyEvidence(evidence map[string]string) map[string]string {
-	if len(evidence) == 0 {
-		return nil
-	}
-	copied := make(map[string]string, len(evidence))
-	for key, value := range evidence {
-		copied[key] = value
-	}
-	return copied
-}
-
-// ClassifyFailure maps typed pipeline errors to failure verdicts.
-func ClassifyFailure(err error) *cli.FailureVerdict {
-	var ciFailure *ci.Failure
-	if errors.As(err, &ciFailure) {
-		return &cli.FailureVerdict{Code: ciFailure.Code, ExitCode: ciFailure.ExitCode, Evidence: copyEvidence(ciFailure.Evidence)}
-	}
-	var descriptorErr *core.DescriptorError
-	if errors.As(err, &descriptorErr) {
-		return &cli.FailureVerdict{Code: report.FailureCode("DESCRIPTOR_INVALID"), ExitCode: 1}
-	}
-	var unavailable *core.UpstreamUnavailableError
-	if errors.As(err, &unavailable) {
-		return &cli.FailureVerdict{Code: report.FailureCode("UPSTREAM_UNAVAILABLE"), ExitCode: 3, Evidence: copyEvidence(unavailable.Evidence)}
-	}
-	var conflict *core.UpstreamConflictError
-	if errors.As(err, &conflict) {
-		return &cli.FailureVerdict{Code: report.FailureCode("UPSTREAM_CONFLICT"), ExitCode: 7, Evidence: copyEvidence(conflict.Evidence)}
-	}
-	var guard *core.GuardViolationError
-	if errors.As(err, &guard) {
-		return &cli.FailureVerdict{Code: report.FailureCode("GUARD_VIOLATION"), ExitCode: 4}
-	}
-	var checksum *core.ChecksumMismatchError
-	if errors.As(err, &checksum) {
-		return &cli.FailureVerdict{Code: report.FailureCode("CHECKSUM_MISMATCH"), ExitCode: 5}
-	}
-	var residual *core.UpdaterResidualError
-	if errors.As(err, &residual) {
-		return &cli.FailureVerdict{Code: report.FailureCode("UPDATER_RESIDUAL"), ExitCode: 6}
-	}
-	var artifactMissing *build.ArtifactMissingError
-	if errors.As(err, &artifactMissing) {
-		return &cli.FailureVerdict{Code: report.FailureCode("ARTIFACT_MISSING"), ExitCode: 1}
-	}
-	var smokeFailed *build.SmokeFailedError
-	if errors.As(err, &smokeFailed) {
-		return &cli.FailureVerdict{Code: report.FailureCode("SMOKE_FAILED"), ExitCode: 1}
-	}
-	var missingPayloadLib *build.MissingPayloadLibError
-	if errors.As(err, &missingPayloadLib) {
-		return &cli.FailureVerdict{Code: report.FailureCode("MISSING_PAYLOAD_LIB"), ExitCode: 1}
-	}
-	return nil
 }
 
 // Table builds the pure-command CLI table bound to the given output writers.

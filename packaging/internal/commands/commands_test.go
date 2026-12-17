@@ -25,7 +25,7 @@ func runCommand(t *testing.T, args ...string) (int, string, string) {
 	t.Setenv("FBR_REPO_ROOT", repoRoot(t))
 	var stdout, stderr bytes.Buffer
 	runner := cli.New(Table(&stdout, &stderr), &stdout, &stderr)
-	runner.SetFailurePolicy(&cli.FailurePolicy{Classify: ClassifyFailure})
+	runner.SetFailurePolicy(NewFailurePolicy())
 	code := runner.Run(args)
 	return code, stdout.String(), stderr.String()
 }

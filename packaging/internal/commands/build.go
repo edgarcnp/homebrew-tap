@@ -2,14 +2,12 @@ package commands
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/build"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 )
 
 func buildCommand(stdout, stderr io.Writer) cli.Command {
@@ -38,17 +36,8 @@ func buildCommand(stdout, stderr io.Writer) cli.Command {
 			// the environment fragment path unless --failure-out overrides it.
 			if _, explicit := flags.OptStr("failure-out"); !explicit {
 				if envPath := os.Getenv("FBR_FAILURE_OUT"); envPath != "" {
-					if verdict := ClassifyFailure(runErr); verdict != nil {
-						message := runErr.Error()
-						var messenger interface{ FailureMessage() string }
-						if errors.As(runErr, &messenger) {
-							message = messenger.FailureMessage()
-						}
-						if _, writeErr := report.WriteFailureFragment(envPath, report.FailureFragment{
-							Code:     verdict.Code,
-							Message:  message,
-							Evidence: verdict.Evidence,
-						}); writeErr != nil {
+					if verdict := ClassifyFailure(runErr); verdict != nil && verdict.Code != "" {
+						if writeErr := writeFailureFragment(envPath, runErr, verdict); writeErr != nil {
 							fmt.Fprintf(stderr, "ERROR: %s\n", writeErr.Error())
 						}
 					}

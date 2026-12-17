@@ -14,6 +14,6 @@ func main() {
 
 func run(argv []string, stdout, stderr io.Writer) int {
 	runner := cli.New(commands.Table(stdout, stderr), stdout, stderr)
-	runner.SetFailurePolicy(&cli.FailurePolicy{Classify: commands.ClassifyFailure})
+	runner.SetFailurePolicy(commands.NewFailurePolicy())
 	return runner.Run(argv)
 }
