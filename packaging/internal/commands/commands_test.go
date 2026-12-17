@@ -46,8 +46,9 @@ func TestTableListsPureCommandsInOrder(t *testing.T) {
 	}
 	want := []string{
 		"list-apps", "resolve-app", "descriptor", "descriptor-schema",
-		"descriptor-env", "metadata", "gate", "report", "retry-plan",
-		"release-prune", "release-cleanup", "release-notes", "cask", "arch",
+		"descriptor-env", "resolve", "metadata", "gate", "report",
+		"retry-plan", "release-prune", "release-cleanup", "release-notes",
+		"cask", "neutralize", "finalize", "render-desktop", "arch",
 		"version-compare",
 	}
 	if strings.Join(names, ",") != strings.Join(want, ",") {

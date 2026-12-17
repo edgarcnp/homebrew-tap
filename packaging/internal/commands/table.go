@@ -137,6 +137,7 @@ func Table(stdout, stderr io.Writer) []cli.Command {
 		descriptorCommand(stdout),
 		descriptorSchemaCommand(stdout),
 		descriptorEnvCommand(stdout),
+		resolveCommand(stdout),
 		metadataCommand(stdout),
 		gateCommand(stdout),
 		reportCommand(stdout),
@@ -145,6 +146,9 @@ func Table(stdout, stderr io.Writer) []cli.Command {
 		releaseCleanupCommand(stdout, stderr),
 		releaseNotesCommand(stdout),
 		caskCommand(stdout, stderr),
+		neutralizeCommand(stderr),
+		finalizeCommand(stderr),
+		renderDesktopCommand(stdout),
 		archCommand(stdout),
 		versionCompareCommand(stdout),
 	}

@@ -2,14 +2,15 @@
 // Phase 1 parity harness: compares the frozen TypeScript CLI against the Go
 // binary over the pure commands and fixture corpus. Builds the Go binary into
 // a temporary directory, runs every case through both, and compares exit
-// status, stdout, stderr, and written files. Three known wording-only
-// differences are listed explicitly; they must still match on exit status and
-// stdout, and their stderr must still differ (the wording is the exception).
+// status, stdout, stderr, and written files. Known wording-only differences
+// are listed explicitly; they must still match on exit status and stdout, and
+// their stderr must still differ (the wording is the exception).
 
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { runArtifactParity } from "./parity-artifact.ts";
 
 const root = path.resolve(import.meta.dir, "../..");
 const oldArgs = [path.join(root, "packaging/bin/fbr.ts")];
@@ -126,6 +127,7 @@ for (const args of [
 // descriptor
 for (const args of [
   ["descriptor", "--app", "zed"],
+  ["descriptor", "--app", "firefox"],
   ["descriptor", "--app", "font-maple-mono-normal-nl-nf-mono"],
   ["descriptor", "--app", "nope"],
   ["descriptor", "--app", "zed", "--field", "id"],
@@ -400,6 +402,22 @@ for (const args of [
 ]) {
   check("misc", args);
 }
+
+
+runArtifactParity({
+  root,
+  tmp,
+  oldArgs,
+  newBin,
+  run,
+  check,
+  addTotal: () => {
+    total++;
+  },
+  failMessage: (message) => {
+    failures.push(message);
+  },
+});
 
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failures.length > 0) {

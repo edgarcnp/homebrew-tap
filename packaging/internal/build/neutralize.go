@@ -1,0 +1,440 @@
+package build
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+)
+
+// WaylandHookName is the AppRun hook the tap installs.
+const WaylandHookName = "00-wayland-only.hook"
+
+var (
+	elfMagic              = []byte{0x7f, 0x45, 0x4c, 0x46}
+	patchSkipDirs         = map[string]bool{"node_modules": true, ".git": true}
+	waylandBackendExports = map[string][]string{
+		"auto":     {},
+		"gdk":      {"export GDK_BACKEND=wayland"},
+		"electron": {"export XDG_SESSION_TYPE=wayland", "export ELECTRON_OZONE_PLATFORM_HINT=wayland"},
+		"moz":      {"export GDK_BACKEND=wayland", "export MOZ_ENABLE_WAYLAND=1"},
+	}
+)
+
+// Survivor is one residual updater endpoint occurrence.
+type Survivor struct {
+	File    string
+	Pattern string
+}
+
+// NeutralizeReport records what neutralization changed and found.
+type NeutralizeReport struct {
+	PatchedFiles     []string
+	RemovedFeedFiles []string
+	RemovedJSONKeys  []string
+	Survivors        []Survivor
+	Warnings         []string
+}
+
+func walkFiles(root string, skipDirs map[string]bool) ([]string, error) {
+	files := []string{}
+	var visit func(dir string) error
+	visit = func(dir string) error {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			full := filepath.Join(dir, entry.Name())
+			if entry.IsDir() {
+				if skipDirs[entry.Name()] {
+					continue
+				}
+				if err := visit(full); err != nil {
+					return err
+				}
+				continue
+			}
+			if entry.Type().IsRegular() {
+				files = append(files, full)
+			}
+		}
+		return nil
+	}
+	if err := visit(root); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+// IsELF reports whether bytes start with the ELF magic.
+func IsELF(data []byte) bool {
+	return len(data) >= len(elfMagic) && bytes.Equal(data[:len(elfMagic)], elfMagic)
+}
+
+func replaceAllBytes(data, from, to []byte, sameLength bool) ([]byte, error) {
+	if sameLength && len(from) != len(to) {
+		return nil, fmt.Errorf("refusing to patch with a different-length replacement: %d vs %d", len(from), len(to))
+	}
+	if len(from) == 0 {
+		return data, nil
+	}
+	var out bytes.Buffer
+	last := 0
+	for {
+		index := bytes.Index(data[last:], from)
+		if index < 0 {
+			break
+		}
+		index += last
+		out.Write(data[last:index])
+		out.Write(to)
+		last = index + len(from)
+	}
+	if last == 0 {
+		return data, nil
+	}
+	out.Write(data[last:])
+	return out.Bytes(), nil
+}
+
+func patchEndpoint(appDirPath string, patch *descriptor.EndpointPatch, report *NeutralizeReport) error {
+	from := []byte(patch.From)
+	textTo := []byte(patch.TextReplacement)
+	binaryTo := []byte(patch.BinaryReplacement)
+	if err := core.SameLength(patch.From, patch.BinaryReplacement, "endpoint"); err != nil {
+		return err
+	}
+	var targets []string
+	if patch.Targets.All {
+		files, err := walkFiles(appDirPath, patchSkipDirs)
+		if err != nil {
+			return err
+		}
+		targets = files
+	} else {
+		for _, relative := range patch.Targets.Paths {
+			targets = append(targets, filepath.Join(appDirPath, relative))
+		}
+	}
+	for _, file := range targets {
+		info, err := os.Stat(file)
+		if err != nil || !info.Mode().IsRegular() {
+			if !patch.Targets.All {
+				return fmt.Errorf("endpoint patch target does not exist: %s", file)
+			}
+			continue
+		}
+		original, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		if !bytes.Contains(original, from) {
+			continue
+		}
+		elf := IsELF(original)
+		to := textTo
+		if elf {
+			to = binaryTo
+		}
+		updated, err := replaceAllBytes(original, from, to, elf)
+		if err != nil {
+			return err
+		}
+		if elf && len(updated) != len(original) {
+			return fmt.Errorf("ELF patch changed the size of %s: %d -> %d", file, len(original), len(updated))
+		}
+		if err := os.WriteFile(file, updated, 0o644); err != nil {
+			return err
+		}
+		report.PatchedFiles = append(report.PatchedFiles, file)
+	}
+	return nil
+}
+
+func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeReport) error {
+	full := filepath.Join(appDirPath, file)
+	if _, err := os.Stat(full); err != nil {
+		if os.IsNotExist(err) {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("%s not found; no JSON updater keys removed", file))
+			return nil
+		}
+		return err
+	}
+	data, err := os.ReadFile(full)
+	if err != nil {
+		return err
+	}
+	parsedValue, err := core.ParseOrderedJSON(data)
+	if err != nil {
+		return err
+	}
+	parsed, ok := parsedValue.(*core.OrderedMap)
+	if !ok {
+		return fmt.Errorf("%s is not a JSON object", file)
+	}
+	changed := false
+	for _, key := range keys {
+		if parsed.Has(key) {
+			parsed.Delete(key)
+			changed = true
+		}
+	}
+	if changed {
+		encoded, err := core.EncodeOrderedJSON(parsed, "\t")
+		if err != nil {
+			return err
+		}
+		encoded = append(encoded, '\n')
+		if err := os.WriteFile(full, encoded, 0o644); err != nil {
+			return err
+		}
+		for _, key := range keys {
+			if !parsed.Has(key) {
+				report.RemovedJSONKeys = append(report.RemovedJSONKeys, key)
+			}
+		}
+	}
+	remaining := []string{}
+	for _, key := range keys {
+		if parsed.Has(key) {
+			remaining = append(remaining, key)
+		}
+	}
+	if len(remaining) > 0 {
+		return fmt.Errorf("%s still declares %s", file, strings.Join(remaining, ", "))
+	}
+	return nil
+}
+
+func removeFeeds(appDirPath string, paths []string, required bool, report *NeutralizeReport) error {
+	for _, relative := range paths {
+		full := filepath.Join(appDirPath, relative)
+		if _, err := os.Stat(full); err != nil {
+			if os.IsNotExist(err) {
+				if required {
+					return &core.GuardViolationError{
+						Message: fmt.Sprintf("expected upstream update feed is missing: %s", full),
+					}
+				}
+				continue
+			}
+			return err
+		}
+		if err := os.Remove(full); err != nil {
+			return err
+		}
+		report.RemovedFeedFiles = append(report.RemovedFeedFiles, full)
+	}
+	return nil
+}
+
+func scanForSurvivors(appDirPath string, patterns []string, report *NeutralizeReport) error {
+	type needle struct {
+		pattern string
+		bytes   []byte
+	}
+	needles := make([]needle, 0, len(patterns))
+	for _, pattern := range patterns {
+		needles = append(needles, needle{pattern: pattern, bytes: []byte(pattern)})
+	}
+	files, err := walkFiles(appDirPath, map[string]bool{})
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			continue
+		}
+		for _, item := range needles {
+			if bytes.Contains(data, item.bytes) {
+				report.Survivors = append(report.Survivors, Survivor{File: file, Pattern: item.pattern})
+			}
+		}
+	}
+	return nil
+}
+
+// NeutralizeUpdater applies the descriptor's updater neutralization and scan.
+func NeutralizeUpdater(d *descriptor.AppImageDescriptor, appDirPath string) (NeutralizeReport, error) {
+	report := NeutralizeReport{
+		PatchedFiles:     []string{},
+		RemovedFeedFiles: []string{},
+		RemovedJSONKeys:  []string{},
+		Survivors:        []Survivor{},
+		Warnings:         []string{},
+	}
+	updater := d.Updater
+	if updater.RemoveJSONKeys != nil {
+		if err := removeJSONKeys(appDirPath, updater.RemoveJSONKeys.File, updater.RemoveJSONKeys.Keys, &report); err != nil {
+			return report, err
+		}
+	}
+	if updater.RemoveFeed != nil {
+		if err := removeFeeds(appDirPath, updater.RemoveFeed.Paths, updater.RemoveFeed.Required, &report); err != nil {
+			return report, err
+		}
+	}
+	if updater.PatchEndpoint != nil {
+		if err := patchEndpoint(appDirPath, updater.PatchEndpoint, &report); err != nil {
+			return report, err
+		}
+	}
+	if updater.ResidualScan != nil {
+		if err := scanForSurvivors(appDirPath, updater.ResidualScan.Patterns, &report); err != nil {
+			return report, err
+		}
+		if len(report.Survivors) > 0 {
+			parts := make([]string, 0, len(report.Survivors))
+			for _, entry := range report.Survivors {
+				parts = append(parts, fmt.Sprintf("%s (%s)", entry.File, entry.Pattern))
+			}
+			detail := strings.Join(parts, ", ")
+			if updater.ResidualScan.Severity == "error" {
+				return report, &core.UpdaterResidualError{Message: "updater neutralization incomplete: " + detail}
+			}
+			report.Warnings = append(report.Warnings, "updater neutralization incomplete: "+detail)
+		}
+	}
+	return report, nil
+}
+
+func copyFile(source, destination string, mode os.FileMode) error {
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(destination, data, mode); err != nil {
+		return err
+	}
+	return os.Chmod(destination, mode)
+}
+
+// FinalizeApp writes .env, runtime hooks and extra files into the AppDir.
+func FinalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandHookSource string) ([]string, error) {
+	notes := []string{}
+	updater := d.Updater
+
+	if updater.Env != nil {
+		envPath := filepath.Join(appDirPath, ".env")
+		existing := ""
+		if data, err := os.ReadFile(envPath); err == nil {
+			existing = string(data)
+		} else if !os.IsNotExist(err) {
+			return notes, err
+		}
+		lines := []string{}
+		if existing != "" {
+			for _, line := range strings.Split(existing, "\n") {
+				if line != "" {
+					lines = append(lines, line)
+				}
+			}
+		}
+		keys := updater.Env.Keys()
+		for _, key := range keys {
+			value, _ := updater.Env.Get(key)
+			single, err := core.SingleLine(value, "env "+key)
+			if err != nil {
+				return notes, err
+			}
+			line := key + "=" + single
+			found := false
+			for _, existingLine := range lines {
+				if existingLine == line {
+					found = true
+					break
+				}
+			}
+			if !found {
+				lines = append(lines, line)
+			}
+		}
+		if err := os.WriteFile(envPath, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			return notes, err
+		}
+		notes = append(notes, fmt.Sprintf("wrote %s to %s", strings.Join(keys, ", "), envPath))
+	}
+
+	if updater.Hook != "" {
+		source := filepath.Join(appsDir, d.ID, updater.Hook)
+		if _, err := os.Stat(source); err != nil {
+			return notes, fmt.Errorf("Missing runtime hook: %s", source)
+		}
+		binDir := filepath.Join(appDirPath, "bin")
+		if _, err := os.Stat(binDir); err != nil {
+			return notes, fmt.Errorf("Missing AppDir bin directory: %s", binDir)
+		}
+		destination := filepath.Join(binDir, filepath.Base(source))
+		if err := copyFile(source, destination, 0o755); err != nil {
+			return notes, err
+		}
+		notes = append(notes, fmt.Sprintf("installed runtime hook %s", destination))
+	}
+
+	if d.WaylandOnly {
+		binDir := filepath.Join(appDirPath, "bin")
+		if _, err := os.Stat(binDir); err != nil {
+			return notes, fmt.Errorf("Missing AppDir bin directory: %s", binDir)
+		}
+		if _, err := os.Stat(waylandHookSource); err != nil {
+			return notes, fmt.Errorf("Missing Wayland-only hook: %s", waylandHookSource)
+		}
+		guard, err := os.ReadFile(waylandHookSource)
+		if err != nil {
+			return notes, err
+		}
+		exports := waylandBackendExports[d.WaylandBackend]
+		content := string(guard)
+		if len(exports) > 0 {
+			content = content + "\n" + strings.Join(exports, "\n") + "\n"
+		}
+		destination := filepath.Join(binDir, WaylandHookName)
+		_ = os.Remove(destination)
+		if err := os.WriteFile(destination, []byte(content), 0o755); err != nil {
+			return notes, err
+		}
+		if err := os.Chmod(destination, 0o755); err != nil {
+			return notes, err
+		}
+		notes = append(notes, fmt.Sprintf("installed Wayland-only hook %s", destination))
+	}
+
+	for _, file := range d.ExtraFiles {
+		source := filepath.Join(appsDir, d.ID, file.Source)
+		info, err := os.Stat(source)
+		if err != nil || !info.Mode().IsRegular() {
+			return notes, fmt.Errorf("Missing extra file: %s", source)
+		}
+		destination := filepath.Join(appDirPath, file.Target)
+		existing, readErr := os.ReadFile(destination)
+		if readErr == nil {
+			sourceData, err := os.ReadFile(source)
+			if err != nil {
+				return notes, err
+			}
+			if !bytes.Equal(sourceData, existing) {
+				return notes, fmt.Errorf("Refusing to overwrite existing file: %s", destination)
+			}
+		} else if os.IsNotExist(readErr) {
+			if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+				return notes, err
+			}
+			if err := copyFile(source, destination, 0o644); err != nil {
+				return notes, err
+			}
+		} else {
+			return notes, readErr
+		}
+		if err := os.Chmod(destination, 0o644); err != nil {
+			return notes, err
+		}
+		notes = append(notes, fmt.Sprintf("installed extra file %s", file.Target))
+	}
+	return notes, nil
+}
