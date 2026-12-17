@@ -468,9 +468,9 @@ non-FHS and old distros.
   `quick-sharun` and restored after, with auto-created `bin/<name>` wrappers
   and their `shared/bin/<name>` duplicates removed. A sharun wrapper cannot run
   outside the mount (it resolves `shared/bin` from its own location), so
-  without this an app that copies a helper out at runtime — opencode-desktop
-  staging `bin/resources/opencode-cli` to userData — ships a helper that dies
-  with `Interpreter not found!`.
+  without this an app that copies a helper out at runtime (e.g. a Tauri
+  payload's sidecar CLI) ships a helper that dies with `Interpreter not found!`.
+  No app in the tap sets it today.
 - A staged payload tree can keep its libraries beside its binaries (Firefox's
   release tree does, and those libraries carry no `$ORIGIN` rpath). The
   pack stage runs `quick-sharun` with `LD_LIBRARY_PATH=<AppDir>/bin` for exactly
@@ -590,7 +590,7 @@ artifact/payload family with `publish: false` and `force_build: true`:
 - `wfhelper` — github-release + appimage-tree
 - `firefox` — mozilla-release + tarball-tree
 - `little-genius` — avakot + deb-files
-- `opencode-desktop` — update-manifest + deb-tree
+- `opencode-desktop` — update-manifest + deb-files
 
 It creates no release and changes no cask. For a focused app check, dispatch
 **Build AppImages** with that app, `publish: false`, `force_build: true`

@@ -186,7 +186,7 @@ describe("descriptor contents (regression against the previous per-app scripts)"
     assert.equal(descriptor.updater.residualScan?.severity, "error");
   });
 
-  it("keeps opencode-desktop's update-manifest, required feed removal and warning-level scan", () => {
+  it("keeps opencode-desktop's native .deb, share tree and warning-level scan", () => {
     const descriptor = loadAppImageDescriptor("opencode-desktop");
     assert.equal(descriptor.artifact.kind, "update-manifest");
     if (descriptor.artifact.kind === "update-manifest") {
@@ -197,16 +197,31 @@ describe("descriptor contents (regression against the previous per-app scripts)"
       assert.equal(descriptor.artifact.assetTemplate, "opencode-desktop-linux-{arch}.deb");
       assert.deepEqual(descriptor.artifact.downloadHosts, ["opencode.ai"]);
     }
-    assert.equal(descriptor.payload.kind === "deb-tree" ? descriptor.payload.tree : "", "opt/OpenCode");
-    assert.equal(descriptor.updater.removeFeed?.required, true);
+    assert.equal(descriptor.tagPrefix, "opencode-desktop-v");
+    assert.equal(descriptor.payload.kind, "deb-files");
+    assert.deepEqual(
+      descriptor.payload.kind === "deb-files" ? descriptor.payload.files : undefined,
+      ["usr/bin/opencode"],
+    );
+    // The native binary looks up ../share/opencode from bin/, where the CLI,
+    // its version file and the AppArmor profile live; the tree must stay there
+    // rather than under bin/, so quick-sharun leaves the CLI host-runnable.
+    assert.deepEqual(
+      descriptor.payload.kind === "deb-files" ? descriptor.payload.trees : undefined,
+      [{ source: "usr/share/opencode", target: "share/opencode" }],
+    );
+    assert.equal(descriptor.icon.source, "usr/share/icons/hicolor/128x128/apps/opencode.png");
+    assert.equal(descriptor.icon.size, "128x128");
+    assert.equal(descriptor.updater.removeFeed, undefined);
     assert.deepEqual(descriptor.updater.residualScan?.patterns, ["https://opencode.ai/update/api/"]);
-    // Warning, not error: the endpoint is legitimately embedded in app.asar,
-    // which cannot be same-length patched (see the app README).
+    // Warning, not error: the update API URL is embedded in the browser engine
+    // downloader and the bundled CLI, which cannot be same-length patched (see
+    // the app README).
     assert.equal(descriptor.updater.residualScan?.severity, "warning");
     assert.deepEqual(descriptor.updater.env, { OPENCODE_DISABLE_AUTOUPDATE: "1" });
-    // The desktop copies bin/resources/opencode-cli to userData and spawns it
-    // outside the mount, so it must stay host-runnable (not a sharun wrapper).
-    assert.deepEqual(descriptor.hostHelpers, ["bin/resources/opencode-cli"]);
+    assert.equal(descriptor.hostHelpers, undefined);
+    assert.deepEqual(descriptor.quickSharun, { hooks: ["fix-namespaces.hook"] });
+    assert.equal(descriptor.waylandBackend, "auto");
   });
 
   it("keeps gitcomet's release .deb and its payload icon", () => {
@@ -554,7 +569,11 @@ describe("descriptor contents (regression against the previous per-app scripts)"
       () =>
         validateDescriptor(
           mutated("opencode-desktop", (copy) => {
-            nested(copy, "payload")["trees"] = [{ source: "opt/opencode", target: "lib/opencode" }];
+            copy["payload"] = {
+              kind: "deb-tree",
+              tree: "usr",
+              trees: [{ source: "usr/share/opencode", target: "share/opencode" }],
+            };
           }),
           "opencode-desktop",
         ),

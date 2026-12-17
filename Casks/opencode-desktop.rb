@@ -44,13 +44,32 @@ cask "opencode-desktop" do
 
   zap trash: [
     "~/.cache/ai.opencode.desktop",
+    "~/.cache/co.anomaly.opencode",
+    "~/.cache/rune-opencode.stable",
     "~/.config/ai.opencode.desktop",
+    "~/.config/co.anomaly.opencode",
+    "~/.config/rune-opencode.stable",
     "~/.local/share/ai.opencode.desktop",
     "~/.local/share/applications/opencode-desktop.desktop",
+    "~/.local/share/co.anomaly.opencode",
     "~/.local/share/icons/hicolor/128x128/apps/opencode-desktop.png",
+    "~/.local/share/rune-opencode.stable",
+    "~/.local/state/co.anomaly.opencode",
+    "~/.local/state/rune-opencode.stable",
   ]
 
   caveats <<~EOS
+    The zap removes OpenCode Desktop's profile under
+    ~/.config/rune-opencode.stable, ~/.local/share/rune-opencode.stable,
+    ~/.cache/rune-opencode.stable and ~/.local/state/rune-opencode.stable,
+    the browser and Office engines under ~/.config/co.anomaly.opencode,
+    ~/.local/share/co.anomaly.opencode, ~/.local/state/co.anomaly.opencode and
+    ~/.cache/co.anomaly.opencode, and the legacy Electron profile under
+    ~/.config/ai.opencode.desktop, ~/.local/share/ai.opencode.desktop and
+    ~/.cache/ai.opencode.desktop. It leaves the bundled opencode CLI's shared
+    state alone (~/.config/opencode, ~/.local/share/opencode,
+    ~/.local/state/opencode, ~/.cache/opencode and ~/.opencode).
+
     This cask installs an AppImage that requires unprivileged user namespaces or FUSE.
     On some systems you may need to enable unprivileged_userns_clone or install FUSE3.
     The desktop entry and icon are only removed by the zap stanza. If you uninstalled
