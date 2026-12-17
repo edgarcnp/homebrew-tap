@@ -174,6 +174,9 @@ func TestJSONAssetSelectionAndResolve(t *testing.T) {
 	}
 	_, err = SelectJSONAsset(document, artifact, "1.147.0")
 	assertNotReady(t, err, "update document publishes 1.146.0; requested 1.147.0")
+	if _, err := SelectJSONAsset(document, artifact, "../escape"); err == nil || !strings.Contains(err.Error(), "requested version") {
+		t.Errorf("traversal version error = %v", err)
+	}
 
 	for _, field := range []string{"productVersion", "url", "sha256hash"} {
 		body := map[string]any{

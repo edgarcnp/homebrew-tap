@@ -48,6 +48,9 @@ func TestGuards(t *testing.T) {
 	if err := guard.SameLength("abc", "xy", "patch"); err == nil || !strings.Contains(err.Error(), "length mismatch") {
 		t.Errorf("SameLength error = %v", err)
 	}
+	if err := guard.SameLength("é", "x", "patch"); err == nil || !strings.Contains(err.Error(), "length mismatch") {
+		t.Errorf("SameLength multibyte error = %v", err)
+	}
 	allowedHosts := []string{"github.com", "github-releases.githubusercontent.com", "release-assets.githubusercontent.com"}
 	for _, host := range allowedHosts[1:] {
 		found := false

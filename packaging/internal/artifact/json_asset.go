@@ -42,6 +42,9 @@ type JSONAssetSelection struct {
 
 // SelectJSONAsset binds an update document to the requested version.
 func SelectJSONAsset(body any, artifact *descriptor.JSONAssetArtifact, requestedVersion string) (JSONAssetSelection, error) {
+	if err := guard.Matches(requestedVersion, guard.DebVersion, "requested version"); err != nil {
+		return JSONAssetSelection{}, err
+	}
 	record, ok := guard.IsRecord(body)
 	if !ok {
 		return JSONAssetSelection{}, fmt.Errorf("Update document is not an object")
@@ -94,6 +97,9 @@ func jsExtname(pathname string) string {
 
 // ResolveWithJSONAsset resolves a JSON-asset artifact.
 func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact, request ResolveRequest) (ResolveOutcome, error) {
+	if err := guard.Matches(request.RequestedVersion, guard.DebVersion, "requested version"); err != nil {
+		return ResolveOutcome{}, err
+	}
 	endpoint, err := guard.AssertHTTPSURL(artifact.URL, "update document endpoint")
 	if err != nil {
 		return ResolveOutcome{}, err

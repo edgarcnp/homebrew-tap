@@ -2,6 +2,7 @@ package artifact
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"io"
@@ -98,6 +99,21 @@ func TestFetchOnceTimeout(t *testing.T) {
 	}
 }
 
+func TestFetchOnceContextDeadline(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		w.WriteHeader(204)
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	_, err := FetchOnce(server.URL+"/slow", FetchOptions{Timeout: 5 * time.Second, Context: ctx})
+	var unavailable *UpstreamUnavailableError
+	if !errors.As(err, &unavailable) || unavailable.Evidence["reason"] != "timeout" {
+		t.Fatalf("error = %v, want timeout", err)
+	}
+}
+
 func TestReadPayloadSmallAndCap(t *testing.T) {
 	small := responseForURL("http://127.0.0.1/small", 200, []byte("payload"))
 	bytesRead, err := ReadPayload(small, guard.MaxPayloadBytes, ReadPayloadOptions{})
@@ -141,7 +157,7 @@ func TestReadPayloadTrickleAndStall(t *testing.T) {
 	}
 
 	stalled := responseForURL("http://127.0.0.1/stalled", 200, nil)
-	stalled.Body = &stallingBody{}
+	stalled.Body = &stallingBody{closed: make(chan struct{})}
 	_, err = ReadPayload(stalled, guard.MaxPayloadBytes, ReadPayloadOptions{IdleTimeout: 30 * time.Millisecond})
 	var unavailable *UpstreamUnavailableError
 	if !errors.As(err, &unavailable) {
@@ -166,18 +182,12 @@ func (b *stallingBody) Read(p []byte) (int, error) {
 		b.sent = true
 		return copy(p, []byte("head")), nil
 	}
-	if b.closed == nil {
-		b.closed = make(chan struct{})
-	}
 	<-b.closed
 	return 0, io.EOF
 }
 
 func (b *stallingBody) Close() error {
 	b.once.Do(func() {
-		if b.closed == nil {
-			b.closed = make(chan struct{})
-		}
 		close(b.closed)
 	})
 	return nil

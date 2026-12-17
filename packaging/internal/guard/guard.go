@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"unicode/utf16"
 )
 
 // MaxPayloadBytes is the download size cap.
@@ -108,14 +107,27 @@ func PositiveSize(size, max int64, label string) (int64, error) {
 	return size, nil
 }
 
-func utf16Len(value string) int {
-	return len(utf16.Encode([]rune(value)))
-}
-
-// SameLength enforces the ELF in-place patch invariant.
+// SameLength enforces the ELF in-place patch invariant: the replacement must
+// occupy exactly as many bytes as the original.
 func SameLength(from, to, label string) error {
-	if utf16Len(from) != utf16Len(to) {
-		return fmt.Errorf("%s patch length mismatch: %d vs %d", label, utf16Len(from), utf16Len(to))
+	if len(from) != len(to) {
+		return fmt.Errorf("%s patch length mismatch: %d vs %d", label, len(from), len(to))
 	}
 	return nil
+}
+
+// TokenFreeEnv copies an environment without GitHub tokens.
+func TokenFreeEnv(environ []string) []string {
+	out := make([]string, 0, len(environ))
+	for _, entry := range environ {
+		key := entry
+		if index := strings.IndexByte(entry, '='); index >= 0 {
+			key = entry[:index]
+		}
+		if key == "GH_TOKEN" || key == "GITHUB_TOKEN" {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
 }

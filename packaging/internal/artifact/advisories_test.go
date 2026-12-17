@@ -357,8 +357,39 @@ func TestResolveWithMozillaRelease(t *testing.T) {
 	if _, err := os.Stat(tamperedMetadata); !os.IsNotExist(err) {
 		t.Errorf("metadata.json exists after failed verification")
 	}
+	if entries, readErr := os.ReadDir(tamperedDir); readErr != nil || len(entries) != 0 {
+		t.Errorf("tampered output dir = (%v, %v), want empty", entries, readErr)
+	}
+	if entries, readErr := os.ReadDir(dir); readErr != nil || len(entries) != 1 || entries[0].Name() != "metadata.json" {
+		t.Errorf("metadata-only output dir = (%v, %v), want only metadata.json", entries, readErr)
+	}
+
+	traversalDir := t.TempDir()
+	traversalMetadata := filepath.Join(traversalDir, "metadata.json")
+	if _, err := ResolveWithMozillaRelease(client, artifact, ResolveRequest{
+		Architecture: arch.Amd64, RequestedVersion: "../escape", OutputDir: traversalDir, MetadataPath: traversalMetadata, RepoRoot: root,
+	}); err == nil || !strings.Contains(err.Error(), "requested version") {
+		t.Errorf("traversal version error = %v", err)
+	}
+	if entries, readErr := os.ReadDir(traversalDir); readErr != nil || len(entries) != 0 {
+		t.Errorf("traversal output dir = (%v, %v), want empty", entries, readErr)
+	}
 
 	if _, err := ResolveKeyPath(root, "../escape"); err == nil || !strings.Contains(err.Error(), "inside the tap repository") {
 		t.Errorf("escape key path error = %v", err)
+	}
+}
+
+func TestRunExternalStripsTokens(t *testing.T) {
+	t.Setenv("GH_TOKEN", "secret-gh")
+	t.Setenv("GITHUB_TOKEN", "secret-github")
+	stdout, _, err := runExternal(time.Second, "env", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(stdout), "\n") {
+		if strings.HasPrefix(line, "GH_TOKEN=") || strings.HasPrefix(line, "GITHUB_TOKEN=") {
+			t.Errorf("child environment leaked %q", line)
+		}
 	}
 }

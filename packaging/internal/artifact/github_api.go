@@ -1,6 +1,8 @@
 package artifact
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -14,6 +16,7 @@ const (
 	githubDownloadPrefix = "https://github.com/"
 	releasesPerPage      = 100
 	maxReleasePages      = 3
+	maxReleaseListBytes  = 16 * 1024 * 1024
 )
 
 // AssertRepositoryURL pins the only GitHub API repository URL shape.
@@ -89,15 +92,37 @@ func githubAPIFetch(client *Client, rawURL, token string) (any, error) {
 		}
 		headers["Authorization"] = "Bearer " + checked
 	}
-	response, err := client.fetcher()(rawURL, FetchOptions{Headers: headers, Redirect: "error", Timeout: 30 * time.Second})
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	response, err := client.fetcher()(rawURL, FetchOptions{
+		Headers:      headers,
+		Redirect:     "error",
+		Timeout:      30 * time.Second,
+		AllowedHosts: []string{"api.github.com"},
+		HostLabel:    "GitHub API",
+		Context:      ctx,
+	})
 	if err != nil {
 		return nil, err
 	}
+	handedOff := false
+	defer func() {
+		if !handedOff && response != nil && response.Body != nil {
+			_ = response.Body.Close()
+		}
+	}()
 	if response.Status < 200 || response.Status >= 300 {
 		return nil, HTTPFailure(response.Status, response.Header, fmt.Sprintf("GitHub API request failed (%d) for %s", response.Status, rawURL), client.now())
 	}
-	body, err := ReadPayload(response, guard.MaxPayloadBytes, ReadPayloadOptions{})
+	body, err := ReadPayload(response, maxReleaseListBytes, ReadPayloadOptions{})
+	handedOff = true
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, &UpstreamUnavailableError{
+				Message:  fmt.Sprintf("GitHub API request timed out for %s", rawURL),
+				Evidence: map[string]string{"reason": "timeout"},
+			}
+		}
 		return nil, err
 	}
 	return parseJSONBytes(body)

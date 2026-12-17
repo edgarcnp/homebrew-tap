@@ -3,12 +3,30 @@ package artifact
 import (
 	"encoding/base64"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
+
+type trackingBody struct {
+	io.Reader
+	closed bool
+}
+
+func (b *trackingBody) Close() error {
+	b.closed = true
+	return nil
+}
+
+func trackingResponse(rawURL string, status int, body string) (*FetchResponse, *trackingBody) {
+	response := responseForURL(rawURL, status, nil)
+	tracker := &trackingBody{Reader: strings.NewReader(body)}
+	response.Body = tracker
+	return response, tracker
+}
 
 func TestVerifyPayload(t *testing.T) {
 	payload := []byte("payload")
@@ -117,6 +135,74 @@ func TestFetchVerifiedContentLengthCap(t *testing.T) {
 	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || !strings.Contains(err.Error(), "too large") {
 		t.Errorf("content-length error = %v", err)
+	}
+}
+
+func TestFetchVerifiedClosesBodyOnEarlyReturn(t *testing.T) {
+	cases := []struct {
+		name     string
+		response func() (*FetchResponse, *trackingBody)
+		options  FetchVerifiedOptions
+	}{
+		{
+			name: "non-2xx",
+			response: func() (*FetchResponse, *trackingBody) {
+				return trackingResponse("https://example.test/asset", 503, "nope")
+			},
+			options: FetchVerifiedOptions{AllowedHosts: []string{"example.test"}, Label: "Asset"},
+		},
+		{
+			name: "non-https",
+			response: func() (*FetchResponse, *trackingBody) {
+				return trackingResponse("http://127.0.0.1/asset", 200, "payload")
+			},
+			options: FetchVerifiedOptions{AllowedHosts: []string{"example.test"}, Label: "Asset"},
+		},
+		{
+			name: "off-host",
+			response: func() (*FetchResponse, *trackingBody) {
+				return trackingResponse("https://evil.example/asset", 200, "payload")
+			},
+			options: FetchVerifiedOptions{AllowedHosts: []string{"example.test"}, Label: "Asset"},
+		},
+		{
+			name: "content-length",
+			response: func() (*FetchResponse, *trackingBody) {
+				response, tracker := trackingResponse("https://example.test/asset", 200, "payload")
+				response.Header.Set("Content-Length", "999999")
+				return response, tracker
+			},
+			options: FetchVerifiedOptions{AllowedHosts: []string{"example.test"}, Label: "Asset", MaxBytes: 10},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			response, tracker := tc.response()
+			client := &Client{
+				Fetch: func(string, FetchOptions) (*FetchResponse, error) { return response, nil },
+				Now:   func() time.Time { return time.Unix(0, 0) },
+			}
+			if _, err := FetchVerified(client, "https://example.test/asset", tc.options); err == nil {
+				t.Fatal("expected an error")
+			}
+			if !tracker.closed {
+				t.Error("response body was not closed")
+			}
+		})
+	}
+}
+
+func TestGitHubAPIFetchClosesBodyOnFailure(t *testing.T) {
+	response, tracker := trackingResponse("https://api.github.com/repos/owner/repo/releases?per_page=100", 500, "boom")
+	client := &Client{
+		Fetch: func(string, FetchOptions) (*FetchResponse, error) { return response, nil },
+		Now:   func() time.Time { return time.Unix(0, 0) },
+	}
+	if _, err := githubAPIFetch(client, "https://api.github.com/repos/owner/repo/releases?per_page=100", ""); err == nil {
+		t.Fatal("expected an error")
+	}
+	if !tracker.closed {
+		t.Error("response body was not closed")
 	}
 }
 

@@ -54,10 +54,30 @@ func FetchVerified(client *Client, rawURL string, options FetchVerifiedOptions) 
 	if hostLabel == "" {
 		hostLabel = "download"
 	}
-	response, err := client.fetcher()(rawURL, FetchOptions{Redirect: redirect, Timeout: timeout})
+	initialURL, err := url.Parse(rawURL)
+	if err != nil {
+		return FetchedPayload{}, &guard.GuardViolationError{
+			Message: fmt.Sprintf("%s has an invalid URL: %s", options.Label, rawURL),
+		}
+	}
+	if err := validateFetchURL(initialURL, FetchOptions{AllowedHosts: options.AllowedHosts, HostLabel: hostLabel}); err != nil {
+		return FetchedPayload{}, err
+	}
+	response, err := client.fetcher()(rawURL, FetchOptions{
+		Redirect:     redirect,
+		Timeout:      timeout,
+		AllowedHosts: options.AllowedHosts,
+		HostLabel:    hostLabel,
+	})
 	if err != nil {
 		return FetchedPayload{}, err
 	}
+	handedOff := false
+	defer func() {
+		if !handedOff && response != nil && response.Body != nil {
+			_ = response.Body.Close()
+		}
+	}()
 	if response.Status < 200 || response.Status >= 300 {
 		return FetchedPayload{}, HTTPFailure(
 			response.Status,
@@ -89,6 +109,7 @@ func FetchVerified(client *Client, rawURL string, options FetchVerifiedOptions) 
 		}
 	}
 	body, err := ReadPayload(response, maxBytes, ReadPayloadOptions{})
+	handedOff = true
 	if err != nil {
 		return FetchedPayload{}, err
 	}

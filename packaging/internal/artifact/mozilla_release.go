@@ -54,6 +54,7 @@ func runExternal(timeout time.Duration, name string, args []string, stdin []byte
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = guard.TokenFreeEnv(os.Environ())
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
@@ -184,6 +185,9 @@ func VerifyDetachedSignature(dataPath, signaturePath, keyPath, expectedFingerpri
 
 // ResolveWithMozillaRelease resolves a signed Mozilla release artifact.
 func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaReleaseArtifact, request ResolveRequest) (ResolveOutcome, error) {
+	if err := guard.Matches(request.RequestedVersion, guard.DebVersion, "requested version"); err != nil {
+		return ResolveOutcome{}, err
+	}
 	if err := guard.PackageName(artifact.PackageName, "package name"); err != nil {
 		return ResolveOutcome{}, err
 	}
@@ -254,16 +258,22 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 	if strings.HasSuffix(parsedURL.Path, ".tar.xz") {
 		extension = ".tar.xz"
 	}
-	payloadPath := filepath.Join(output.OutputDir, fmt.Sprintf("%s_%s_%s%s", artifact.PackageName, request.RequestedVersion, request.Architecture, extension))
-	signaturePath := filepath.Join(output.OutputDir, fmt.Sprintf("%s_%s_%s.sig", artifact.PackageName, request.RequestedVersion, request.Architecture))
-	if err := fsutil.WriteFileAtomic(signaturePath, signatureFetched.Bytes, 0o600); err != nil {
+	verifyDir, err := os.MkdirTemp(output.OutputDir, ".verify-*")
+	if err != nil {
 		return ResolveOutcome{}, err
 	}
-	if err := fsutil.WriteFileAtomic(payloadPath, payloadFetched.Bytes, 0o600); err != nil {
+	defer os.RemoveAll(verifyDir)
+	payloadName := fmt.Sprintf("%s_%s_%s%s", artifact.PackageName, request.RequestedVersion, request.Architecture, extension)
+	signatureName := fmt.Sprintf("%s_%s_%s.sig", artifact.PackageName, request.RequestedVersion, request.Architecture)
+	verifyPayloadPath := filepath.Join(verifyDir, payloadName)
+	verifySignaturePath := filepath.Join(verifyDir, signatureName)
+	if err := fsutil.WriteFileAtomic(verifySignaturePath, signatureFetched.Bytes, 0o600); err != nil {
 		return ResolveOutcome{}, err
 	}
-	verifyErr := VerifyDetachedSignature(payloadPath, signaturePath, keyPath, artifact.Fingerprint, output.OutputDir)
-	_ = os.Remove(signaturePath)
+	if err := fsutil.WriteFileAtomic(verifyPayloadPath, payloadFetched.Bytes, 0o600); err != nil {
+		return ResolveOutcome{}, err
+	}
+	verifyErr := VerifyDetachedSignature(verifyPayloadPath, verifySignaturePath, keyPath, artifact.Fingerprint, verifyDir)
 	if verifyErr != nil {
 		var signatureErr *SignatureVerificationError
 		if errors.As(verifyErr, &signatureErr) {
@@ -279,10 +289,13 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 	if _, err := guard.Sha256Hex(sha256, "release tarball sha256"); err != nil {
 		return ResolveOutcome{}, err
 	}
-	packagePath := &payloadPath
-	if request.MetadataOnly {
-		_ = os.Remove(payloadPath)
-		packagePath = nil
+	var packagePath *string
+	if !request.MetadataOnly {
+		payloadPath := filepath.Join(output.OutputDir, payloadName)
+		if err := os.Rename(verifyPayloadPath, payloadPath); err != nil {
+			return ResolveOutcome{}, err
+		}
+		packagePath = &payloadPath
 	}
 	md := makeMetadata(
 		artifact.PackageName,

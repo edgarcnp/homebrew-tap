@@ -29,9 +29,31 @@ const DefaultBodyIdleTimeout = 60 * time.Second
 
 // FetchOptions configures one transport attempt.
 type FetchOptions struct {
-	Headers  map[string]string
-	Redirect string
-	Timeout  time.Duration
+	Headers      map[string]string
+	Redirect     string
+	Timeout      time.Duration
+	AllowedHosts []string
+	HostLabel    string
+	Context      context.Context
+}
+
+func validateFetchURL(target *url.URL, options FetchOptions) error {
+	label := options.HostLabel
+	if label == "" {
+		label = "download"
+	}
+	if target == nil || target.Scheme != "https" {
+		scheme := ""
+		raw := ""
+		if target != nil {
+			scheme = target.Scheme
+			raw = target.String()
+		}
+		return &guard.GuardViolationError{
+			Message: fmt.Sprintf("%s non-HTTPS URL (%s:) for %s", label, scheme, raw),
+		}
+	}
+	return guard.HostAllowed(target, options.AllowedHosts, label)
 }
 
 // FetchResponse is the subset of an HTTP response the resolvers use.
@@ -74,11 +96,20 @@ func (c *Client) now() time.Time {
 // dispatcher. timeout bounds the wait for response headers only; body reads are
 // guarded by ReadPayload's idle timeout.
 func FetchOnce(rawURL string, options FetchOptions) (*FetchResponse, error) {
-	request, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	ctx := options.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, &UpstreamUnavailableError{
 			Message:  fmt.Sprintf("Request to %s failed: %s", rawURL, err.Error()),
 			Evidence: map[string]string{"reason": "network"},
+		}
+	}
+	if len(options.AllowedHosts) > 0 {
+		if err := validateFetchURL(request.URL, options); err != nil {
+			return nil, err
 		}
 	}
 	for key, value := range options.Headers {
@@ -103,9 +134,22 @@ func FetchOnce(rawURL string, options FetchOptions) (*FetchResponse, error) {
 		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		}
+	default:
+		if len(options.AllowedHosts) > 0 {
+			client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 10 {
+					return fmt.Errorf("stopped after 10 redirects")
+				}
+				return validateFetchURL(req.URL, options)
+			}
+		}
 	}
 	response, err := client.Do(request)
 	if err != nil {
+		var guardErr *guard.GuardViolationError
+		if errors.As(err, &guardErr) {
+			return nil, guardErr
+		}
 		reason := "network"
 		var netErr net.Error
 		if errors.As(err, &netErr) && netErr.Timeout() {
