@@ -132,19 +132,6 @@
   ],
   "packageRules": [
     {
-      "description": "The TypeScript stack is retired in Phase 5; stop updating its pins while the tests still run",
-      "matchManagers": [
-        "npm"
-      ],
-      "matchPackageNames": [
-        "bun",
-        "zod",
-        "typescript",
-        "@types/bun"
-      ],
-      "enabled": false
-    },
-    {
       "description": "Actions are SHA-pinned; one grouped PR keeps the review small",
       "matchManagers": [
         "github-actions"

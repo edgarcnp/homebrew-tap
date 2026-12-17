@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Metadata is the document artifact resolvers emit and the shell pipeline
+// Metadata is the document artifact resolvers emit and the build pipeline
 // reads. JSON key names are part of the contract.
 type Metadata struct {
 	Package        string       `json:"package"`

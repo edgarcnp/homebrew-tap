@@ -12,26 +12,11 @@ TAP_DIR="$(brew --repository "${TAP_REPO}")"
 cd "${TAP_DIR}"
 
 echo "=== shellcheck ==="
-# globbed so a new script is covered automatically; -x follows the sourced
-# pipeline libraries from packaging/, and --enable=all turns on the optional
-# checks `brew style` runs, so they fail here before they fail in CI
+# globbed so a new script is covered automatically, and --enable=all turns
+# on the optional checks `brew style` runs, so they fail here before they fail
+# in CI
 find packaging -name '*.sh' -print0 | xargs -0 shellcheck --enable=all -x -P packaging
 echo "shellcheck: OK"
-
-echo "=== packaging dev dependencies ==="
-if [[ ! -d node_modules ]]
-then
-  bun install --frozen-lockfile --ignore-scripts
-fi
-echo "dev dependencies: OK"
-
-echo "=== typecheck ==="
-bun run typecheck
-echo "typecheck: OK"
-
-echo "=== unit tests ==="
-bun run test
-echo "unit tests: OK"
 
 echo "=== Go packaging engine ==="
 if command -v go >/dev/null 2>&1

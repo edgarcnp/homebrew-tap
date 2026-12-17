@@ -214,7 +214,7 @@ func TestFinalizeCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repoHook, err := os.ReadFile(filepath.Join(repoRoot(t), "packaging", "lib", "shell", "wayland-only.hook"))
+	repoHook, err := os.ReadFile(filepath.Join(repoRoot(t), "packaging", "internal", "build", "assets", "wayland-only.hook"))
 	if err != nil {
 		t.Fatal(err)
 	}

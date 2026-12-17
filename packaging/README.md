@@ -10,9 +10,9 @@ The packaging engine is a Go binary, `fbr`, built from `packaging/cmd/fbr` by
 `packaging/scripts/setup-fbr.sh` (which downloads the pinned toolchain through
 `packaging/scripts/install-go.sh` when Go is not already on `PATH`). The
 descriptor schema is Go types in `packaging/internal/descriptor`, and the JSON
-Schema is generated from them. Workflows and the app `build.sh` shims call the
-Go binary. The legacy TypeScript stack (`packaging/bin/fbr.ts`,
-`packaging/lib/`) stays runnable while the rewrite finishes.
+Schema is generated from them. Workflows, repository scripts and the app
+`build.sh` shims call the Go binary; there is no separate TypeScript or bash
+pipeline.
 
 ## Layout
 
@@ -23,7 +23,6 @@ packaging/
   apps/<app>/templates/    desktop entry (+ runtime hook)
   apps/<app>/assets/       pinned signing key material
   fonts/<app>/app.json     descriptor for a font app: no build, no AppDir
-  bin/fbr.ts               legacy TypeScript CLI entry point (until Phase 5)
   bin/fbr                  built Go binary (gitignored)
   cmd/fbr/main.go          Go CLI entry point
   internal/cli/            command registry and typed flag parser
@@ -42,22 +41,21 @@ packaging/
   internal/release/        release notes, prune and cleanup plans
   internal/ci/             workflow-facing plan, matrix, source, detect,
                            report and rollback logic
-  lib/                     legacy TypeScript library (until Phase 5)
-  lib/shell/               legacy bash pipeline (until Phase 5)
+  internal/scripts/        contract tests for the repository shell scripts
   builder/Dockerfile       the pinned Arch builder image
   builder/pins.json        the image refs the build workflow reads
-  tests/                   legacy TypeScript contract suite (bun test)
   scripts/                 repo tooling: install-go.sh, setup-fbr.sh,
                            check-tools.sh, check-style.sh, style.sh,
-                           install-anylinux-tools.sh, pin-builder-image.sh
+                           install-anylinux-tools.sh, pin-builder-image.sh,
+                           verify-builder-image.sh, check-desktop-entries.sh
 ```
 
 `internal/` is a library with no import-time side effects; `internal/commands`
 composes the CLI. The folders group by role, not file kind — `core/` knows
 nothing about a cask, `descriptor/` owns the `app.json` types and invariants,
 `build/` implements the descriptor-driven build steps, `artifact/` resolves
-upstream sources. Go tests live beside each package as `*_test.go`; the legacy
-TypeScript suite stays in `tests/`, mirroring `lib/`.
+upstream sources. Go tests live beside each package as `*_test.go`; the
+`internal/scripts` package holds the shell-script contract tests.
 
 `packaging/internal/descriptor/` is the single source of truth for the
 descriptor: its Go types are both the validator and the source of the JSON
@@ -583,13 +581,11 @@ grouped rules in `renovate.json` for routine bumps:
 | Dependency | Declared in | Manager |
 | --- | --- | --- |
 | Go toolchain | `packaging/scripts/install-go.sh` (`GO_VERSION`; checksums beside it) | regex custom manager (`golang-version`) |
-| `zod`, `typescript`, `@types/bun` | `package.json` | npm (disabled during the rewrite; legacy TS stack) |
 | GitHub Actions | workflow `uses:` | github-actions (SHA re-pinned) |
 | `Homebrew/actions` | workflow `uses:` (SHA plus CalVer comment) | regex custom manager (the built-in manager truncates the four-part CalVer tag) |
 | Container images | workflow `container:`, including the nested matrix image, and the builder Dockerfile's `FROM` | docker (regex for the matrix) |
 | Builder image (`fbr-builder-base`) | `packaging/builder/pins.json` | pinned by the builder workflow's `pin` job, not Renovate |
 | Runner labels | `runs-on:`, and the labels the build matrix bakes in | github-runners (regex for `packaging/internal/ci/matrix.go`) |
-| Bun version | `packageManager`, `bun-version:` | pinned by hand during the rewrite (legacy TS tests until Phase 5) |
 | actionlint, pkgforge `appimagetool` | workflow (actionlint), builder Dockerfile (appimagetool) | regex custom managers |
 | `quick-sharun`, `get-debloated-pkgs` | `install-anylinux-tools.sh` | git-refs custom manager |
 
@@ -618,8 +614,7 @@ updated in the same PR: `actionlint` and pkgforge `appimagetool` are
 downloaded from a URL addressed by the version Renovate bumps, so a version PR
 needs no hand-edited pin — both trust whatever GitHub serves over HTTPS
 (pkgforge publishes only b3sum sidecars, served from the same release as the
-binary, so they would add no trust). The legacy TypeScript pins are disabled
-in `renovate.json` while the rewrite finishes.
+binary, so they would add no trust).
 
 ## Production gate
 
@@ -639,8 +634,8 @@ artifact/payload family with `publish: false` and `force_build: true`:
 It creates no release and changes no cask. For a focused app check, dispatch
 **Build AppImages** with that app, `publish: false`, `force_build: true`
 (e.g. `wfhelper`). The test workflow also runs on the main push (including
-`brew audit` and the production-dependency CLI job); after both pass, run one
-real dispatch so publish and pin-cask are exercised.
+`brew audit` and `check-tools.sh`); after both pass, run one real dispatch so
+publish and pin-cask are exercised.
 
 ## Release cleanup
 
@@ -664,24 +659,19 @@ change is on `main`; a dry run is the default.
 The Go suite runs with `go test ./...` (from `packaging/`) and lives beside
 the packages it covers as `*_test.go`. It covers the CLI contract, descriptors
 and schema, artifact resolution and verification, the build stages, casks,
-gates, reports, retry plans, releases and the `internal/ci` workflow logic.
-`gofmt -l .` and `go vet ./...` are part of the same gate. The push/PR
-workflow's `go-engine` job installs the pinned toolchain through
-`install-go.sh` and runs all three plus `go build ./cmd/fbr`.
+gates, reports, retry plans, releases, the `internal/ci` workflow and action
+contracts, and the `internal/scripts` shell-script contracts (those build
+`fbr` in `TestMain` and need `bash` and `jq`). `gofmt -l .` and
+`go vet ./...` are part of the same gate. The push/PR workflow's
+`go-engine` job installs the pinned toolchain through `install-go.sh` and
+runs all three plus `go build ./cmd/fbr`. The signature tests need
+`gpg`/`gpgv` (the `gnupg` package).
 
 `packaging/scripts/check-tools.sh` builds `packaging/bin/fbr` on demand and
 runs `fbr check --all`: every descriptor, its CI projection, the JSON Schema
-export and every cask, without a build. The legacy TypeScript suite stays in
-`packaging/tests/` during the rewrite and runs under `bun test` (Bun's runner
-over `node:test`; no test dependencies); it covers the remaining contract
-tests and workflow projections, and `bun run parity:go` compares the Go CLI
-against the TypeScript CLI on the parity fixtures. The signature tests need
-`gpg`/`gpgv` (the `gnupg` package).
+export and every cask, without a build.
 
-`bun run typecheck` runs `tsc --noEmit` (strict) over the legacy TypeScript.
-`bun run style` runs `packaging/scripts/style.sh` on its own — `brew style`
-over the authored Ruby, shell and workflow files, explicitly excluding
-`node_modules` — the fast subset to run before every commit and push.
-`scripts/check-style.sh` runs the full local gate — shellcheck, the legacy
-TypeScript checks, the Go gates when `go` is on `PATH`, `check-tools.sh`,
-brew style/audit and actionlint — the same set CI runs per PR and main push.
+`packaging/scripts/style.sh` runs `brew style` over the authored Ruby, shell
+and workflow files. `scripts/check-style.sh` runs the full local gate —
+shellcheck, the Go gates when `go` is on `PATH`, `check-tools.sh`, brew
+style/audit and actionlint — the same set CI runs per PR and main push.

@@ -8,8 +8,8 @@ import (
 )
 
 // EnvMap is an ordered string map for descriptor env records. Order follows
-// the descriptor JSON so rendered .env files and descriptor output match the
-// TypeScript toolchain.
+// the descriptor JSON so rendered .env files and descriptor output stay
+// stable.
 type EnvMap struct {
 	keys   []string
 	values map[string]string

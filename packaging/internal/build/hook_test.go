@@ -7,16 +7,6 @@ import (
 	"testing"
 )
 
-func TestEmbeddedWaylandHookMatchesRepoFile(t *testing.T) {
-	repoHook, err := os.ReadFile(filepath.Join("..", "..", "lib", "shell", "wayland-only.hook"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(WaylandOnlyHook) != string(repoHook) {
-		t.Error("embedded wayland-only.hook differs from packaging/lib/shell/wayland-only.hook")
-	}
-}
-
 func TestFinalizeAppEmbeddedInstallsWaylandHook(t *testing.T) {
 	appDir := t.TempDir()
 	appsDir := t.TempDir()

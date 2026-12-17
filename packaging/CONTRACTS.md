@@ -1,11 +1,10 @@
-# Packaging contracts — Go migration ledger
+# Packaging contracts
 
-> Status: initialized 2026-12-17 for Phase 0 of the Go rewrite. This file is
-> the frozen contract ledger while the TypeScript CLI, bash pipeline and
-> workflow-embedded logic stay runnable alongside the Go binary. If this ledger
-> and the current implementation disagree before cutover, the implementation is
-> the current behavior and the ledger is corrected; any intentional contract
-> change updates this file in the same change.
+> Status: the Go engine is the implementation; this file records the external
+> contracts the CLI, build pipeline, records and workflows preserve. If this
+> ledger and the implementation disagree, the implementation is the current
+> behavior and the ledger is corrected; any intentional contract change updates
+> this file in the same change.
 
 ## 1. CLI surface
 
@@ -84,8 +83,8 @@ fallback.
 
 ### Failure-code table
 
-The single policy table (`packaging/internal/report`; `packaging/lib/pipeline/report.ts`
-mirrors it during the rewrite) is copied onto each record by `report`: code,
+The single policy table (`packaging/internal/report`) is copied onto each
+record by `report`: code,
 `class`, `retryable`, and `retry_after_seconds` (null unless set). The API
 ignores these CI verdict fields; `retry-plan` reads them.
 
@@ -162,11 +161,11 @@ exception. Golden fixture: `packaging/testdata/contract/failure-fragment.json`
 
 ### 3.4 Descriptor
 
-- The descriptor schema's authoritative shape is the Go model to be ported from
-  `packaging/lib/descriptor/` (Zod schema + semantic pass). The captured
-  current JSON Schema is `packaging/testdata/contract/descriptor-schema.json`;
-  Go must preserve validation behavior over the current app/font corpus and
-  negative fixtures, not necessarily byte-identical rendered JSON Schema.
+- The descriptor schema's authoritative shape is the Go model in
+  `packaging/internal/descriptor/` (types, validation and semantic pass). The
+  captured JSON Schema is `packaging/testdata/contract/descriptor-schema.json`;
+  validation behavior over the current app/font corpus and negative fixtures is
+  part of the contract.
 - Directory is the kind: `packaging/apps/<app>/app.json` is `appimage`,
   `packaging/fonts/<app>/app.json` is `font`; id/cask/directory match and
   unknown fields are rejected. Defaults applied on load are visible in
@@ -200,30 +199,26 @@ exception. Golden fixture: `packaging/testdata/contract/failure-fragment.json`
 
 ## 4. Build pipeline interface
 
-Entry points and shell stage contract currently in
-`packaging/lib/shell/`:
+Entry points and stage contract:
 
 - Manual/local: `packaging/apps/<app>/build.sh` (shim) executes the Go
   binary `${FBR_BIN:-<tap>/packaging/bin/fbr} build --app <app-id>` and
-  fails clearly when that binary is missing; the legacy shell pipeline
-  `packaging/lib/shell/build-appimage.sh <app-id>` stays directly runnable
-  until Phase 5. Build the binary with `packaging/scripts/setup-fbr.sh`.
-  Descriptor `sourceDir` is `packaging/apps/<app>` and `buildCommand` is
-  `./build.sh`. CI runs `bash -c "$BUILD_COMMAND"` from `sourceDir`.
+  fails clearly when that binary is missing. Build the binary with
+  `packaging/scripts/setup-fbr.sh`. Descriptor `sourceDir` is
+  `packaging/apps/<app>` and `buildCommand` is `./build.sh`. CI runs
+  `bash -c "$BUILD_COMMAND"` from `sourceDir`.
 - Go pipeline command: `fbr build --app <app-id> [--repo <root>]
-  [--failure-out <path>]`. It runs the same stage order as the shell
-  pipeline, embeds the Wayland-only hook from
+  [--failure-out <path>]`. It embeds the Wayland-only hook from
   `packaging/internal/build/assets/wayland-only.hook`, keeps child
   environments token-free, and maps build failures to
   `ARTIFACT_MISSING`, `SMOKE_FAILED` and `MISSING_PAYLOAD_LIB`
   fragments (exit 1) alongside the existing classified codes.
-- Stage order: `@pipeline_init` (load/validate descriptor, arch, dirs, guards)
-  → `pipeline_resolve` (writes `metadata.json`; pins `PACKAGE_VERSION`)
-  → `pipeline_drop_github_token` → `pipeline_extract` →
-  `pipeline_stage` → `pipeline_neutralize` →
-  `pipeline_render_desktop` → `pipeline_install_icon` → `pipeline_pack`
+- Stage order: init (load/validate descriptor, arch, dirs, guards)
+  → resolve (writes `metadata.json`; pins `PACKAGE_VERSION`)
+  → extract → stage → neutralize → render desktop → install icon → pack
   (quick-sharun, sidecar reconciliation, host helpers, libexec shim,
   `finalize`, appDirLinks, appimagetool, desktop-name gate, smoke gate).
+  The resolver token is never passed to child processes.
 - Output AppImage naming: `<package>-<version>-<appimage_arch>.AppImage`
   (`dist/` by default; `DIST_DIR_OVERRIDE` overrides). Per-arch packaging:
   AppImage arch `x86_64` for amd64, `aarch64` for arm64.
@@ -239,23 +234,22 @@ Environment contract consumed by the pipeline/workflows:
 | `FBR_FAILURE_OUT` | Fragment path forwarded through resolve/neutralize/build failures; `fbr build` uses it when `--failure-out` is absent. |
 | `FBR_BIN` | Go `fbr` binary path for the app `build.sh` shims; defaults to `<tap>/packaging/bin/fbr`. |
 | `FBR_REPO_ROOT` | Tap checkout root; workflows set it in `setup-packaging` so `fbr` resolves descriptors from a `source/` working directory too. |
-| `FBR_ENTRY` | Legacy path to the fbr CLI entry point (TS until Phase 5). |
-| `WORK_DIR_OVERRIDE`, `DIST_DIR_OVERRIDE`, `APPIMAGE_APPDIR_OVERRIDE` | Absolute path overrides validated by the shell pipeline. |
+| `WORK_DIR_OVERRIDE`, `DIST_DIR_OVERRIDE`, `APPIMAGE_APPDIR_OVERRIDE` | Absolute path overrides validated by the build workspace. |
 | `APPIMAGETOOL` | Path to pkgforge uruntime appimagetool. |
 | `SMOKE_TIMEOUT` (default 20 s), `SMOKE_DEFUNCT_SECONDS` (default 3 s), `SMOKE_IGNORE_DEFUNCT` | Smoke-gate timeouts and ignored defunct process names (descriptor `smoke.ignoreDefunct`). |
 
-External tools today: bash, jq, bun (all three removed from the pipeline by
-the Go engine), `dpkg-deb`, `tar`, `unzip`, `gpg`/`gpgv`, `quick-sharun` and
-`get-debloated-pkgs` (pinned in `install-anylinux-tools.sh`), `APPIMAGETOOL`,
-`weston`, `xvfb-run`, plus standard POSIX/GNU file tools replaced by Go
-equivalents. The Go engine keeps external commands argument-driven with
-explicit environments and timeouts.
+External tools the build pipeline invokes: `dpkg-deb`, `tar`, `unzip`,
+`gpg`/`gpgv`, `quick-sharun` and `get-debloated-pkgs` (pinned in
+`install-anylinux-tools.sh`), `APPIMAGETOOL`, `weston`, `xvfb-run`. The
+repository shell scripts use `bash` and `jq` for CI helpers such as
+`check-desktop-entries.sh`. The Go engine keeps external commands
+argument-driven with explicit environments and timeouts.
 
-**Repo-root resolution (new Go-binary contract):**
+**Repo-root resolution:**
 `--repo` > `FBR_REPO_ROOT` > walk up from the working directory to a
 directory containing `packaging/apps` and `Casks` > error. An installed
-binary cannot anchor paths from its source location the way the TS CLI did;
-callers (CI, shims, local docs) pass/export the repo root explicitly.
+binary cannot anchor paths from its source location; callers (CI, shims,
+local docs) pass/export the repo root explicitly.
 
 ## 5. API and workflow-facing contracts
 
@@ -276,11 +270,10 @@ callers (CI, shims, local docs) pass/export the repo root explicitly.
   `run-report-<app>` artifact; `retry-plan` reads verdict fields off it.
   The API owns readiness and re-asks after a not-ready skip; CI retry budget
   lives in Go (`MAX_ATTEMPTS=2`).
-- Workflow-internal artifact names/step structure may change in Phase 4 when
-  logic moves into typed Go `ci` commands; the API/OIDC/wire contracts above
-  do not.
+- Workflow-internal artifact names/step structure may change; the
+  API/OIDC/wire contracts above do not.
 
-## 6. Security invariants (must survive the port with tests)
+## 6. Security invariants (covered by tests)
 
 - Download protocol/host allow-list (final URL and every redirect hop in the
   Go client), HTTPS-only, HTTPS URL validation on metadata/repository refs.

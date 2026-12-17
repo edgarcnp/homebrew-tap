@@ -44,10 +44,9 @@ for a font), never a forked script.
   validation. `fbr list-apps --kind appimage` is what the build matrix and the
   dispatch plan read, and the API's discovery scans `packaging/apps/` only, so
   a font is not something it can dispatch.
-- The legacy TypeScript stack (`packaging/bin/fbr.ts`, `packaging/lib/`) stays
-  runnable and tested during the rewrite; workflows no longer call it, and
-  Phase 5 removes it. `zod` is its runtime dependency; `typescript` and
-  `@types/bun` are dev-only.
+- The packaging engine is Go end to end; repository shell scripts are limited
+  to the app `build.sh` shims and CI helpers. Go tests live beside their
+  packages, including contract tests for the workflows and shell scripts.
 - Cask versions and checksums are produced by this pipeline, never by hand.
 
 ## Layout
@@ -59,24 +58,20 @@ for a font), never a forked script.
 | `packaging/fonts/<app>/` | `app.json` descriptor for a font app: no shim, no templates, nothing to build |
 | `packaging/cmd/fbr/`, `packaging/internal/` | Go CLI entry point and library: `cli`, `commands`, `core`, `descriptor`, `artifact`, `build`, `cask`, `gate`, `report`, `retry`, `release`, `ci` |
 | `packaging/bin/fbr` | built Go binary (gitignored; `packaging/scripts/setup-fbr.sh` writes it) |
-| `packaging/lib/` | legacy TypeScript library and bash pipeline (until Phase 5) |
 | `packaging/builder/` | the pinned builder image: `Dockerfile`, `pins.json` (the ref the build job reads) |
-| `packaging/tests/` | legacy TypeScript suite; Go tests live beside their packages |
-| `packaging/scripts/` | repo tooling: `setup-fbr.sh`, `install-go.sh`, `check-tools.sh`, `check-style.sh`, `style.sh`, `install-anylinux-tools.sh`, `pin-builder-image.sh` |
+| `packaging/scripts/` | repo tooling: `setup-fbr.sh`, `install-go.sh`, `check-tools.sh`, `check-style.sh`, `style.sh`, `install-anylinux-tools.sh`, `pin-builder-image.sh`, `verify-builder-image.sh`, `check-desktop-entries.sh` |
 | `.github/workflows/`, `.github/actions/` | build, publish, dispatch, tests, cask pinning (`setup-packaging`, `import-gpg`, `update-cask`, `deliver-report`) |
 | `dist/` | build output, gitignored |
 
 ## Prerequisites
 
-- `bun` 1.4.5 (the version CI pins, for the legacy TypeScript suite),
-  `shellcheck`, `gnupg` (`gpg`/`gpgv` for the Mozilla detached-signature
-  tests), and a Homebrew install for `brew style` and `brew audit`.
+- `shellcheck`, `gnupg` (`gpg`/`gpgv` for the Mozilla detached-signature
+  tests), `jq` (for `check-desktop-entries.sh` and the shell-script tests),
+  and a Homebrew install for `brew style` and `brew audit`.
 - Go 1.27.5 (pinned by `packaging/scripts/install-go.sh`; `setup-fbr.sh`
   downloads it when no matching `go` is on `PATH`). Build the CLI with
   `packaging/scripts/setup-fbr.sh .` — it writes `packaging/bin/fbr`, which
   workflows and the app `build.sh` shims call.
-- JS dependencies for the legacy TypeScript stack:
-  `bun install --frozen-lockfile --ignore-scripts`.
 - A *local AppImage build* additionally needs an Arch Linux system or the
   pkgforge container, plus `dpkg-deb`, `gpg`/`gpgv`, `quick-sharun` on
   `PATH`, `weston`/`xvfb-run` for the smoke gate and `APPIMAGETOOL` pointing
@@ -92,11 +87,8 @@ failure to CI.
 ```sh
 packaging/scripts/setup-fbr.sh .                # build Go fbr (downloads pinned Go if needed)
 (cd packaging && test -z "$(gofmt -l .)" && go vet ./... && go test ./...)
-bun install --frozen-lockfile --ignore-scripts  # once, legacy TypeScript tests
-bun run typecheck                               # tsc --noEmit, strict (legacy TS)
-bun run test                                    # legacy TS unit suite
 packaging/scripts/check-tools.sh                # fbr check --all: descriptors, schema and casks
-bun run style                                   # brew style over authored files (excludes node_modules)
+packaging/scripts/style.sh                      # brew style over authored files
 packaging/scripts/check-style.sh                # everything above plus brew audit per cask
 ```
 
@@ -111,8 +103,7 @@ installed as a pre-push hook:
 ln -sf ../../packaging/scripts/check-style.sh .git/hooks/pre-push
 ```
 
-Take commands from this file, `package.json`, or the workflows — not from
-memory or habit.
+Take commands from this file or the workflows — not from memory or habit.
 
 ### Shell specifics
 
@@ -120,11 +111,11 @@ memory or habit.
   re-wraps `then`/`do` onto their own line, so write `if ...` newline `then`.
   Running `shfmt -w` directly collapses them and fights the same check.
 - shfmt wants no space after a redirect: `>"${file}"`, not `> "${file}"`.
-- `shellcheck` runs with `-x -P packaging` so the sourced libraries resolve.
+- `shellcheck` runs with `-x -P packaging`.
 - 2-space indent, LF, final newline, no trailing whitespace (`.editorconfig`;
   markdown is exempt from trailing-whitespace trimming).
 
-### Go, TypeScript and tests
+### Go and tests
 
 - The Go CLI rejects unknown or duplicate flags with exit 2 rather than
   ignoring them. Go tests use the standard `testing` package, live beside their
@@ -132,9 +123,9 @@ memory or habit.
   local `127.0.0.1` server and every other URL in the tests is a string
   fixture. Do not add a test that reaches the real network. `gofmt -l .` must
   be empty and `go vet ./...` clean.
-- The legacy TypeScript stack keeps strict `tsc --noEmit` (TypeScript 6 + Zod)
-  and its Bun runner (`bun test` over `node:test`) suite in
-  `packaging/tests/` until Phase 5 removes it.
+- Workflow and shell-script contract tests live in `packaging/internal/ci`
+  and `packaging/internal/scripts`. They scan the workflows and scripts for
+  the contract shapes and run the shell scripts against temporary fixtures.
 - Cover the failure path, not only the happy path. Classified failures exit 3
   (upstream unavailable), 4 (guard), 5 (checksum), 6 (updater residue), 7
   (upstream conflict) and write a `--failure-out` fragment; everything else
@@ -180,7 +171,6 @@ memory or habit.
   `appimagetool` versions, the Go version and checksums in `install-go.sh`,
   and the digests in `install-anylinux-tools.sh` are Renovate's. Do not re-pin
   or tidy them.
-- **`bun.lock`** — changes only alongside a deliberate dependency change.
 - **Run-record delivery over OIDC** — a dispatched run posts `accepted` (from
   the `plan` job in `build.yml`), then one final `succeeded`/`failed`/`skipped`
   (from the `report` job in `build-appimage.yml`), to
@@ -206,7 +196,7 @@ memory or habit.
 
 | Workflow | What it does |
 | --- | --- |
-| `tests.yml` (`brew test-bot`) | push/PR gate: Go gates (`gofmt`, `go vet`, `go test`, `go build`), legacy TypeScript typecheck/tests, `fbr check --all`, shellcheck, actionlint, `brew style`/`audit`, tap syntax |
+| `tests.yml` (`brew test-bot`) | push/PR gate: Go gates (`gofmt`, `go vet`, `go test`, `go build`), `fbr check --all`, shellcheck, actionlint, `brew style`/`audit`, tap syntax |
 | `pipeline-smoke.yml` | manual build-only gate: one app per artifact/payload family, no release or cask changes |
 | `cleanup.yml` | manual, dry-run-first deletion of releases outside every current AppImage tag prefix, with their assets and tags |
 | `build.yml` | build one app or all of them; the app list comes from the AppImage descriptors (`fbr ci plan-apps`) |
