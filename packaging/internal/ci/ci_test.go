@@ -13,15 +13,12 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/gate"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
 func testRepo(t *testing.T) core.Repo {
 	t.Helper()
-	root, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return core.Repo{Root: root}
+	return core.Repo{Root: testutil.RepoRoot(t)}
 }
 
 func TestPlanApps(t *testing.T) {

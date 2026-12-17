@@ -1,4 +1,4 @@
-package ci
+package contract
 
 import (
 	"io/fs"
@@ -11,6 +11,7 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
 func readContractFile(t *testing.T, root, rel string) string {
@@ -106,7 +107,7 @@ func captureAll(sources []contractSource, pattern string) []string {
 }
 
 func TestWorkflowFailureSites(t *testing.T) {
-	root := testRepo(t).Root
+	root := testutil.RepoRoot(t)
 	sources := emittingSources(t, root)
 	workflows := []contractSource{}
 	for _, source := range sources {
@@ -188,7 +189,7 @@ func TestWorkflowFailureSites(t *testing.T) {
 }
 
 func TestFragmentPickupContract(t *testing.T) {
-	root := testRepo(t).Root
+	root := testutil.RepoRoot(t)
 	workflow := readContractFile(t, root, ".github/workflows/build-appimage.yml")
 	body := workflowStepBody(t, workflow, "Write the run record")
 	for _, want := range []string{
@@ -221,7 +222,7 @@ func TestFragmentPickupContract(t *testing.T) {
 }
 
 func TestRecordDeliveryContract(t *testing.T) {
-	root := testRepo(t).Root
+	root := testutil.RepoRoot(t)
 	action := readContractFile(t, root, ".github/actions/deliver-report/action.yml")
 	mustMatch := func(label, pattern, text string) {
 		t.Helper()
@@ -328,7 +329,7 @@ func TestRecordDeliveryContract(t *testing.T) {
 }
 
 func TestGPGSigningIdentityContract(t *testing.T) {
-	root := testRepo(t).Root
+	root := testutil.RepoRoot(t)
 	action := readContractFile(t, root, ".github/actions/import-gpg/action.yml")
 	if !regexp.MustCompile(`GPG_PRIVATE_KEY: \$\{\{ inputs\.gpg_private_key \}\}`).MatchString(action) {
 		t.Error("import-gpg must pass the key through env")
@@ -367,7 +368,7 @@ func TestGPGSigningIdentityContract(t *testing.T) {
 }
 
 func TestBuildWorkflowContract(t *testing.T) {
-	root := testRepo(t).Root
+	root := testutil.RepoRoot(t)
 	workflow := readContractFile(t, root, ".github/workflows/build-appimage.yml")
 	entry := readContractFile(t, root, ".github/workflows/build.yml")
 	setup := readContractFile(t, root, ".github/actions/setup-packaging/action.yml")

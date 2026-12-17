@@ -1,4 +1,4 @@
-package scripts
+package contract
 
 import (
 	"encoding/json"

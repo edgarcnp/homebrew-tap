@@ -9,15 +9,12 @@ import (
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
 func testRepoRoot(t *testing.T) string {
 	t.Helper()
-	root, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return root
+	return testutil.RepoRoot(t)
 }
 
 func TestRenderDesktopEntryEveryAppTemplate(t *testing.T) {

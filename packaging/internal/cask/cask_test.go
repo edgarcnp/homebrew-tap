@@ -9,6 +9,7 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cask"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
 const hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -16,20 +17,12 @@ const hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 func testRepo(t *testing.T) core.Repo {
 	t.Helper()
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return core.Repo{Root: root}
+	return core.Repo{Root: testutil.RepoRoot(t)}
 }
 
 func fixture(t *testing.T, name string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "testdata", "contract", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
+	return testutil.ContractFixture(t, name)
 }
 
 func TestReadEveryRealCask(t *testing.T) {

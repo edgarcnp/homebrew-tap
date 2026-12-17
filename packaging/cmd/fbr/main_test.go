@@ -6,15 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	root, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return root
+	return testutil.RepoRoot(t)
 }
 
 func TestRunNoArgs(t *testing.T) {

@@ -9,15 +9,12 @@ import (
 	"testing"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	root, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return root
+	return testutil.RepoRoot(t)
 }
 
 func runCommand(t *testing.T, args ...string) (int, string, string) {
@@ -32,11 +29,7 @@ func runCommand(t *testing.T, args ...string) (int, string, string) {
 
 func readFixture(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), "packaging", "testdata", "contract", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
+	return string(testutil.ContractFixture(t, name))
 }
 
 func TestTableListsPureCommandsInOrder(t *testing.T) {

@@ -1,4 +1,4 @@
-package scripts
+package contract
 
 import (
 	"bytes"
@@ -7,26 +7,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
 var fbrBin string
 
-func moduleRoot(t *testing.T) string {
-	t.Helper()
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return root
-}
-
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	root, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return root
+	return testutil.RepoRoot(t)
 }
 
 func TestMain(m *testing.M) {
