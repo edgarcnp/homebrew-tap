@@ -10,7 +10,7 @@ import (
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
 // WaylandHookName is the AppRun hook the tap installs.
@@ -179,11 +179,11 @@ func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeRe
 	if err != nil {
 		return err
 	}
-	parsedValue, err := jsonx.ParseOrderedJSON(data)
+	parsedValue, err := orderedjson.ParseOrderedJSON(data)
 	if err != nil {
 		return err
 	}
-	parsed, ok := parsedValue.(*jsonx.OrderedMap)
+	parsed, ok := parsedValue.(*orderedjson.OrderedMap)
 	if !ok {
 		return fmt.Errorf("%s is not a JSON object", file)
 	}
@@ -195,7 +195,7 @@ func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeRe
 		}
 	}
 	if changed {
-		encoded, err := jsonx.EncodeOrderedJSON(parsed, "\t")
+		encoded, err := orderedjson.EncodeOrderedJSON(parsed, "\t")
 		if err != nil {
 			return err
 		}

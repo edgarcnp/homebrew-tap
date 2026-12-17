@@ -1,31 +1,31 @@
-package jsonx_test
+package orderedjson_test
 
 import (
 	"encoding/json"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
 func TestMarshalJSONHelpers(t *testing.T) {
 	value := map[string]string{"key": "a<b"}
-	indented, err := jsonx.MarshalJSONIndent(value)
+	indented, err := orderedjson.MarshalJSONIndent(value)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := string(indented), "{\n  \"key\": \"a<b\"\n}\n"; got != want {
 		t.Errorf("MarshalJSONIndent = %q, want %q", got, want)
 	}
-	compact, err := jsonx.MarshalJSONCompact(value)
+	compact, err := orderedjson.MarshalJSONCompact(value)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := string(compact), "{\"key\":\"a<b\"}"; got != want {
 		t.Errorf("MarshalJSONCompact = %q, want %q", got, want)
 	}
-	ordered := jsonx.NewOrderedMap()
+	ordered := orderedjson.NewOrderedMap()
 	ordered.Set("key", "a&b<c>")
-	encodedOrdered, err := jsonx.MarshalJSONCompact(ordered)
+	encodedOrdered, err := orderedjson.MarshalJSONCompact(ordered)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestMarshalJSONHelpers(t *testing.T) {
 }
 
 func TestOrderedMapAndEncoding(t *testing.T) {
-	m := jsonx.NewOrderedMap()
+	m := orderedjson.NewOrderedMap()
 	m.Set("b", json.Number("2"))
 	m.Set("a", "x")
 	m.Set("b", json.Number("3"))
@@ -51,19 +51,19 @@ func TestOrderedMapAndEncoding(t *testing.T) {
 	}
 	m.Delete("missing")
 
-	object := jsonx.NewOrderedMap()
+	object := orderedjson.NewOrderedMap()
 	object.Set("z", json.Number("1"))
 	list := []any{true, nil, "x"}
 	object.Set("a", list)
-	object.Set("empty", jsonx.NewOrderedMap())
-	encoded, err := jsonx.MarshalJSONCompact(object)
+	object.Set("empty", orderedjson.NewOrderedMap())
+	encoded, err := orderedjson.MarshalJSONCompact(object)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := string(encoded), "{\"z\":1,\"a\":[true,null,\"x\"],\"empty\":{}}"; got != want {
 		t.Errorf("MarshalJSONCompact(OrderedMap) = %q, want %q", got, want)
 	}
-	pretty, err := jsonx.EncodeOrderedJSON(object, "\t")
+	pretty, err := orderedjson.EncodeOrderedJSON(object, "\t")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +74,11 @@ func TestOrderedMapAndEncoding(t *testing.T) {
 }
 
 func TestParseOrderedJSON(t *testing.T) {
-	parsed, err := jsonx.ParseOrderedJSON([]byte("{\"z\":1,\"a\":[true,null,\"x\"]}"))
+	parsed, err := orderedjson.ParseOrderedJSON([]byte("{\"z\":1,\"a\":[true,null,\"x\"]}"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	object, ok := parsed.(*jsonx.OrderedMap)
+	object, ok := parsed.(*orderedjson.OrderedMap)
 	if !ok {
 		t.Fatalf("parsed = %T", parsed)
 	}
@@ -86,16 +86,16 @@ func TestParseOrderedJSON(t *testing.T) {
 	if len(keys) != 2 || keys[0] != "z" || keys[1] != "a" {
 		t.Errorf("Keys = %v", keys)
 	}
-	if _, err := jsonx.ParseOrderedJSON([]byte("{} trailing")); err == nil {
+	if _, err := orderedjson.ParseOrderedJSON([]byte("{} trailing")); err == nil {
 		t.Error("trailing data should fail")
 	}
-	if _, err := jsonx.ParseOrderedJSON([]byte("{")); err == nil {
+	if _, err := orderedjson.ParseOrderedJSON([]byte("{")); err == nil {
 		t.Error("malformed JSON should fail")
 	}
 }
 
 func TestLookupPath(t *testing.T) {
-	parsed, err := jsonx.ParseOrderedJSON([]byte("{\"nested\":{\"list\":[\"zero\",{\"value\":2}]},\"nil\":null}"))
+	parsed, err := orderedjson.ParseOrderedJSON([]byte("{\"nested\":{\"list\":[\"zero\",{\"value\":2}]},\"nil\":null}"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestLookupPath(t *testing.T) {
 		{"", nil, false},
 	}
 	for _, tc := range cases {
-		got, ok := jsonx.LookupPath(parsed, tc.path)
+		got, ok := orderedjson.LookupPath(parsed, tc.path)
 		if ok != tc.wantOK || got != tc.want {
 			t.Errorf("LookupPath(%q) = %v, %v; want %v, %v", tc.path, got, ok, tc.want, tc.wantOK)
 		}

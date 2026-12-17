@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
@@ -336,7 +336,7 @@ func WriteCask(caskFile string, state State) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(caskFile, []byte(updated), 0o644)
+	return atomicfile.Write(caskFile, []byte(updated), 0o644)
 }
 
 // ExpectedCaskURL is the download URL a cask points at.

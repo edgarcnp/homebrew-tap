@@ -5,9 +5,9 @@ import (
 	"io"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/release"
 )
 
@@ -108,7 +108,7 @@ func releaseNotesCommand(stdout io.Writer) cli.Command {
 				return err
 			}
 			if output, present := flags.OptStr("output"); present {
-				if err := fsutil.WriteFileAtomic(output, []byte(notes), 0o644); err != nil {
+				if err := atomicfile.Write(output, []byte(notes), 0o644); err != nil {
 					return err
 				}
 				return nil

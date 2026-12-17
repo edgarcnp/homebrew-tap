@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
@@ -83,7 +83,7 @@ func WriteDesktopEntry(d *descriptor.AppImageDescriptor, version, appsDir, desti
 	if err != nil {
 		return err
 	}
-	if err := fsutil.WriteFileAtomic(destination, []byte(rendered), 0o644); err != nil {
+	if err := atomicfile.Write(destination, []byte(rendered), 0o644); err != nil {
 		return err
 	}
 	return os.Chmod(destination, 0o644)

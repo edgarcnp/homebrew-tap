@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/placeholder"
 )
 
 const (
@@ -142,7 +142,7 @@ func keyringFor(keyPath, outputDir string) (string, error) {
 	armored := bytes.Contains(head, []byte("BEGIN PGP PUBLIC KEY BLOCK"))
 	keyringPath := filepath.Join(outputDir, "release-key.gpg")
 	if !armored {
-		if err := fsutil.WriteFileAtomic(keyringPath, raw, 0o600); err != nil {
+		if err := atomicfile.Write(keyringPath, raw, 0o600); err != nil {
 			return "", err
 		}
 		return keyringPath, nil
@@ -155,7 +155,7 @@ func keyringFor(keyPath, outputDir string) (string, error) {
 		}
 		return "", fmt.Errorf("Could not dearmor the pinned signing key: %s", runErr.Error())
 	}
-	if err := fsutil.WriteFileAtomic(keyringPath, stdout, 0o600); err != nil {
+	if err := atomicfile.Write(keyringPath, stdout, 0o600); err != nil {
 		return "", err
 	}
 	return keyringPath, nil
@@ -211,7 +211,7 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 		"arch":          string(request.Architecture),
 		"appimage_arch": appimageArch,
 	}
-	parsedURL, err := guard.AssertHTTPSURL(template.SubstitutePlaceholders(artifact.URLTemplate, values), "release tarball URL")
+	parsedURL, err := guard.AssertHTTPSURL(placeholder.SubstitutePlaceholders(artifact.URLTemplate, values), "release tarball URL")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
@@ -221,7 +221,7 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 		"appimage_arch": appimageArch,
 		"url":           parsedURL.String(),
 	}
-	signatureURL, err := guard.AssertHTTPSURL(template.SubstitutePlaceholders(artifact.SignatureTemplate, signatureValues), "release signature URL")
+	signatureURL, err := guard.AssertHTTPSURL(placeholder.SubstitutePlaceholders(artifact.SignatureTemplate, signatureValues), "release signature URL")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
@@ -267,10 +267,10 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 	signatureName := fmt.Sprintf("%s_%s_%s.sig", artifact.PackageName, request.RequestedVersion, request.Architecture)
 	verifyPayloadPath := filepath.Join(verifyDir, payloadName)
 	verifySignaturePath := filepath.Join(verifyDir, signatureName)
-	if err := fsutil.WriteFileAtomic(verifySignaturePath, signatureFetched.Bytes, 0o600); err != nil {
+	if err := atomicfile.Write(verifySignaturePath, signatureFetched.Bytes, 0o600); err != nil {
 		return ResolveOutcome{}, err
 	}
-	if err := fsutil.WriteFileAtomic(verifyPayloadPath, payloadFetched.Bytes, 0o600); err != nil {
+	if err := atomicfile.Write(verifyPayloadPath, payloadFetched.Bytes, 0o600); err != nil {
 		return ResolveOutcome{}, err
 	}
 	verifyErr := VerifyDetachedSignature(verifyPayloadPath, verifySignaturePath, keyPath, artifact.Fingerprint, verifyDir)

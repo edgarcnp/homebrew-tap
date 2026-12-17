@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/placeholder"
 )
 
 var (
@@ -128,11 +128,11 @@ func validateArtifact(artifact *Artifact, label string, requirePlaceholder bool)
 		if err := assertMatches(a.Repository, guard.GitHubAPIRepository, label+".repository"); err != nil {
 			return err
 		}
-		if requirePlaceholder && !template.HasPlaceholder(a.AssetNameTemplate) {
+		if requirePlaceholder && !placeholder.HasPlaceholder(a.AssetNameTemplate) {
 			return failf("%s.assetNameTemplate must contain a placeholder: %s", label, a.AssetNameTemplate)
 		}
 		allowedPlaceholders := map[string]bool{"version": true, "arch": true, "appimage_arch": true}
-		for _, token := range template.Placeholders(a.AssetNameTemplate) {
+		for _, token := range placeholder.Placeholders(a.AssetNameTemplate) {
 			if !allowedPlaceholders[token] {
 				return failf("%s.assetNameTemplate has an unknown placeholder: {%s}", label, token)
 			}

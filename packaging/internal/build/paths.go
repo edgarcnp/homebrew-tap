@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 )
 
 func isExecutable(info os.FileInfo) bool {
@@ -125,7 +125,7 @@ func writeFileInside(root, target string, data []byte, mode os.FileMode) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	if err := fsutil.WriteFileAtomic(full, data, mode); err != nil {
+	if err := atomicfile.Write(full, data, mode); err != nil {
 		return err
 	}
 	return os.Chmod(full, mode)

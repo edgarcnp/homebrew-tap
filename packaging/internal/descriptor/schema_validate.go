@@ -8,14 +8,14 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
 // orderedMap preserves insertion order for normalized objects and JSON Schema.
-type orderedMap = jsonx.OrderedMap
+type orderedMap = orderedjson.OrderedMap
 
 func newOrderedMap() *orderedMap {
-	return jsonx.NewOrderedMap()
+	return orderedjson.NewOrderedMap()
 }
 
 func objectKeys(value any) ([]string, bool) {

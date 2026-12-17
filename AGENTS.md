@@ -39,8 +39,8 @@ for a font), never a forked script.
   `internal/commands/` holds thin CLI adapters, domain logic lives in the
   owning package (`descriptor`, `artifact`, `build`, `cask`, `gate`,
   `report`, `retry`, `release`, `ci`), and shared primitives live in
-  `arch`, `debversion`, `metadata`, `guard`, `jsonx`, `fsutil`, `repo`
-  and `template`. `internal/descriptor/` owns the
+  `arch`, `debversion`, `metadata`, `guard`, `orderedjson`, `atomicfile`, `repo`
+  and `placeholder`. `internal/descriptor/` owns the
   `app.json` types, validation and generated JSON Schema. The descriptor has
   two kinds:
   `appimage` (the default, so a descriptor that omits `kind` keeps loading) and
@@ -61,7 +61,7 @@ for a font), never a forked script.
 | `Casks/<app>.rb` | the cask: version and `sha256` pinned |
 | `packaging/apps/<app>/` | `app.json` descriptor, plus a `build.sh` shim, templates and key material for an AppImage app |
 | `packaging/fonts/<app>/` | `app.json` descriptor for a font app: no shim, no templates, nothing to build |
-| `packaging/cmd/tapbuild/`, `packaging/internal/` | Go CLI entry point and library: `cli`, `commands`, `arch`, `debversion`, `metadata`, `guard`, `jsonx`, `fsutil`, `repo`, `template`, `descriptor`, `artifact`, `build`, `cask`, `desktop`, `gate`, `report`, `retry`, `release`, `ci`, `contract`, `testutil` |
+| `packaging/cmd/tapbuild/`, `packaging/internal/` | Go CLI entry point and library: `cli`, `commands`, `arch`, `debversion`, `metadata`, `guard`, `orderedjson`, `atomicfile`, `repo`, `placeholder`, `descriptor`, `artifact`, `build`, `cask`, `desktop`, `gate`, `report`, `retry`, `release`, `ci`, `contract`, `testutil` |
 | `packaging/bin/tapbuild` | built Go binary (gitignored; `packaging/scripts/setup-tapbuild.sh` writes it) |
 | `packaging/builder/` | the pinned builder image: `Dockerfile`, `pins.json` (the ref the build job reads) |
 | `packaging/scripts/` | repo tooling: `setup-tapbuild.sh`, `install-go.sh`, `check-tools.sh`, `check-style.sh`, `style.sh`, `install-anylinux-tools.sh` |

@@ -12,9 +12,9 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
 // The API's phases.
@@ -387,7 +387,7 @@ func BuildReport(input ReportInput) (RunReport, error) {
 			record.Evidence[key] = value
 		}
 	}
-	body, err := jsonx.MarshalJSONIndent(record)
+	body, err := orderedjson.MarshalJSONIndent(record)
 	if err != nil {
 		return RunReport{}, err
 	}
@@ -399,11 +399,11 @@ func BuildReport(input ReportInput) (RunReport, error) {
 
 // WriteReport writes the record atomically and returns the path it wrote.
 func WriteReport(outputPath string, record RunReport) (string, error) {
-	data, err := jsonx.MarshalJSONIndent(record)
+	data, err := orderedjson.MarshalJSONIndent(record)
 	if err != nil {
 		return "", err
 	}
-	if err := fsutil.WriteFileAtomic(outputPath, data, 0o600); err != nil {
+	if err := atomicfile.Write(outputPath, data, 0o600); err != nil {
 		return "", err
 	}
 	return outputPath, nil
@@ -418,11 +418,11 @@ func RedactReport(record RunReport) RunReport {
 
 // WritePublicReport writes the redacted public copy atomically.
 func WritePublicReport(outputPath string, record RunReport) (string, error) {
-	data, err := jsonx.MarshalJSONIndent(RedactReport(record))
+	data, err := orderedjson.MarshalJSONIndent(RedactReport(record))
 	if err != nil {
 		return "", err
 	}
-	if err := fsutil.WriteFileAtomic(outputPath, data, 0o600); err != nil {
+	if err := atomicfile.Write(outputPath, data, 0o600); err != nil {
 		return "", err
 	}
 	return outputPath, nil
@@ -478,12 +478,12 @@ func WriteFailureFragment(outputPath string, failure FailureFragment) (string, e
 	if err := ValidateFailureFragment(fragment); err != nil {
 		return "", err
 	}
-	data, err := jsonx.MarshalJSONCompact(fragment)
+	data, err := orderedjson.MarshalJSONCompact(fragment)
 	if err != nil {
 		return "", err
 	}
 	data = append(data, '\n')
-	if err := fsutil.WriteFileAtomic(outputPath, data, 0o600); err != nil {
+	if err := atomicfile.Write(outputPath, data, 0o600); err != nil {
 		return "", err
 	}
 	return outputPath, nil

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
@@ -19,7 +19,7 @@ func decodeJSONFile(path string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return jsonx.ParseOrderedJSON(data)
+	return orderedjson.ParseOrderedJSON(data)
 }
 
 func requireFile(root, relative, label string) error {
@@ -181,7 +181,7 @@ type DescriptorExport struct {
 
 // DescriptorExportOf builds the CI projection.
 func DescriptorExportOf(descriptor *AppImageDescriptor) DescriptorExport {
-	architectures, _ := jsonx.MarshalJSONCompact(descriptor.Architectures)
+	architectures, _ := orderedjson.MarshalJSONCompact(descriptor.Architectures)
 	return DescriptorExport{
 		ID:            descriptor.ID,
 		Name:          descriptor.AppName,
@@ -235,7 +235,7 @@ func DescriptorLines(descriptor *AppImageDescriptor, format string) []string {
 
 // MarshalPretty renders any value as two-space pretty JSON plus newline.
 func MarshalPretty(value any) ([]byte, error) {
-	compact, err := jsonx.MarshalJSONCompact(value)
+	compact, err := orderedjson.MarshalJSONCompact(value)
 	if err != nil {
 		return nil, err
 	}

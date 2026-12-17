@@ -1,9 +1,9 @@
-package template_test
+package placeholder_test
 
 import (
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/placeholder"
 )
 
 func TestTemplatePlaceholders(t *testing.T) {
@@ -19,11 +19,11 @@ func TestTemplatePlaceholders(t *testing.T) {
 		{"{version}", map[string]string{"arch": "amd64", "version": "{arch}"}, "{arch}"},
 	}
 	for _, tc := range cases {
-		if got := template.SubstitutePlaceholders(tc.template, tc.values); got != tc.want {
+		if got := placeholder.SubstitutePlaceholders(tc.template, tc.values); got != tc.want {
 			t.Errorf("SubstitutePlaceholders(%q) = %q, want %q", tc.template, got, tc.want)
 		}
 	}
-	if !template.HasPlaceholder("app-{version}.deb") || template.HasPlaceholder("fixed.deb") {
+	if !placeholder.HasPlaceholder("app-{version}.deb") || placeholder.HasPlaceholder("fixed.deb") {
 		t.Error("HasPlaceholder wrong")
 	}
 }

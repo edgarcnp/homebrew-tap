@@ -11,7 +11,7 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/placeholder"
 )
 
 // ReleaseAsset is a validated release asset.
@@ -86,7 +86,7 @@ func SelectRelease(client *Client, repository, assetNameTemplate, tagPrefix, req
 	if err := guard.Matches(requestedVersion, guard.DebVersion, "requested version"); err != nil {
 		return ReleaseSelection{}, err
 	}
-	if !template.HasPlaceholder(assetNameTemplate) && !strings.HasSuffix(assetNameTemplate, ".zip") {
+	if !placeholder.HasPlaceholder(assetNameTemplate) && !strings.HasSuffix(assetNameTemplate, ".zip") {
 		return ReleaseSelection{}, fmt.Errorf("assetNameTemplate must contain a placeholder: %s", assetNameTemplate)
 	}
 	releases, err := FetchReleaseList(client, repository, token)
@@ -105,7 +105,7 @@ func SelectRelease(client *Client, repository, assetNameTemplate, tagPrefix, req
 		if err != nil || version != requestedVersion {
 			continue
 		}
-		expected := template.SubstitutePlaceholders(assetNameTemplate, map[string]string{
+		expected := placeholder.SubstitutePlaceholders(assetNameTemplate, map[string]string{
 			"version":       version,
 			"arch":          string(architecture),
 			"appimage_arch": arch.AppImageArch[architecture],

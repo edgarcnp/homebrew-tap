@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
 func validateIdentity(descriptor *Descriptor, expectedID, label string) error {
@@ -258,7 +258,7 @@ func ValidateDescriptor(raw any, expectedID, root string) (*Descriptor, error) {
 	switch typed := raw.(type) {
 	case map[string]any:
 		object = typed
-	case *jsonx.OrderedMap:
+	case *orderedjson.OrderedMap:
 		object = make(map[string]any, len(typed.Keys())+1)
 		for _, key := range typed.Keys() {
 			value, _ := typed.Get(key)

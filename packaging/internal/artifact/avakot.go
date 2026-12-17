@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/placeholder"
 )
 
 // AvakotAsset is one selected avakot manifest asset.
@@ -121,7 +121,7 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 	if err := guard.PackageName(artifact.PackageName, "package name"); err != nil {
 		return ResolveOutcome{}, err
 	}
-	assetName := template.SubstitutePlaceholders(artifact.AssetTemplate, map[string]string{"arch": string(request.Architecture)})
+	assetName := placeholder.SubstitutePlaceholders(artifact.AssetTemplate, map[string]string{"arch": string(request.Architecture)})
 	output, err := PrepareOutput(request)
 	if err != nil {
 		return ResolveOutcome{}, err
@@ -169,7 +169,7 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 	if !request.MetadataOnly {
 		value := filepath.Join(output.OutputDir, label)
 		packagePath = &value
-		if err := fsutil.WriteFileAtomic(*packagePath, fetched.Bytes, 0o600); err != nil {
+		if err := atomicfile.Write(*packagePath, fetched.Bytes, 0o600); err != nil {
 			return ResolveOutcome{}, err
 		}
 		onDisk, err := os.ReadFile(*packagePath)

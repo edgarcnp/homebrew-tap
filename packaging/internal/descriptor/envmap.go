@@ -3,7 +3,7 @@ package descriptor
 import (
 	"fmt"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
 // EnvMap is an ordered string map for descriptor env records. Order follows
@@ -16,11 +16,11 @@ type EnvMap struct {
 
 // UnmarshalJSON decodes an env object preserving key order.
 func (m *EnvMap) UnmarshalJSON(data []byte) error {
-	parsed, err := jsonx.ParseOrderedJSON(data)
+	parsed, err := orderedjson.ParseOrderedJSON(data)
 	if err != nil {
 		return err
 	}
-	object, ok := parsed.(*jsonx.OrderedMap)
+	object, ok := parsed.(*orderedjson.OrderedMap)
 	if !ok {
 		return fmt.Errorf("env must be an object")
 	}
@@ -40,7 +40,7 @@ func (m *EnvMap) UnmarshalJSON(data []byte) error {
 
 // MarshalJSON renders the env object preserving key order.
 func (m EnvMap) MarshalJSON() ([]byte, error) {
-	out := jsonx.NewOrderedMap()
+	out := orderedjson.NewOrderedMap()
 	for _, key := range m.keys {
 		out.Set(key, m.values[key])
 	}

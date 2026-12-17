@@ -1,4 +1,4 @@
-package fsutil
+package atomicfile
 
 import (
 	"crypto/rand"
@@ -6,9 +6,9 @@ import (
 	"os"
 )
 
-// WriteFileAtomic writes data to a sibling temp file and renames it into place,
+// Write writes data to a sibling temp file and renames it into place,
 // removing the temp file on failure.
-func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
+func Write(path string, data []byte, mode os.FileMode) error {
 	var random [8]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return err

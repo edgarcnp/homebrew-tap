@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 )
 
 var (
@@ -51,7 +51,7 @@ func PinBuilderImage(pinsFile, imageRef, owner string) error {
 	updated = append(updated, data[:matches[0][0]]...)
 	updated = append(updated, replacement...)
 	updated = append(updated, data[matches[0][1]:]...)
-	return fsutil.WriteFileAtomic(pinsFile, updated, info.Mode().Perm())
+	return atomicfile.Write(pinsFile, updated, info.Mode().Perm())
 }
 
 // VerifyBuilderImage holds the pushed builder image to its labels and sha tag.

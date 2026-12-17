@@ -11,7 +11,7 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/placeholder"
 )
 
 // MaxManifestBytes caps a JSON update manifest document.
@@ -162,7 +162,7 @@ func ResolveWithUpdateManifest(client *Client, artifact *descriptor.UpdateManife
 	if !strings.Contains(artifact.AssetTemplate, "{arch}") {
 		return ResolveOutcome{}, fmt.Errorf("update-manifest artifact requires an assetTemplate containing {arch}")
 	}
-	assetName := template.SubstitutePlaceholders(artifact.AssetTemplate, map[string]string{"arch": string(request.Architecture)})
+	assetName := placeholder.SubstitutePlaceholders(artifact.AssetTemplate, map[string]string{"arch": string(request.Architecture)})
 	output, err := PrepareOutput(request)
 	if err != nil {
 		return ResolveOutcome{}, err

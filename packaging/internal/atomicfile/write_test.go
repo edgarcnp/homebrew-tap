@@ -1,20 +1,20 @@
-package fsutil_test
+package atomicfile_test
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 )
 
-func TestWriteFileAtomic(t *testing.T) {
+func TestWrite(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "out.json")
-	if err := fsutil.WriteFileAtomic(file, []byte("first\n"), 0o600); err != nil {
+	if err := atomicfile.Write(file, []byte("first\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := fsutil.WriteFileAtomic(file, []byte("second\n"), 0o644); err != nil {
+	if err := atomicfile.Write(file, []byte("second\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(file)

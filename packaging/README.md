@@ -31,10 +31,10 @@ packaging/
   internal/debversion/     Debian version parsing, ordering and sorting
   internal/metadata/       metadata.json validation, read and write
   internal/guard/          path, host, pattern and input guards
-  internal/jsonx/          ordered JSON parsing/encoding and marshal helpers
-  internal/fsutil/         atomic file writes
+  internal/orderedjson/    ordered JSON parsing/encoding and marshal helpers
+  internal/atomicfile/     atomic file writes
   internal/repo/           repository root discovery and layout paths
-  internal/template/       placeholder substitution
+  internal/placeholder/    placeholder substitution
   internal/descriptor/     app.json types, validation, loading, JSON Schema,
                            CI projection
   internal/artifact/       resolver interface, HTTP client, verification,
@@ -63,7 +63,7 @@ packaging/
 `internal/` is a library with no import-time side effects; `internal/commands`
 holds the thin CLI adapters and command table. The folders group by role, not
 file kind — the shared primitives (`arch`, `debversion`, `metadata`, `guard`,
-`jsonx`, `fsutil`, `repo`, `template`) know nothing about a cask,
+`orderedjson`, `atomicfile`, `repo`, `placeholder`) know nothing about a cask,
 `descriptor/` owns the `app.json` types and invariants, `build/` implements the
 descriptor-driven build steps, `artifact/` resolves upstream sources. Go tests
 live beside each package as `*_test.go`; `internal/contract` holds the
@@ -80,7 +80,7 @@ Schema for editors.
 The artifact resolvers share one download path (`internal/artifact/`) and one
 GitHub API client, so a resolver only supplies its URL, expected content and
 hosts. Shared regexes, the arch table and name templating live in
-`internal/guard/`, `internal/arch/` and `internal/template/`.
+`internal/guard/`, `internal/arch/` and `internal/placeholder/`.
 `watch` lives only in the descriptor: the API reads it for the version, and the
 tap never resolves "the newest".
 

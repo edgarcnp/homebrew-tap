@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
@@ -151,5 +151,5 @@ func DownloadVerified(client *Client, rawURL, destination string, expected Paylo
 	if err := VerifyPayload(fetched.Bytes, expected, options.Label); err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(destination, fetched.Bytes, 0o600)
+	return atomicfile.Write(destination, fetched.Bytes, 0o600)
 }

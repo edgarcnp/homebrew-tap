@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
 )
@@ -182,7 +182,7 @@ func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact
 	if !request.MetadataOnly {
 		value := filepath.Join(output.OutputDir, label)
 		packagePath = &value
-		if err := fsutil.WriteFileAtomic(*packagePath, payload.Bytes, 0o600); err != nil {
+		if err := atomicfile.Write(*packagePath, payload.Bytes, 0o600); err != nil {
 			return ResolveOutcome{}, err
 		}
 	}

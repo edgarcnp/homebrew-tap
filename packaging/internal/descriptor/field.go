@@ -4,22 +4,22 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
 // LookupField renders one dotted field of a descriptor: scalar values as bare
 // text, objects and arrays as compact JSON. A missing field or JSON null
 // reports false.
 func LookupField(d *Descriptor, field string) (string, bool, error) {
-	compact, err := jsonx.MarshalJSONCompact(d)
+	compact, err := orderedjson.MarshalJSONCompact(d)
 	if err != nil {
 		return "", false, err
 	}
-	parsed, err := jsonx.ParseOrderedJSON(compact)
+	parsed, err := orderedjson.ParseOrderedJSON(compact)
 	if err != nil {
 		return "", false, err
 	}
-	value, ok := jsonx.LookupPath(parsed, field)
+	value, ok := orderedjson.LookupPath(parsed, field)
 	if !ok {
 		return "", false, nil
 	}
@@ -31,7 +31,7 @@ func LookupField(d *Descriptor, field string) (string, bool, error) {
 	case json.Number:
 		return typed.String(), true, nil
 	default:
-		encoded, err := jsonx.MarshalJSONCompact(value)
+		encoded, err := orderedjson.MarshalJSONCompact(value)
 		if err != nil {
 			return "", false, err
 		}

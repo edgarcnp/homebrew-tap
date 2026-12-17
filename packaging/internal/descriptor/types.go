@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
 // Kind is the descriptor kind.
@@ -28,12 +28,12 @@ func (d Descriptor) MarshalJSON() ([]byte, error) {
 		if d.Font == nil {
 			return []byte("null"), nil
 		}
-		return jsonx.MarshalJSONCompact(d.Font)
+		return orderedjson.MarshalJSONCompact(d.Font)
 	}
 	if d.AppImage == nil {
 		return []byte("null"), nil
 	}
-	return jsonx.MarshalJSONCompact(d.AppImage)
+	return orderedjson.MarshalJSONCompact(d.AppImage)
 }
 
 // ID returns the descriptor id.
@@ -164,15 +164,15 @@ type Artifact struct {
 func (a Artifact) MarshalJSON() ([]byte, error) {
 	switch a.Kind {
 	case "github-release":
-		return jsonx.MarshalJSONCompact(a.GitHubRelease)
+		return orderedjson.MarshalJSONCompact(a.GitHubRelease)
 	case "json-asset":
-		return jsonx.MarshalJSONCompact(a.JSONAsset)
+		return orderedjson.MarshalJSONCompact(a.JSONAsset)
 	case "mozilla-release":
-		return jsonx.MarshalJSONCompact(a.MozillaRelease)
+		return orderedjson.MarshalJSONCompact(a.MozillaRelease)
 	case "update-manifest":
-		return jsonx.MarshalJSONCompact(a.UpdateManifest)
+		return orderedjson.MarshalJSONCompact(a.UpdateManifest)
 	case "avakot":
-		return jsonx.MarshalJSONCompact(a.Avakot)
+		return orderedjson.MarshalJSONCompact(a.Avakot)
 	default:
 		return nil, fmt.Errorf("unknown artifact kind: %s", a.Kind)
 	}
@@ -277,15 +277,15 @@ type Payload struct {
 func (p Payload) MarshalJSON() ([]byte, error) {
 	switch p.Kind {
 	case "deb-tree":
-		return jsonx.MarshalJSONCompact(p.DebTree)
+		return orderedjson.MarshalJSONCompact(p.DebTree)
 	case "deb-files":
-		return jsonx.MarshalJSONCompact(p.DebFiles)
+		return orderedjson.MarshalJSONCompact(p.DebFiles)
 	case "appimage-tree":
-		return jsonx.MarshalJSONCompact(p.AppImageTree)
+		return orderedjson.MarshalJSONCompact(p.AppImageTree)
 	case "tarball-tree":
-		return jsonx.MarshalJSONCompact(p.TarballTree)
+		return orderedjson.MarshalJSONCompact(p.TarballTree)
 	case "font-files":
-		return jsonx.MarshalJSONCompact(p.FontFiles)
+		return orderedjson.MarshalJSONCompact(p.FontFiles)
 	default:
 		return nil, fmt.Errorf("unknown payload kind: %s", p.Kind)
 	}

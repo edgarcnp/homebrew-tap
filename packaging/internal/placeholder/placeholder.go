@@ -1,4 +1,4 @@
-package template
+package placeholder
 
 import "regexp"
 
