@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 )
 
 // OptionKind is the value shape an option accepts on the command line.
@@ -37,6 +40,26 @@ type UsageError struct {
 }
 
 func (e *UsageError) Error() string { return e.Message }
+
+// ReportedError lets a command write its own diagnostic and pick the exit code.
+type ReportedError struct {
+	Code int
+}
+
+func (e *ReportedError) Error() string { return "" }
+
+// FailureVerdict is a classified failure: the fragment code and exit status.
+type FailureVerdict struct {
+	Code     report.FailureCode
+	ExitCode int
+	Evidence map[string]string
+}
+
+// FailurePolicy maps errors to classified verdicts and writes --failure-out
+// fragments for them.
+type FailurePolicy struct {
+	Classify func(error) *FailureVerdict
+}
 
 // Flags holds the parsed values of one command invocation.
 type Flags struct {
@@ -101,10 +124,16 @@ type CLI struct {
 	commands []Command
 	stdout   io.Writer
 	stderr   io.Writer
+	policy   *FailurePolicy
 }
 
 func New(commands []Command, stdout, stderr io.Writer) *CLI {
 	return &CLI{commands: commands, stdout: stdout, stderr: stderr}
+}
+
+// SetFailurePolicy installs the classified-failure policy.
+func (c *CLI) SetFailurePolicy(policy *FailurePolicy) {
+	c.policy = policy
 }
 
 // Usage renders the top-level help: one line per command in registration order.
@@ -146,9 +175,45 @@ func (c *CLI) Run(argv []string) int {
 		return c.fail(&UsageError{Message: fmt.Sprintf("command %s has no handler", name)})
 	}
 	if err := command.Run(flags, positionals); err != nil {
-		return c.fail(err)
+		return c.failCommand(err, flags)
 	}
 	return 0
+}
+
+func (c *CLI) failCommand(err error, flags *Flags) int {
+	var reported *ReportedError
+	if errors.As(err, &reported) {
+		return reported.Code
+	}
+	var verdict *FailureVerdict
+	if c.policy != nil && c.policy.Classify != nil {
+		verdict = c.policy.Classify(err)
+	}
+	if verdict != nil {
+		if outputPath, present := flags.OptStr("failure-out"); present {
+			if _, writeErr := report.WriteFailureFragment(outputPath, report.FailureFragment{
+				Code:     verdict.Code,
+				Message:  err.Error(),
+				Evidence: verdict.Evidence,
+			}); writeErr != nil {
+				fmt.Fprintf(c.stderr, "ERROR: %s\n", writeErr.Error())
+				return 1
+			}
+		}
+	}
+	fmt.Fprintf(c.stderr, "ERROR: %s\n", err.Error())
+	var usageErr *UsageError
+	if errors.As(err, &usageErr) {
+		return 2
+	}
+	var notReady *core.NotReadyError
+	if errors.As(err, &notReady) {
+		return 8
+	}
+	if verdict != nil {
+		return verdict.ExitCode
+	}
+	return 1
 }
 
 func (c *CLI) fail(err error) int {

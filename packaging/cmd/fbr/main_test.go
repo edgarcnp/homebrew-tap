@@ -2,9 +2,20 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
 
 func TestRunNoArgs(t *testing.T) {
 	var stdout, stderr bytes.Buffer
@@ -50,5 +61,36 @@ func TestRunUnknownCommand(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "Commands:") {
 		t.Fatalf("stderr = %q, want usage", stderr.String())
+	}
+}
+
+func TestRunDescriptorFailureOut(t *testing.T) {
+	t.Setenv("FBR_REPO_ROOT", repoRoot(t))
+	fragment := filepath.Join(t.TempDir(), "fragment.json")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"descriptor", "--app", "no-such-app", "--failure-out", fragment}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1", code)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+	if stderr.String() != "ERROR: Unknown app \"no-such-app\" (no packaging/apps or packaging/fonts entry)\n" {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+	data, err := os.ReadFile(fragment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != `{"code":"DESCRIPTOR_INVALID","message":"Unknown app \"no-such-app\" (no packaging/apps or packaging/fonts entry)"}`+"\n" {
+		t.Fatalf("fragment = %s", data)
+	}
+}
+
+func TestRunUsageError(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"list-apps", "--bogus"}, &stdout, &stderr)
+	if code != 2 || stdout.Len() != 0 || stderr.String() != "ERROR: unknown option --bogus\n" {
+		t.Fatalf("run = (%d, %q, %q)", code, stdout.String(), stderr.String())
 	}
 }

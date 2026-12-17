@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "schema": "bun packaging/bin/fbr.ts descriptor-schema",
     "check:tools": "packaging/scripts/check-tools.sh",
+    "parity:go": "bun packaging/scripts/parity.ts",
     "lint:shell": "find packaging \\( -name '*.sh' -o -name '*.hook' \\) -print0 | xargs -0 shellcheck --enable=all -x -P packaging",
     "style": "packaging/scripts/style.sh"
   },

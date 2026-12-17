@@ -5,16 +5,15 @@ import (
 	"os"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/commands"
 )
-
-// commands is the CLI composition root; Phase 1 registers the real command
-// table here.
-var commands = []cli.Command{}
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 func run(argv []string, stdout, stderr io.Writer) int {
-	return cli.New(commands, stdout, stderr).Run(argv)
+	runner := cli.New(commands.Table(stdout, stderr), stdout, stderr)
+	runner.SetFailurePolicy(&cli.FailurePolicy{Classify: commands.ClassifyFailure})
+	return runner.Run(argv)
 }
