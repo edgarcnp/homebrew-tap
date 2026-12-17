@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 cask "zed" do
   version "1.33.1"
   sha256 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
