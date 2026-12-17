@@ -173,7 +173,7 @@ exception. Golden fixture: `packaging/testdata/contract/failure-fragment.json`
   `packaging/fonts/<app>/app.json` is `font`; id/cask/directory match and
   unknown fields are rejected. Defaults applied on load are visible in
   `descriptor-zed.json`. Field semantics are documented in
-  `packaging/README.md`.
+  `packaging/docs/descriptor.md`.
 - CI projection lines are `descriptor-env-zed.env` and
   `descriptor-env-zed.output`.
 

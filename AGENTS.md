@@ -8,10 +8,11 @@ what belongs to automation rather than to you.
 This file is a map, not the terrain: where it and the code disagree, the code
 wins and this file is stale — say so instead of following it.
 
-The deep reference is [`packaging/README.md`](packaging/README.md): the layout,
-every descriptor field, the artifact kinds, the `fbr` CLI, the run record, the
-verification and build models, and the steps for adding an app. Read the
-section you are about to change rather than guessing at it.
+[`packaging/README.md`](packaging/README.md) is the map; the deep references
+live in [`packaging/docs/`](packaging/docs/): the descriptor fields and
+artifact kinds, the `fbr` CLI and run record, the build and verification
+models, and the steps for adding an app. Read the section you are about to
+change rather than guessing at it.
 
 ## What this repo is
 
@@ -78,7 +79,7 @@ for a font), never a forked script.
 - A *local AppImage build* additionally needs an Arch Linux system or the
   pkgforge container, plus `dpkg-deb`, `gpg`/`gpgv`, `quick-sharun` on
   `PATH`, `weston`/`xvfb-run` for the smoke gate and `APPIMAGETOOL` pointing
-  at the uruntime `appimagetool`. See "Local run" in `packaging/README.md`.
+  at the uruntime `appimagetool`. See "Local run" in `packaging/docs/build.md`.
   Most changes do not need a full build.
 
 ## Checks
@@ -145,10 +146,12 @@ Take commands from this file or the workflows — not from memory or habit.
   <app>`), and a cask with placeholder checksums. The build matrix
   and dispatch route read the descriptor directory, so no workflow edit. A font
   app needs two: `packaging/fonts/<app>/app.json` and a cask with a real pin,
-  since no release here produces one. `packaging/README.md` has both shapes.
+  since no release here produces one. `packaging/docs/descriptor.md` has both
+  shapes.
 - Keep the docs true when behavior changes: descriptor fields, artifact kinds,
-  CLI flags and gates belong in `packaging/README.md`; the root README's app
-  and font cask tables stay complete and sorted by cask name.
+  CLI flags and gates belong in `packaging/docs/` and `packaging/CONTRACTS.md`;
+  the root README's app and font cask tables stay complete and sorted by cask
+  name.
 - **Cask zap stanzas** remove only what the cask owns: the app's own config,
   data, cache and state directories, the desktop entry and icon the postflight
   writes, and any autostart entry the app creates. Never zap a path a bundled
@@ -216,5 +219,7 @@ Take commands from this file or the workflows — not from memory or habit.
 
 - [`README.md`](README.md) — installing, uninstalling, requirements, the cask
   table.
-- [`packaging/README.md`](packaging/README.md) — the pipeline itself.
+- [`packaging/README.md`](packaging/README.md) — layout and documentation index.
+- [`packaging/docs/`](packaging/docs/) — descriptor, build, CLI/run record and
+  CI/workflow references.
 - `packaging/apps/<app>/README.md` — per-app build notes where an app has any.
