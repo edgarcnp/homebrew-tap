@@ -2,14 +2,16 @@ package retry
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
@@ -54,8 +56,6 @@ type RetryPlan struct {
 	Items        []RetryItem `json:"items"`
 }
 
-func stringPtr(value string) *string { return &value }
-
 func result(items []RetryItem, attempt, maxAttempts int64, retry bool, reason string, action *string, delaySeconds int) RetryPlan {
 	if items == nil {
 		items = []RetryItem{}
@@ -71,15 +71,6 @@ func result(items []RetryItem, attempt, maxAttempts int64, retry bool, reason st
 	}
 }
 
-func contains(values []string, value string) bool {
-	for _, item := range values {
-		if item == value {
-			return true
-		}
-	}
-	return false
-}
-
 // PlanRetry applies the retry decision table.
 func PlanRetry(items []RetryItem, attempt int64, conclusion string, maxAttempts *int64) (RetryPlan, error) {
 	limit := MaxAttempts
@@ -92,7 +83,7 @@ func PlanRetry(items []RetryItem, attempt int64, conclusion string, maxAttempts 
 	if limit <= 0 {
 		return RetryPlan{}, fmt.Errorf("Max attempts must be a positive integer, got %d", limit)
 	}
-	if !contains(RetryConclusions, conclusion) {
+	if !slices.Contains(RetryConclusions, conclusion) {
 		return RetryPlan{}, fmt.Errorf("Unknown run conclusion: %s", conclusion)
 	}
 	if len(items) == 0 {
@@ -170,6 +161,9 @@ func stringField(record map[string]any, key, file string) (string, error) {
 	if _, err := guard.SingleLine(text, file+": "+key); err != nil {
 		return "", err
 	}
+	if len(text) > report.StringMaxBytes {
+		return "", fmt.Errorf("%s: %s is %d bytes; the report caps it at %d", file, key, len(text), report.StringMaxBytes)
+	}
 	return text, nil
 }
 
@@ -196,6 +190,9 @@ func optionalVersion(record map[string]any, key, file string) (*string, error) {
 	}
 	if _, err := guard.SingleLine(text, file+": "+key); err != nil {
 		return nil, err
+	}
+	if len(text) > report.StringMaxBytes {
+		return nil, fmt.Errorf("%s: %s is %d bytes; the report caps it at %d", file, key, len(text), report.StringMaxBytes)
 	}
 	return &text, nil
 }
@@ -229,6 +226,7 @@ func retryDelay(record map[string]any, file string) (*int, error) {
 
 type parsedRecord struct {
 	attempt int64
+	failed  bool
 	item    RetryItem
 }
 
@@ -243,6 +241,13 @@ func readRecord(file string) (*parsedRecord, error) {
 	if err := decoder.Decode(&parsed); err != nil {
 		return nil, fmt.Errorf("%s is not valid JSON: %v", file, err)
 	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return nil, fmt.Errorf("%s is not valid JSON: unexpected trailing data", file)
+		}
+		return nil, fmt.Errorf("%s is not valid JSON: %v", file, err)
+	}
 	record, ok := guard.IsRecord(parsed)
 	if !ok {
 		return nil, fmt.Errorf("%s is not a JSON object", file)
@@ -251,7 +256,7 @@ func readRecord(file string) (*parsedRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !contains(report.ReportPhases, phase) {
+	if !slices.Contains(report.ReportPhases, phase) {
 		return nil, fmt.Errorf("%s: unknown report phase %s", file, phase)
 	}
 	appText, err := stringField(record, "app", file)
@@ -269,9 +274,15 @@ func readRecord(file string) (*parsedRecord, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !slices.Contains(report.ReportStages, stage) {
+		return nil, fmt.Errorf("%s: unknown report stage %s", file, stage)
+	}
 	message, err := stringField(record, "message", file)
 	if err != nil {
 		return nil, err
+	}
+	if len(message) > report.MessageMaxBytes {
+		return nil, fmt.Errorf("%s: message is %d bytes; the report caps it at %d", file, len(message), report.MessageMaxBytes)
 	}
 	resolvedVersion, err := optionalVersion(record, "resolved_version", file)
 	if err != nil {
@@ -281,8 +292,18 @@ func readRecord(file string) (*parsedRecord, error) {
 	if err != nil {
 		return nil, err
 	}
+	entry := &parsedRecord{
+		attempt: attempt,
+		item: RetryItem{
+			App:             appText,
+			Stage:           stage,
+			Message:         message,
+			ResolvedVersion: resolvedVersion,
+			CaskVersion:     caskVersion,
+		},
+	}
 	if phase != "failed" {
-		return nil, nil
+		return entry, nil
 	}
 	rawRetryable, present := record["retryable"]
 	retryable, ok := rawRetryable.(bool)
@@ -301,20 +322,12 @@ func readRecord(file string) (*parsedRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &parsedRecord{
-		attempt: attempt,
-		item: RetryItem{
-			App:               appText,
-			Code:              code,
-			Class:             class,
-			Stage:             stage,
-			Message:           message,
-			Retryable:         retryable,
-			ResolvedVersion:   resolvedVersion,
-			CaskVersion:       caskVersion,
-			RetryAfterSeconds: delay,
-		},
-	}, nil
+	entry.failed = true
+	entry.item.Code = code
+	entry.item.Class = class
+	entry.item.Retryable = retryable
+	entry.item.RetryAfterSeconds = delay
+	return entry, nil
 }
 
 func reportFiles(reportsDir string) ([]string, error) {
@@ -335,7 +348,7 @@ func reportFiles(reportsDir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	sort.Strings(files)
+	slices.Sort(files)
 	return files, nil
 }
 
@@ -350,9 +363,6 @@ func readItems(reportsDir string) ([]RetryItem, error) {
 		if err != nil {
 			return nil, err
 		}
-		if record == nil {
-			continue
-		}
 		previous, exists := byApp[record.item.App]
 		if !exists || record.attempt >= previous.attempt {
 			byApp[record.item.App] = *record
@@ -360,9 +370,11 @@ func readItems(reportsDir string) ([]RetryItem, error) {
 	}
 	items := make([]RetryItem, 0, len(byApp))
 	for _, record := range byApp {
-		items = append(items, record.item)
+		if record.failed {
+			items = append(items, record.item)
+		}
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].App < items[j].App })
+	slices.SortFunc(items, func(a, b RetryItem) int { return cmp.Compare(a.App, b.App) })
 	return items, nil
 }
 
@@ -374,5 +386,3 @@ func ReadRetryPlan(reportsDir string, attempt int64, conclusion string, maxAttem
 	}
 	return PlanRetry(items, attempt, conclusion, maxAttempts)
 }
-
-var _ = stringPtr

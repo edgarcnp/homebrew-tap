@@ -90,19 +90,45 @@ func fragmentString(value any) string {
 	}
 }
 
-func readFirstFragment(path string) failureFragmentDoc {
-	if path == "" {
-		return failureFragmentDoc{}
-	}
+func readFragment(path string) (failureFragmentDoc, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return failureFragmentDoc{}
+		return failureFragmentDoc{}, err
 	}
 	var doc failureFragmentDoc
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return failureFragmentDoc{}
+		return failureFragmentDoc{}, err
 	}
-	return doc
+	return doc, nil
+}
+
+func fragmentFromDoc(doc failureFragmentDoc) report.FailureFragment {
+	evidence := make(map[string]string, len(doc.Evidence))
+	for key, value := range doc.Evidence {
+		evidence[key] = fragmentString(value)
+	}
+	if len(evidence) == 0 {
+		evidence = nil
+	}
+	return report.FailureFragment{
+		Code:     report.FailureCode(doc.Code),
+		Message:  doc.Message,
+		Stage:    doc.Stage,
+		Evidence: evidence,
+	}
+}
+
+func fragmentStageScore(stage, jobStage string) int {
+	if jobStage == "" {
+		return 1
+	}
+	if stage == jobStage || (jobStage == "build" && stage == "toolchain") {
+		return 2
+	}
+	if stage == "" {
+		return 1
+	}
+	return 0
 }
 
 func optionalString(value string) *string {
@@ -129,15 +155,6 @@ func WriteRunReport(opts ReportOptions) (ReportResult, error) {
 		result.Warnings = append(result.Warnings, "::error::the build job failed, but no failure code arrived: this record falls back to its stage heuristic")
 	}
 
-	fragment := failureFragmentDoc{}
-	if len(result.Landed) > 0 {
-		fragment = readFirstFragment(result.Landed[0])
-	}
-	evidence := map[string]string{}
-	for key, value := range fragment.Evidence {
-		evidence[key] = fragmentString(value)
-	}
-
 	jobStage := ""
 	jobResult := ""
 	for _, pair := range []struct {
@@ -153,6 +170,34 @@ func WriteRunReport(opts ReportOptions) (ReportResult, error) {
 			jobStage = pair.stage
 			jobResult = pair.result
 			break
+		}
+	}
+	fragment := failureFragmentDoc{}
+	evidence := map[string]string{}
+	selectedScore := -1
+	for _, path := range result.Landed {
+		doc, readErr := readFragment(path)
+		if readErr != nil {
+			result.Warnings = append(result.Warnings, fmt.Sprintf("::warning::ignoring unreadable failure fragment %s: %v", path, readErr))
+			continue
+		}
+		converted := fragmentFromDoc(doc)
+		if validateErr := report.ValidateFailureFragment(converted); validateErr != nil {
+			result.Warnings = append(result.Warnings, fmt.Sprintf("::warning::ignoring invalid failure fragment %s: %v", path, validateErr))
+			continue
+		}
+		score := fragmentStageScore(doc.Stage, jobStage)
+		if jobStage != "" && score == 0 {
+			result.Warnings = append(result.Warnings, fmt.Sprintf("::warning::ignoring failure fragment %s for stage %q while %s failed", path, doc.Stage, jobStage))
+			continue
+		}
+		if score > selectedScore {
+			fragment = doc
+			selectedScore = score
+			evidence = map[string]string{}
+			for key, value := range converted.Evidence {
+				evidence[key] = value
+			}
 		}
 	}
 	app := opts.DetectedApp

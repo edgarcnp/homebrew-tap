@@ -24,7 +24,13 @@ func CheckAll(repo repo.Repo) (CheckResult, error) {
 	if len(apps) == 0 {
 		return CheckResult{}, fmt.Errorf("no app descriptors found")
 	}
+	seen := map[string]bool{}
 	for _, app := range apps {
+		if seen[app] {
+			result.Problems = append(result.Problems, fmt.Sprintf("duplicate app id %s under packaging/apps and packaging/fonts", app))
+			continue
+		}
+		seen[app] = true
 		loaded, err := descriptor.LoadDescriptor(repo, app)
 		if err != nil {
 			return CheckResult{}, err

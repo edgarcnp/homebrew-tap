@@ -416,7 +416,7 @@ func RedactReport(record RunReport) RunReport {
 	return redacted
 }
 
-// WritePublicReport writes the world-readable copy atomically.
+// WritePublicReport writes the redacted public copy atomically.
 func WritePublicReport(outputPath string, record RunReport) (string, error) {
 	data, err := jsonx.MarshalJSONIndent(RedactReport(record))
 	if err != nil {
@@ -436,28 +436,47 @@ type FailureFragment struct {
 	Evidence map[string]string `json:"evidence,omitempty"`
 }
 
-// WriteFailureFragment flattens, clamps and atomically writes a fragment.
-func WriteFailureFragment(outputPath string, failure FailureFragment) (string, error) {
-	if failure.Stage != "" && !containsString(ReportStages, failure.Stage) {
-		return "", fmt.Errorf("Unknown fragment stage: %s", failure.Stage)
+// ValidateFailureFragment checks a fragment against the report contract.
+func ValidateFailureFragment(fragment FailureFragment) error {
+	if _, ok := FailureCodes[fragment.Code]; !ok {
+		return fmt.Errorf("Unknown failure code: %s", fragment.Code)
 	}
-	if failure.Evidence != nil {
-		if err := validateEvidence(failure.Evidence, "Fragment evidence key", "Fragment evidence value"); err != nil {
-			return "", err
+	if fragment.Stage != "" && !containsString(ReportStages, fragment.Stage) {
+		return fmt.Errorf("Unknown fragment stage: %s", fragment.Stage)
+	}
+	if strings.ContainsAny(fragment.Message, "\r\n\x00") {
+		return fmt.Errorf("Fragment message must be a single line")
+	}
+	if len(fragment.Evidence) > 0 {
+		if err := validateEvidence(fragment.Evidence, "Fragment evidence key", "Fragment evidence value"); err != nil {
+			return err
+		}
+		encoded, err := json.Marshal(fragment.Evidence)
+		if err != nil {
+			return err
+		}
+		if len(encoded) > EvidenceMaxBytes {
+			return fmt.Errorf("Fragment evidence is %d bytes serialized; the API caps it at %d", len(encoded), EvidenceMaxBytes)
 		}
 	}
+	return nil
+}
+
+// WriteFailureFragment flattens, clamps and atomically writes a fragment.
+func WriteFailureFragment(outputPath string, failure FailureFragment) (string, error) {
 	fragment := FailureFragment{
 		Code:    failure.Code,
 		Message: clampMessage(fragmentFlatten.ReplaceAllString(failure.Message, " ")),
-	}
-	if failure.Stage != "" {
-		fragment.Stage = failure.Stage
+		Stage:   failure.Stage,
 	}
 	if len(failure.Evidence) > 0 {
 		fragment.Evidence = make(map[string]string, len(failure.Evidence))
 		for key, value := range failure.Evidence {
 			fragment.Evidence[key] = value
 		}
+	}
+	if err := ValidateFailureFragment(fragment); err != nil {
+		return "", err
 	}
 	data, err := jsonx.MarshalJSONCompact(fragment)
 	if err != nil {

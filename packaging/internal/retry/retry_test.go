@@ -227,6 +227,16 @@ func TestRetryPlans(t *testing.T) {
 			t.Errorf("plan = %+v", plan)
 		}
 	})
+	t.Run("later success clears earlier failure", func(t *testing.T) {
+		dir := t.TempDir()
+		writeRecord(t, dir, "run-report-vscode/attempt-1", overrides{attempt: 1})
+		writeRecord(t, dir, "run-report-vscode/attempt-2", overrides{attempt: 2, phase: "succeeded"})
+		writeRecord(t, dir, "run-report-firefox", overrides{app: "firefox"})
+		plan := readPlan(t, dir, 1, "failure")
+		if len(plan.Items) != 1 || plan.Items[0].App != "firefox" {
+			t.Errorf("plan = %+v", plan)
+		}
+	})
 }
 
 func TestMalformedRecords(t *testing.T) {
@@ -243,6 +253,17 @@ func TestMalformedRecords(t *testing.T) {
 			t.Errorf("error = %v", err)
 		}
 	})
+	t.Run("trailing data", func(t *testing.T) {
+		dir := t.TempDir()
+		file := writeRecord(t, dir, "run-report-vscode", overrides{})
+		data, _ := os.ReadFile(file)
+		if err := os.WriteFile(file, append(data, []byte(" {}")...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := retry.ReadRetryPlan(dir, 1, "failure", nil); err == nil || !strings.Contains(err.Error(), "trailing data") {
+			t.Errorf("error = %v", err)
+		}
+	})
 	t.Run("missing retryable", func(t *testing.T) {
 		dir := t.TempDir()
 		file := writeRecord(t, dir, "run-report-vscode", overrides{})
@@ -255,6 +276,27 @@ func TestMalformedRecords(t *testing.T) {
 		if _, err := retry.ReadRetryPlan(dir, 1, "failure", nil); err == nil || !strings.Contains(err.Error(), "boolean retryable") {
 			t.Errorf("error = %v", err)
 		}
+	})
+	t.Run("unknown stage", func(t *testing.T) {
+		dir := t.TempDir()
+		file := writeRecord(t, dir, "run-report-vscode", overrides{stage: "finished"})
+		data, _ := os.ReadFile(file)
+		var record map[string]any
+		_ = json.Unmarshal(data, &record)
+		record["stage"] = "finished"
+		encoded, _ := json.Marshal(record)
+		_ = os.WriteFile(file, encoded, 0o600)
+		if _, err := retry.ReadRetryPlan(dir, 1, "failure", nil); err == nil || !strings.Contains(err.Error(), "unknown report stage finished") {
+			t.Errorf("error = %v", err)
+		}
+	})
+	t.Run("oversized message", func(t *testing.T) {
+		dir := t.TempDir()
+		file := writeRecord(t, dir, "run-report-vscode", overrides{message: strings.Repeat("a", 2049)})
+		if _, err := retry.ReadRetryPlan(dir, 1, "failure", nil); err == nil || !strings.Contains(err.Error(), "message is 2049 bytes") {
+			t.Errorf("error = %v", err)
+		}
+		_ = file
 	})
 	t.Run("unknown phase", func(t *testing.T) {
 		dir := t.TempDir()

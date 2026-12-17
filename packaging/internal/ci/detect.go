@@ -168,6 +168,8 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 	result := DetectResult{RequestedVersion: requested, CaskVersion: caskVersion}
 	outputDir := filepath.Join(opts.SourceDir, "upstream")
 	version := ""
+	upstreamSha256 := map[string]string{}
+	upstreamURL := map[string]string{}
 	for _, architecture := range loaded.Architectures {
 		if architecture != "amd64" && architecture != "arm64" {
 			return DetectResult{}, failure("DESCRIPTOR_INVALID", 1, "descriptor declares an unsupported architecture")
@@ -216,19 +218,16 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 		} else if version != doc.Version {
 			return DetectResult{}, failure("UPSTREAM_CONFLICT", 1, "upstream serves a different version per architecture")
 		}
-		sha := doc.Sha256
-		url := metadata.MetadataURL(doc)
-		switch architecture {
-		case "amd64":
-			result.UpstreamSha256Amd64 = sha
-			result.UpstreamURLAmd64 = url
-		case "arm64":
-			result.UpstreamSha256Arm64 = sha
-			result.UpstreamURLArm64 = url
-		}
+		upstreamSha256[architecture] = doc.Sha256
+		upstreamURL[architecture] = metadata.MetadataURL(doc)
 	}
 	if result.NotReady {
 		version = ""
+	} else {
+		result.UpstreamSha256Amd64 = upstreamSha256["amd64"]
+		result.UpstreamSha256Arm64 = upstreamSha256["arm64"]
+		result.UpstreamURLAmd64 = upstreamURL["amd64"]
+		result.UpstreamURLArm64 = upstreamURL["arm64"]
 	}
 	if version != "" && !tagSafeVersion.MatchString(version) {
 		return DetectResult{}, failure("GUARD_VIOLATION", 1, "requested version is not tag-safe")
@@ -300,15 +299,22 @@ func defaultRefreshCask(ctx context.Context, tapDir, caskToken string) (string, 
 	fetch.Stdout = io.Discard
 	fetch.Stderr = io.Discard
 	if err := fetch.Run(); err != nil {
-		return "", false, nil
+		if ctx.Err() != nil {
+			return "", false, ctx.Err()
+		}
+		return "", false, fmt.Errorf("refreshing the cask from origin/main failed: %w", err)
 	}
-	reset := exec.CommandContext(ctx, "git", "-C", tapDir, "reset", "--hard", "--quiet", "FETCH_HEAD")
-	reset.Stdout = io.Discard
-	reset.Stderr = io.Discard
-	if err := reset.Run(); err != nil {
-		return "", false, err
+	show := exec.CommandContext(ctx, "git", "-C", tapDir, "show", "FETCH_HEAD:Casks/"+caskToken+".rb")
+	var stdout bytes.Buffer
+	show.Stdout = &stdout
+	show.Stderr = io.Discard
+	if err := show.Run(); err != nil {
+		if ctx.Err() != nil {
+			return "", false, ctx.Err()
+		}
+		return "", false, fmt.Errorf("reading the refreshed cask from origin/main failed: %w", err)
 	}
-	state, err := cask.ReadCaskFile(filepath.Join(tapDir, "Casks", caskToken+".rb"))
+	state, err := cask.ReadCask(stdout.String())
 	if err != nil {
 		return "", false, err
 	}

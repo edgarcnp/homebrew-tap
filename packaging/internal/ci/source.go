@@ -46,12 +46,12 @@ func defaultGitChecker(ctx context.Context, repository string) (bool, error) {
 	if err == nil {
 		return true, nil
 	}
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		return false, nil
 	}
-	if ctx.Err() != nil {
-		return false, ctx.Err()
-	}
-	return false, nil
+	return false, fmt.Errorf("git ls-remote failed: %w", err)
 }

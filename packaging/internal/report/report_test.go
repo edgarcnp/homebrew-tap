@@ -3,6 +3,7 @@ package report_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -333,5 +334,22 @@ func TestFailureFragmentGoldenAndFlattening(t *testing.T) {
 		Stage:   "bogus",
 	}); err == nil || !strings.Contains(err.Error(), "Unknown fragment stage") {
 		t.Errorf("bad stage error = %v", err)
+	}
+	if _, err := report.WriteFailureFragment(flattened, report.FailureFragment{
+		Code:    "NOT_A_CODE",
+		Message: "x",
+	}); err == nil || !strings.Contains(err.Error(), "Unknown failure code") {
+		t.Errorf("bad code error = %v", err)
+	}
+	bigEvidence := map[string]string{}
+	for index := 0; index < 20; index++ {
+		bigEvidence[fmt.Sprintf("key_%d", index)] = strings.Repeat("a", 256)
+	}
+	if _, err := report.WriteFailureFragment(flattened, report.FailureFragment{
+		Code:     "UNCLASSIFIED",
+		Message:  "x",
+		Evidence: bigEvidence,
+	}); err == nil || !strings.Contains(err.Error(), "caps it at 4096") {
+		t.Errorf("oversized evidence error = %v", err)
 	}
 }
