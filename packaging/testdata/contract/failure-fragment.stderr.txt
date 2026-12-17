@@ -1,0 +1,1 @@
+ERROR: Unknown app "no-such-app" (no packaging/apps or packaging/fonts entry)

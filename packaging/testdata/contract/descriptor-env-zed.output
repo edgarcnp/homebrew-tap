@@ -1,0 +1,12 @@
+id=zed
+name=Zed
+cask=zed
+asset_prefix=zed
+tag_prefix=zed-v
+source_repo=edgarcnp/homebrew-tap
+source_owner=edgarcnp
+source_dir=packaging/apps/zed
+build_command=./build.sh
+debloat_args=--add-common
+build_packages=alsa-lib
+architectures=["amd64"]
