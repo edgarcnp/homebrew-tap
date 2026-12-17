@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 func workspaceDescriptor() *descriptor.AppImageDescriptor {
@@ -82,13 +83,13 @@ func TestValidatePackageVersion(t *testing.T) {
 }
 
 func TestTargetArchitecture(t *testing.T) {
-	arch, err := TargetArchitecture("x86_64")
-	if err != nil || arch != core.Amd64 {
-		t.Errorf("x86_64 = (%q, %v)", arch, err)
+	architecture, err := TargetArchitecture("x86_64")
+	if err != nil || architecture != arch.Amd64 {
+		t.Errorf("x86_64 = (%q, %v)", architecture, err)
 	}
-	arch, err = TargetArchitecture("aarch64")
-	if err != nil || arch != core.Arm64 {
-		t.Errorf("aarch64 = (%q, %v)", arch, err)
+	architecture, err = TargetArchitecture("aarch64")
+	if err != nil || architecture != arch.Arm64 {
+		t.Errorf("aarch64 = (%q, %v)", architecture, err)
 	}
 	if _, err := TargetArchitecture("riscv64"); err == nil || !strings.Contains(err.Error(), "Unsupported AppImage architecture") {
 		t.Errorf("riscv64 error = %v", err)
@@ -121,7 +122,7 @@ func TestInitWorkspaceDefaultsAndCleanup(t *testing.T) {
 	t.Setenv("DIST_DIR_OVERRIDE", "")
 	t.Setenv("APPIMAGE_APPDIR_OVERRIDE", "")
 	var stdout, stderr bytes.Buffer
-	ws, err := InitWorkspace(core.Repo{Root: repoRoot}, workspaceDescriptor(), &stdout, &stderr)
+	ws, err := InitWorkspace(repo.Repo{Root: repoRoot}, workspaceDescriptor(), &stdout, &stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +161,7 @@ func TestInitWorkspaceOverrides(t *testing.T) {
 	t.Setenv("DIST_DIR_OVERRIDE", distDir)
 	t.Setenv("APPIMAGE_APPDIR_OVERRIDE", appdir)
 	var stdout, stderr bytes.Buffer
-	ws, err := InitWorkspace(core.Repo{Root: repoRoot}, workspaceDescriptor(), &stdout, &stderr)
+	ws, err := InitWorkspace(repo.Repo{Root: repoRoot}, workspaceDescriptor(), &stdout, &stderr)
 	if err != nil {
 		t.Fatal(err)
 	}

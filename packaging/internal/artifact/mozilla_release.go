@@ -12,8 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
 )
 
 const (
@@ -137,7 +141,7 @@ func keyringFor(keyPath, outputDir string) (string, error) {
 	armored := bytes.Contains(head, []byte("BEGIN PGP PUBLIC KEY BLOCK"))
 	keyringPath := filepath.Join(outputDir, "release-key.gpg")
 	if !armored {
-		if err := core.WriteFileAtomic(keyringPath, raw, 0o600); err != nil {
+		if err := fsutil.WriteFileAtomic(keyringPath, raw, 0o600); err != nil {
 			return "", err
 		}
 		return keyringPath, nil
@@ -150,7 +154,7 @@ func keyringFor(keyPath, outputDir string) (string, error) {
 		}
 		return "", fmt.Errorf("Could not dearmor the pinned signing key: %s", runErr.Error())
 	}
-	if err := core.WriteFileAtomic(keyringPath, stdout, 0o600); err != nil {
+	if err := fsutil.WriteFileAtomic(keyringPath, stdout, 0o600); err != nil {
 		return "", err
 	}
 	return keyringPath, nil
@@ -180,10 +184,10 @@ func VerifyDetachedSignature(dataPath, signaturePath, keyPath, expectedFingerpri
 
 // ResolveWithMozillaRelease resolves a signed Mozilla release artifact.
 func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaReleaseArtifact, request ResolveRequest) (ResolveOutcome, error) {
-	if err := core.PackageName(artifact.PackageName, "package name"); err != nil {
+	if err := guard.PackageName(artifact.PackageName, "package name"); err != nil {
 		return ResolveOutcome{}, err
 	}
-	if err := core.Matches(artifact.Fingerprint, fingerprintPattern, "key fingerprint"); err != nil {
+	if err := guard.Matches(artifact.Fingerprint, fingerprintPattern, "key fingerprint"); err != nil {
 		return ResolveOutcome{}, err
 	}
 	keyPath, err := ResolveKeyPath(request.RepoRoot, artifact.KeyPath)
@@ -197,13 +201,13 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
-	appimageArch := core.AppImageArch[request.Architecture]
+	appimageArch := arch.AppImageArch[request.Architecture]
 	values := map[string]string{
 		"version":       request.RequestedVersion,
 		"arch":          string(request.Architecture),
 		"appimage_arch": appimageArch,
 	}
-	parsedURL, err := core.AssertHTTPSURL(core.SubstitutePlaceholders(artifact.URLTemplate, values), "release tarball URL")
+	parsedURL, err := guard.AssertHTTPSURL(template.SubstitutePlaceholders(artifact.URLTemplate, values), "release tarball URL")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
@@ -213,7 +217,7 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 		"appimage_arch": appimageArch,
 		"url":           parsedURL.String(),
 	}
-	signatureURL, err := core.AssertHTTPSURL(core.SubstitutePlaceholders(artifact.SignatureTemplate, signatureValues), "release signature URL")
+	signatureURL, err := guard.AssertHTTPSURL(template.SubstitutePlaceholders(artifact.SignatureTemplate, signatureValues), "release signature URL")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
@@ -252,10 +256,10 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 	}
 	payloadPath := filepath.Join(output.OutputDir, fmt.Sprintf("%s_%s_%s%s", artifact.PackageName, request.RequestedVersion, request.Architecture, extension))
 	signaturePath := filepath.Join(output.OutputDir, fmt.Sprintf("%s_%s_%s.sig", artifact.PackageName, request.RequestedVersion, request.Architecture))
-	if err := core.WriteFileAtomic(signaturePath, signatureFetched.Bytes, 0o600); err != nil {
+	if err := fsutil.WriteFileAtomic(signaturePath, signatureFetched.Bytes, 0o600); err != nil {
 		return ResolveOutcome{}, err
 	}
-	if err := core.WriteFileAtomic(payloadPath, payloadFetched.Bytes, 0o600); err != nil {
+	if err := fsutil.WriteFileAtomic(payloadPath, payloadFetched.Bytes, 0o600); err != nil {
 		return ResolveOutcome{}, err
 	}
 	verifyErr := VerifyDetachedSignature(payloadPath, signaturePath, keyPath, artifact.Fingerprint, output.OutputDir)
@@ -267,12 +271,12 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 		}
 		return ResolveOutcome{}, verifyErr
 	}
-	size, err := core.PositiveSize(int64(len(payloadFetched.Bytes)), core.MaxPayloadBytes, "release tarball size")
+	size, err := guard.PositiveSize(int64(len(payloadFetched.Bytes)), guard.MaxPayloadBytes, "release tarball size")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
 	sha256 := Sha256Hex(payloadFetched.Bytes)
-	if _, err := core.Sha256Hex(sha256, "release tarball sha256"); err != nil {
+	if _, err := guard.Sha256Hex(sha256, "release tarball sha256"); err != nil {
 		return ResolveOutcome{}, err
 	}
 	packagePath := &payloadPath
@@ -280,7 +284,7 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 		_ = os.Remove(payloadPath)
 		packagePath = nil
 	}
-	metadata := makeMetadata(
+	md := makeMetadata(
 		artifact.PackageName,
 		request.RequestedVersion,
 		request.Architecture,
@@ -290,8 +294,8 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 		parsedURL.Scheme+"://"+parsedURL.Host,
 		packagePath,
 	)
-	if err := core.WriteMetadata(output.MetadataPath, metadata); err != nil {
+	if err := metadata.WriteMetadata(output.MetadataPath, md); err != nil {
 		return ResolveOutcome{}, err
 	}
-	return Ready(metadata), nil
+	return Ready(md), nil
 }

@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
 )
 
 const MaxDocumentBytes = 1024 * 1024
@@ -18,7 +20,7 @@ const MaxDocumentBytes = 1024 * 1024
 func readField(body map[string]any, field string) (any, bool) {
 	var current any = body
 	for _, segment := range strings.Split(field, ".") {
-		record, ok := core.IsRecord(current)
+		record, ok := guard.IsRecord(current)
 		if !ok {
 			return nil, false
 		}
@@ -40,41 +42,41 @@ type JSONAssetSelection struct {
 
 // SelectJSONAsset binds an update document to the requested version.
 func SelectJSONAsset(body any, artifact *descriptor.JSONAssetArtifact, requestedVersion string) (JSONAssetSelection, error) {
-	record, ok := core.IsRecord(body)
+	record, ok := guard.IsRecord(body)
 	if !ok {
 		return JSONAssetSelection{}, fmt.Errorf("Update document is not an object")
 	}
 	versionRaw, present := readField(record, artifact.VersionField)
 	version, ok := versionRaw.(string)
 	if !present || !ok || version == "" {
-		return JSONAssetSelection{}, &core.NotReadyError{
+		return JSONAssetSelection{}, &NotReadyError{
 			Message: fmt.Sprintf("update document has no %s", artifact.VersionField),
 		}
 	}
 	if version != requestedVersion {
-		return JSONAssetSelection{}, &core.NotReadyError{
+		return JSONAssetSelection{}, &NotReadyError{
 			Message: fmt.Sprintf("update document publishes %s; requested %s", version, requestedVersion),
 		}
 	}
 	rawURLValue, present := readField(record, artifact.URLField)
 	rawURL, ok := rawURLValue.(string)
 	if !present || !ok || rawURL == "" {
-		return JSONAssetSelection{}, &core.NotReadyError{
+		return JSONAssetSelection{}, &NotReadyError{
 			Message: fmt.Sprintf("update document has no %s", artifact.URLField),
 		}
 	}
 	rawShaValue, present := readField(record, artifact.Sha256Field)
 	rawSha, ok := rawShaValue.(string)
 	if !present || !ok || rawSha == "" {
-		return JSONAssetSelection{}, &core.NotReadyError{
+		return JSONAssetSelection{}, &NotReadyError{
 			Message: fmt.Sprintf("update document has no %s", artifact.Sha256Field),
 		}
 	}
-	assetURL, err := core.AssertHTTPSURL(rawURL, fmt.Sprintf("update document %s", artifact.URLField))
+	assetURL, err := guard.AssertHTTPSURL(rawURL, fmt.Sprintf("update document %s", artifact.URLField))
 	if err != nil {
 		return JSONAssetSelection{}, err
 	}
-	sha, err := core.Sha256Hex(rawSha, fmt.Sprintf("update document %s", artifact.Sha256Field))
+	sha, err := guard.Sha256Hex(rawSha, fmt.Sprintf("update document %s", artifact.Sha256Field))
 	if err != nil {
 		return JSONAssetSelection{}, err
 	}
@@ -92,7 +94,7 @@ func jsExtname(pathname string) string {
 
 // ResolveWithJSONAsset resolves a JSON-asset artifact.
 func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact, request ResolveRequest) (ResolveOutcome, error) {
-	endpoint, err := core.AssertHTTPSURL(artifact.URL, "update document endpoint")
+	endpoint, err := guard.AssertHTTPSURL(artifact.URL, "update document endpoint")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
@@ -100,11 +102,11 @@ func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact
 		return ResolveOutcome{}, fmt.Errorf("downloadHosts must not be empty")
 	}
 	for _, host := range artifact.DownloadHosts {
-		if err := core.SafeName(host, "download host"); err != nil {
+		if err := guard.SafeName(host, "download host"); err != nil {
 			return ResolveOutcome{}, err
 		}
 	}
-	if err := core.PackageName(artifact.PackageName, "package name"); err != nil {
+	if err := guard.PackageName(artifact.PackageName, "package name"); err != nil {
 		return ResolveOutcome{}, err
 	}
 	output, err := PrepareOutput(request)
@@ -131,17 +133,17 @@ func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact
 	}
 	selected, err := SelectJSONAsset(document, artifact, request.RequestedVersion)
 	if err != nil {
-		var notReady *core.NotReadyError
+		var notReady *NotReadyError
 		if errors.As(err, &notReady) {
 			return NotReady(notReady.Message), nil
 		}
 		return ResolveOutcome{}, err
 	}
-	assetURL, err := core.AssertHTTPSURL(selected.URL, "update document asset")
+	assetURL, err := guard.AssertHTTPSURL(selected.URL, "update document asset")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
-	if err := core.HostAllowed(assetURL, artifact.DownloadHosts, "update document asset"); err != nil {
+	if err := guard.HostAllowed(assetURL, artifact.DownloadHosts, "update document asset"); err != nil {
 		return ResolveOutcome{}, err
 	}
 	extension := jsExtname(assetURL.Path)
@@ -162,11 +164,11 @@ func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact
 	}
 	actual := Sha256Digest(payload.Bytes)
 	if !DigestMatchesHex(selected.Sha256, actual) {
-		return ResolveOutcome{}, &core.ChecksumMismatchError{
+		return ResolveOutcome{}, &ChecksumMismatchError{
 			Message: fmt.Sprintf("%s SHA256 mismatch: expected %s, got %s", label, selected.Sha256, hex.EncodeToString(actual)),
 		}
 	}
-	size, err := core.PositiveSize(int64(len(payload.Bytes)), core.MaxPayloadBytes, label+" size")
+	size, err := guard.PositiveSize(int64(len(payload.Bytes)), guard.MaxPayloadBytes, label+" size")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
@@ -174,11 +176,11 @@ func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact
 	if !request.MetadataOnly {
 		value := filepath.Join(output.OutputDir, label)
 		packagePath = &value
-		if err := core.WriteFileAtomic(*packagePath, payload.Bytes, 0o600); err != nil {
+		if err := fsutil.WriteFileAtomic(*packagePath, payload.Bytes, 0o600); err != nil {
 			return ResolveOutcome{}, err
 		}
 	}
-	metadata := makeMetadata(
+	md := makeMetadata(
 		artifact.PackageName,
 		selected.Version,
 		request.Architecture,
@@ -188,8 +190,8 @@ func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact
 		assetURL.Scheme+"://"+assetURL.Host,
 		packagePath,
 	)
-	if err := core.WriteMetadata(output.MetadataPath, metadata); err != nil {
+	if err := metadata.WriteMetadata(output.MetadataPath, md); err != nil {
 		return ResolveOutcome{}, err
 	}
-	return Ready(metadata), nil
+	return Ready(md), nil
 }

@@ -9,8 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/artifact"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/build"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 func TestReleasePruneCommand(t *testing.T) {
@@ -306,13 +309,13 @@ func TestClassifyFailure(t *testing.T) {
 		exitCode int
 		evidence map[string]string
 	}{
-		{name: "descriptor", err: &core.DescriptorError{Message: "bad"}, code: "DESCRIPTOR_INVALID", exitCode: 1},
-		{name: "unavailable", err: &core.UpstreamUnavailableError{Message: "down", Evidence: map[string]string{"status": "503"}}, code: "UPSTREAM_UNAVAILABLE", exitCode: 3, evidence: map[string]string{"status": "503"}},
-		{name: "conflict", err: &core.UpstreamConflictError{Message: "clash", Evidence: map[string]string{"field": "sha256"}}, code: "UPSTREAM_CONFLICT", exitCode: 7, evidence: map[string]string{"field": "sha256"}},
-		{name: "guard", err: &core.GuardViolationError{Message: "no"}, code: "GUARD_VIOLATION", exitCode: 4},
-		{name: "checksum", err: &core.ChecksumMismatchError{Message: "mismatch"}, code: "CHECKSUM_MISMATCH", exitCode: 5},
-		{name: "residual", err: &core.UpdaterResidualError{Message: "leftover"}, code: "UPDATER_RESIDUAL", exitCode: 6},
-		{name: "wrapped", err: fmt.Errorf("outer: %w", &core.GuardViolationError{Message: "no"}), code: "GUARD_VIOLATION", exitCode: 4},
+		{name: "descriptor", err: &descriptor.DescriptorError{Message: "bad"}, code: "DESCRIPTOR_INVALID", exitCode: 1},
+		{name: "unavailable", err: &artifact.UpstreamUnavailableError{Message: "down", Evidence: map[string]string{"status": "503"}}, code: "UPSTREAM_UNAVAILABLE", exitCode: 3, evidence: map[string]string{"status": "503"}},
+		{name: "conflict", err: &artifact.UpstreamConflictError{Message: "clash", Evidence: map[string]string{"field": "sha256"}}, code: "UPSTREAM_CONFLICT", exitCode: 7, evidence: map[string]string{"field": "sha256"}},
+		{name: "guard", err: &guard.GuardViolationError{Message: "no"}, code: "GUARD_VIOLATION", exitCode: 4},
+		{name: "checksum", err: &artifact.ChecksumMismatchError{Message: "mismatch"}, code: "CHECKSUM_MISMATCH", exitCode: 5},
+		{name: "residual", err: &build.UpdaterResidualError{Message: "leftover"}, code: "UPDATER_RESIDUAL", exitCode: 6},
+		{name: "wrapped", err: fmt.Errorf("outer: %w", &guard.GuardViolationError{Message: "no"}), code: "GUARD_VIOLATION", exitCode: 4},
 	}
 	for _, tc := range cases {
 		verdict := ClassifyFailure(tc.err)
@@ -343,7 +346,7 @@ func TestClassifiedFailureWritesFragment(t *testing.T) {
 		Summary: "return a classified failure",
 		Options: map[string]cli.Option{"failure-out": {Kind: cli.StringOption}},
 		Run: func(flags *cli.Flags, positionals []string) error {
-			return &core.UpstreamUnavailableError{
+			return &artifact.UpstreamUnavailableError{
 				Message:  "registry timed out",
 				Evidence: map[string]string{"status": "504"},
 			}

@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
@@ -178,7 +179,7 @@ func TestWorkflowFailureSites(t *testing.T) {
 		}
 	}
 
-	apps := descriptor.ListApps(core.Repo{Root: root}, "")
+	apps := descriptor.ListApps(repo.Repo{Root: root}, "")
 	for _, app := range apps {
 		for _, other := range apps {
 			if other != app && strings.HasPrefix(other, app+"-") {
@@ -320,11 +321,11 @@ func TestRecordDeliveryContract(t *testing.T) {
 	}
 
 	plan := readContractFile(t, root, "packaging/internal/ci/plan.go")
-	if !strings.Contains(plan, "core.AppID.MatchString(requested)") {
-		t.Error("plan.go must gate namable unknown apps with core.AppID")
+	if !strings.Contains(plan, "guard.AppID.MatchString(requested)") {
+		t.Error("plan.go must gate namable unknown apps with guard.AppID")
 	}
-	if core.AppIDPattern != "^[a-z0-9][a-z0-9-]{0,63}$" {
-		t.Errorf("core.AppIDPattern = %q", core.AppIDPattern)
+	if guard.AppIDPattern != "^[a-z0-9][a-z0-9-]{0,63}$" {
+		t.Errorf("guard.AppIDPattern = %q", guard.AppIDPattern)
 	}
 }
 

@@ -5,8 +5,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/release"
 )
@@ -88,7 +88,7 @@ func releaseNotesCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			upstreams := map[core.Architecture]release.UpstreamRecord{}
+			upstreams := map[arch.Architecture]release.UpstreamRecord{}
 			for _, spec := range flags.StrList("upstream") {
 				architecture, record, err := parseUpstreamSpec(spec)
 				if err != nil {

@@ -3,10 +3,12 @@ package commands
 import (
 	"errors"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/artifact"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/build"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/ci"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 )
 
@@ -16,31 +18,31 @@ func ClassifyFailure(err error) *cli.FailureVerdict {
 	if errors.As(err, &ciFailure) {
 		return &cli.FailureVerdict{Code: string(ciFailure.Code), ExitCode: ciFailure.ExitCode, Evidence: copyEvidence(ciFailure.Evidence)}
 	}
-	var descriptorErr *core.DescriptorError
+	var descriptorErr *descriptor.DescriptorError
 	if errors.As(err, &descriptorErr) {
 		return &cli.FailureVerdict{Code: "DESCRIPTOR_INVALID", ExitCode: 1}
 	}
-	var notReady *core.NotReadyError
+	var notReady *artifact.NotReadyError
 	if errors.As(err, &notReady) {
 		return &cli.FailureVerdict{ExitCode: 8}
 	}
-	var unavailable *core.UpstreamUnavailableError
+	var unavailable *artifact.UpstreamUnavailableError
 	if errors.As(err, &unavailable) {
 		return &cli.FailureVerdict{Code: "UPSTREAM_UNAVAILABLE", ExitCode: 3, Evidence: copyEvidence(unavailable.Evidence)}
 	}
-	var conflict *core.UpstreamConflictError
+	var conflict *artifact.UpstreamConflictError
 	if errors.As(err, &conflict) {
 		return &cli.FailureVerdict{Code: "UPSTREAM_CONFLICT", ExitCode: 7, Evidence: copyEvidence(conflict.Evidence)}
 	}
-	var guard *core.GuardViolationError
+	var guard *guard.GuardViolationError
 	if errors.As(err, &guard) {
 		return &cli.FailureVerdict{Code: "GUARD_VIOLATION", ExitCode: 4}
 	}
-	var checksum *core.ChecksumMismatchError
+	var checksum *artifact.ChecksumMismatchError
 	if errors.As(err, &checksum) {
 		return &cli.FailureVerdict{Code: "CHECKSUM_MISMATCH", ExitCode: 5}
 	}
-	var residual *core.UpdaterResidualError
+	var residual *build.UpdaterResidualError
 	if errors.As(err, &residual) {
 		return &cli.FailureVerdict{Code: "UPDATER_RESIDUAL", ExitCode: 6}
 	}

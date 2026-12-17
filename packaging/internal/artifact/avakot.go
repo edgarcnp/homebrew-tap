@@ -9,8 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
 )
 
 // AvakotAsset is one selected avakot manifest asset.
@@ -30,46 +33,46 @@ type SelectedAvakot struct {
 
 // SelectAvakotAsset validates an avakot manifest and selects the named asset.
 func SelectAvakotAsset(body any, assetName string, downloadHosts []string, requestedVersion string) (SelectedAvakot, error) {
-	record, ok := core.IsRecord(body)
+	record, ok := guard.IsRecord(body)
 	if !ok {
 		return SelectedAvakot{}, fmt.Errorf("Avakot manifest is not an object")
 	}
 	versionRaw, ok := record["version"].(string)
-	if !ok || !core.DebVersion.MatchString(versionRaw) {
+	if !ok || !guard.DebVersion.MatchString(versionRaw) {
 		return SelectedAvakot{}, fmt.Errorf("Avakot manifest has no sane version: %s", jsString(record["version"]))
 	}
 	if versionRaw != requestedVersion {
-		return SelectedAvakot{}, &core.NotReadyError{
+		return SelectedAvakot{}, &NotReadyError{
 			Message: fmt.Sprintf("avakot manifest publishes %s; requested %s", versionRaw, requestedVersion),
 		}
 	}
-	artifacts, ok := core.IsRecord(record["artifacts"])
+	artifacts, ok := guard.IsRecord(record["artifacts"])
 	if !ok {
 		return SelectedAvakot{}, fmt.Errorf("Avakot manifest has no artifacts map")
 	}
-	entry, ok := core.IsRecord(artifacts[assetName])
+	entry, ok := guard.IsRecord(artifacts[assetName])
 	if !ok {
-		return SelectedAvakot{}, &core.NotReadyError{
+		return SelectedAvakot{}, &NotReadyError{
 			Message: fmt.Sprintf("avakot manifest has no entry for %s", assetName),
 		}
 	}
 	entryVersion, ok := entry["version"].(string)
 	if !ok || entryVersion != versionRaw {
-		return SelectedAvakot{}, &core.NotReadyError{
+		return SelectedAvakot{}, &NotReadyError{
 			Message: fmt.Sprintf("avakot manifest %s version %s does not match %s", assetName, jsString(entry["version"]), versionRaw),
 		}
 	}
 	rawURL, ok := entry["url"].(string)
 	if !ok || rawURL == "" {
-		return SelectedAvakot{}, &core.NotReadyError{
+		return SelectedAvakot{}, &NotReadyError{
 			Message: fmt.Sprintf("avakot manifest %s has no url", assetName),
 		}
 	}
-	assetURL, err := core.AssertHTTPSURL(rawURL, fmt.Sprintf("Avakot manifest %s url", assetName))
+	assetURL, err := guard.AssertHTTPSURL(rawURL, fmt.Sprintf("Avakot manifest %s url", assetName))
 	if err != nil {
 		return SelectedAvakot{}, err
 	}
-	if err := core.HostAllowed(assetURL, downloadHosts, "update manifest asset"); err != nil {
+	if err := guard.HostAllowed(assetURL, downloadHosts, "update manifest asset"); err != nil {
 		return SelectedAvakot{}, err
 	}
 	digestValue, present := entry["sha256"]
@@ -78,16 +81,16 @@ func SelectAvakotAsset(body any, assetName string, downloadHosts []string, reque
 	}
 	digest, ok := digestValue.(string)
 	if !ok || digest == "" {
-		return SelectedAvakot{}, &core.NotReadyError{
+		return SelectedAvakot{}, &NotReadyError{
 			Message: fmt.Sprintf("avakot manifest %s has no sha256", assetName),
 		}
 	}
-	if _, err := core.Sha256Hex(digest, fmt.Sprintf("Avakot manifest %s sha256", assetName)); err != nil {
+	if _, err := guard.Sha256Hex(digest, fmt.Sprintf("Avakot manifest %s sha256", assetName)); err != nil {
 		return SelectedAvakot{}, err
 	}
 	asset := AvakotAsset{URL: rawURL, Sha256: digest}
 	if rawSize, present := entry["size"]; present && rawSize != nil {
-		size, err := positiveSizeValue(rawSize, core.MaxPayloadBytes, fmt.Sprintf("Avakot manifest %s size", assetName))
+		size, err := positiveSizeValue(rawSize, guard.MaxPayloadBytes, fmt.Sprintf("Avakot manifest %s size", assetName))
 		if err != nil {
 			return SelectedAvakot{}, err
 		}
@@ -111,14 +114,14 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 		return ResolveOutcome{}, fmt.Errorf("downloadHosts must not be empty")
 	}
 	for _, host := range artifact.DownloadHosts {
-		if err := core.SafeName(host, "download host"); err != nil {
+		if err := guard.SafeName(host, "download host"); err != nil {
 			return ResolveOutcome{}, err
 		}
 	}
-	if err := core.PackageName(artifact.PackageName, "package name"); err != nil {
+	if err := guard.PackageName(artifact.PackageName, "package name"); err != nil {
 		return ResolveOutcome{}, err
 	}
-	assetName := core.SubstitutePlaceholders(artifact.AssetTemplate, map[string]string{"arch": string(request.Architecture)})
+	assetName := template.SubstitutePlaceholders(artifact.AssetTemplate, map[string]string{"arch": string(request.Architecture)})
 	output, err := PrepareOutput(request)
 	if err != nil {
 		return ResolveOutcome{}, err
@@ -129,7 +132,7 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 	}
 	selected, err := SelectAvakotAsset(body, assetName, artifact.DownloadHosts, request.RequestedVersion)
 	if err != nil {
-		var notReady *core.NotReadyError
+		var notReady *NotReadyError
 		if errors.As(err, &notReady) {
 			return NotReady(notReady.Message), nil
 		}
@@ -149,16 +152,16 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 	}
 	actual := Sha256Digest(fetched.Bytes)
 	if !DigestMatchesHex(selected.Asset.Sha256, actual) {
-		return ResolveOutcome{}, &core.ChecksumMismatchError{
+		return ResolveOutcome{}, &ChecksumMismatchError{
 			Message: fmt.Sprintf("%s SHA256 mismatch: expected %s, got %s", label, selected.Asset.Sha256, hex.EncodeToString(actual)),
 		}
 	}
 	size := int64(len(fetched.Bytes))
-	if _, err := core.PositiveSize(size, core.MaxPayloadBytes, label+" size"); err != nil {
+	if _, err := guard.PositiveSize(size, guard.MaxPayloadBytes, label+" size"); err != nil {
 		return ResolveOutcome{}, err
 	}
 	if selected.Asset.Size != nil && *selected.Asset.Size != size {
-		return ResolveOutcome{}, &core.ChecksumMismatchError{
+		return ResolveOutcome{}, &ChecksumMismatchError{
 			Message: fmt.Sprintf("%s size %d does not match manifest size %d", label, size, *selected.Asset.Size),
 		}
 	}
@@ -166,7 +169,7 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 	if !request.MetadataOnly {
 		value := filepath.Join(output.OutputDir, label)
 		packagePath = &value
-		if err := core.WriteFileAtomic(*packagePath, fetched.Bytes, 0o600); err != nil {
+		if err := fsutil.WriteFileAtomic(*packagePath, fetched.Bytes, 0o600); err != nil {
 			return ResolveOutcome{}, err
 		}
 		onDisk, err := os.ReadFile(*packagePath)
@@ -175,16 +178,16 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 		}
 		onDiskDigest := Sha256Digest(onDisk)
 		if !DigestMatchesHex(selected.Asset.Sha256, onDiskDigest) {
-			return ResolveOutcome{}, &core.ChecksumMismatchError{
+			return ResolveOutcome{}, &ChecksumMismatchError{
 				Message: fmt.Sprintf("Downloaded .deb SHA256 mismatch after write: got %s", hex.EncodeToString(onDiskDigest)),
 			}
 		}
 	}
-	sha, err := core.Sha256Hex(selected.Asset.Sha256, ".deb SHA256")
+	sha, err := guard.Sha256Hex(selected.Asset.Sha256, ".deb SHA256")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
-	metadata := makeMetadata(
+	md := makeMetadata(
 		artifact.PackageName,
 		selected.Version,
 		request.Architecture,
@@ -194,8 +197,8 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 		selected.Repository,
 		packagePath,
 	)
-	if err := core.WriteMetadata(output.MetadataPath, metadata); err != nil {
+	if err := metadata.WriteMetadata(output.MetadataPath, md); err != nil {
 		return ResolveOutcome{}, err
 	}
-	return Ready(metadata), nil
+	return Ready(md), nil
 }

@@ -8,10 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cask"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/retry"
 )
@@ -225,7 +226,7 @@ func retryPlanCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			data, err := core.MarshalJSONIndent(plan)
+			data, err := jsonx.MarshalJSONIndent(plan)
 			if err != nil {
 				return err
 			}
@@ -372,7 +373,7 @@ func caskCommand(stdout, stderr io.Writer) cli.Command {
 				if _, present := flags.OptStr("sha256"); present {
 					return &cli.UsageError{Message: "--sha256 is unexpected for the per-architecture " + appImage.ID}
 				}
-				sha256 := map[core.Architecture]string{}
+				sha256 := map[arch.Architecture]string{}
 				for _, entry := range []struct {
 					architecture string
 					flag         string
@@ -383,7 +384,7 @@ func caskCommand(stdout, stderr io.Writer) cli.Command {
 						if !present {
 							return &cli.UsageError{Message: "Missing required flag --" + entry.flag}
 						}
-						sha256[core.Architecture(entry.architecture)] = value
+						sha256[arch.Architecture(entry.architecture)] = value
 					} else if present {
 						return &cli.UsageError{Message: "--" + entry.flag + " is unexpected for single-arch (" + strings.Join(appImage.Architectures, ",") + ") " + appImage.ID}
 					}

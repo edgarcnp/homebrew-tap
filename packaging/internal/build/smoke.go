@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 var loaderErrorPattern = regexp.MustCompile("symbol lookup error|undefined symbol|error while loading shared libraries|cannot open shared object|Cannot mount AppImage|AppRun not found|Failed to execute dwarfsextract")
@@ -148,7 +148,7 @@ func (c *smokeCompositor) stop() {
 
 func startSmokeCompositor(stderr io.Writer) (*smokeCompositor, string, error) {
 	if _, err := exec.LookPath("weston"); err != nil {
-		return nil, "", &core.GuardViolationError{
+		return nil, "", &guard.GuardViolationError{
 			Message:  "The smoke test needs weston.\nInstall it on the host, or build with the image from packaging/builder/Dockerfile.",
 			Fragment: "smoke test: weston is missing",
 		}
@@ -177,7 +177,7 @@ func startSmokeCompositor(stderr io.Writer) (*smokeCompositor, string, error) {
 	if err := cmd.Start(); err != nil {
 		_ = logFile.Close()
 		_ = os.RemoveAll(runtimeDir)
-		return nil, "", &core.GuardViolationError{
+		return nil, "", &guard.GuardViolationError{
 			Message:  "weston did not expose a Wayland socket for the smoke test",
 			Fragment: "smoke test: weston exposed no Wayland socket",
 		}
@@ -205,7 +205,7 @@ func startSmokeCompositor(stderr io.Writer) (*smokeCompositor, string, error) {
 		_, _ = stderr.Write(data)
 	}
 	compositor.stop()
-	return nil, "", &core.GuardViolationError{
+	return nil, "", &guard.GuardViolationError{
 		Message:  "weston did not expose a Wayland socket for the smoke test",
 		Fragment: "smoke test: weston exposed no Wayland socket",
 	}

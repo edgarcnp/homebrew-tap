@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 func manifestFor(version string) map[string]any {
@@ -128,7 +129,7 @@ func TestManifestEndpointAndRedirect(t *testing.T) {
 		return responseForURL("https://evil.example/manifest.json", 200, []byte("{\"version\":\"1.0.0\"}")), nil
 	})
 	_, err = FetchManifest(redirectClient, "https://good.example/manifest.json")
-	var guard *core.GuardViolationError
+	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) {
 		t.Errorf("redirect error = %v, want GuardViolationError", err)
 	}
@@ -144,7 +145,7 @@ func TestResolveWithUpdateManifestNotReady(t *testing.T) {
 		Kind: "update-manifest", Repository: "https://opencode.ai/update/api/latest/desktop/opencode",
 		PackageName: "opencode-desktop", AssetTemplate: "opencode-desktop-linux-{arch}.deb",
 		DownloadHosts: []string{"opencode.ai"},
-	}, ResolveRequest{Architecture: core.Amd64, RequestedVersion: "2.0.9", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: true})
+	}, ResolveRequest{Architecture: arch.Amd64, RequestedVersion: "2.0.9", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +209,7 @@ func TestJSONAssetSelectionAndResolve(t *testing.T) {
 		return responseForURL(rawURL, 200, payload), nil
 	})
 	outcome, err := ResolveWithJSONAsset(client, artifact, ResolveRequest{
-		Architecture: core.Amd64, RequestedVersion: "1.146.0", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: false,
+		Architecture: arch.Amd64, RequestedVersion: "1.146.0", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: false,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +230,7 @@ func TestJSONAssetSelectionAndResolve(t *testing.T) {
 		return jsonResponseFor(rawURL, map[string]any{"productVersion": "1.145.0", "url": "https://download.example/x", "sha256hash": digest})
 	})
 	behindOutcome, err := ResolveWithJSONAsset(behindClient, artifact, ResolveRequest{
-		Architecture: core.Amd64, RequestedVersion: "1.146.0", OutputDir: behindDir, MetadataPath: behindMetadata, MetadataOnly: true,
+		Architecture: arch.Amd64, RequestedVersion: "1.146.0", OutputDir: behindDir, MetadataPath: behindMetadata, MetadataOnly: true,
 	})
 	if err != nil {
 		t.Fatal(err)

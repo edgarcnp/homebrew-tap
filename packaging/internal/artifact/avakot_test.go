@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 )
 
@@ -86,7 +86,7 @@ func TestResolveWithAvakot(t *testing.T) {
 		return jsonResponseFor("https://api.avakot.org/lg/manifest.json", avakotFor("0.6.8"))
 	})
 	behind, err := ResolveWithAvakot(behindClient, artifact, ResolveRequest{
-		Architecture: core.Amd64, RequestedVersion: "0.6.7", OutputDir: behindDir, MetadataPath: behindMetadata, MetadataOnly: true,
+		Architecture: arch.Amd64, RequestedVersion: "0.6.7", OutputDir: behindDir, MetadataPath: behindMetadata, MetadataOnly: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestResolveWithAvakot(t *testing.T) {
 	dir := t.TempDir()
 	metadataPath := filepath.Join(dir, "metadata.json")
 	outcome, err := ResolveWithAvakot(client, artifact, ResolveRequest{
-		Architecture: core.Amd64, RequestedVersion: "0.6.7", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: true,
+		Architecture: arch.Amd64, RequestedVersion: "0.6.7", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: true,
 	})
 	if err != nil {
 		t.Fatal(err)

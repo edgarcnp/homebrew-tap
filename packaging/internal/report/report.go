@@ -12,7 +12,9 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
 )
 
 // The API's phases.
@@ -182,7 +184,7 @@ func clampMessage(value string) string {
 }
 
 func assertCorrelationID(value, label string, echo bool) (string, error) {
-	if _, err := core.SingleLine(value, label); err != nil {
+	if _, err := guard.SingleLine(value, label); err != nil {
 		return "", err
 	}
 	if utf16Length(value) > correlationIDMaxLen {
@@ -198,7 +200,7 @@ func assertCorrelationID(value, label string, echo bool) (string, error) {
 }
 
 func assertUUID(value, label string) (string, error) {
-	if _, err := core.SingleLine(value, label); err != nil {
+	if _, err := guard.SingleLine(value, label); err != nil {
 		return "", err
 	}
 	if !uuidPattern.MatchString(value) {
@@ -218,7 +220,7 @@ func optionalString(value *string, label string) (*string, error) {
 	if value == nil || *value == "" {
 		return nil, nil
 	}
-	if _, err := core.SingleLine(*value, label); err != nil {
+	if _, err := guard.SingleLine(*value, label); err != nil {
 		return nil, err
 	}
 	if _, err := assertByteLength(*value, StringMaxBytes, label); err != nil {
@@ -269,10 +271,10 @@ func validateEvidence(evidence map[string]string, keyLabel, valueLabel string) e
 
 // BuildReport validates the input and produces the record.
 func BuildReport(input ReportInput) (RunReport, error) {
-	if err := core.Matches(input.App, core.AppID, "report app"); err != nil {
+	if err := guard.Matches(input.App, guard.AppID, "report app"); err != nil {
 		return RunReport{}, err
 	}
-	rawMessage, err := core.SingleLine(input.Message, "report message")
+	rawMessage, err := guard.SingleLine(input.Message, "report message")
 	if err != nil {
 		return RunReport{}, err
 	}
@@ -385,7 +387,7 @@ func BuildReport(input ReportInput) (RunReport, error) {
 			record.Evidence[key] = value
 		}
 	}
-	body, err := core.MarshalJSONIndent(record)
+	body, err := jsonx.MarshalJSONIndent(record)
 	if err != nil {
 		return RunReport{}, err
 	}
@@ -397,11 +399,11 @@ func BuildReport(input ReportInput) (RunReport, error) {
 
 // WriteReport writes the record atomically and returns the path it wrote.
 func WriteReport(outputPath string, record RunReport) (string, error) {
-	data, err := core.MarshalJSONIndent(record)
+	data, err := jsonx.MarshalJSONIndent(record)
 	if err != nil {
 		return "", err
 	}
-	if err := core.WriteFileAtomic(outputPath, data, 0o600); err != nil {
+	if err := fsutil.WriteFileAtomic(outputPath, data, 0o600); err != nil {
 		return "", err
 	}
 	return outputPath, nil
@@ -416,11 +418,11 @@ func RedactReport(record RunReport) RunReport {
 
 // WritePublicReport writes the world-readable copy atomically.
 func WritePublicReport(outputPath string, record RunReport) (string, error) {
-	data, err := core.MarshalJSONIndent(RedactReport(record))
+	data, err := jsonx.MarshalJSONIndent(RedactReport(record))
 	if err != nil {
 		return "", err
 	}
-	if err := core.WriteFileAtomic(outputPath, data, 0o600); err != nil {
+	if err := fsutil.WriteFileAtomic(outputPath, data, 0o600); err != nil {
 		return "", err
 	}
 	return outputPath, nil
@@ -457,12 +459,12 @@ func WriteFailureFragment(outputPath string, failure FailureFragment) (string, e
 			fragment.Evidence[key] = value
 		}
 	}
-	data, err := core.MarshalJSONCompact(fragment)
+	data, err := jsonx.MarshalJSONCompact(fragment)
 	if err != nil {
 		return "", err
 	}
 	data = append(data, '\n')
-	if err := core.WriteFileAtomic(outputPath, data, 0o600); err != nil {
+	if err := fsutil.WriteFileAtomic(outputPath, data, 0o600); err != nil {
 		return "", err
 	}
 	return outputPath, nil

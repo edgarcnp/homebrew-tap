@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 // PayloadExpectation pins what the caller knows about the payload.
@@ -39,7 +40,7 @@ type FetchedPayload struct {
 func FetchVerified(client *Client, rawURL string, options FetchVerifiedOptions) (FetchedPayload, error) {
 	maxBytes := options.MaxBytes
 	if maxBytes <= 0 {
-		maxBytes = core.MaxPayloadBytes
+		maxBytes = guard.MaxPayloadBytes
 	}
 	timeout := options.Timeout
 	if timeout <= 0 {
@@ -73,16 +74,16 @@ func FetchVerified(client *Client, rawURL string, options FetchVerifiedOptions) 
 		}
 	}
 	if finalURL.Scheme != "https" {
-		return FetchedPayload{}, &core.GuardViolationError{
+		return FetchedPayload{}, &guard.GuardViolationError{
 			Message: fmt.Sprintf("%s redirected to non-HTTPS URL (%s:) for %s", options.Label, finalURL.Scheme, rawURL),
 		}
 	}
-	if err := core.HostAllowed(finalURL, options.AllowedHosts, hostLabel); err != nil {
+	if err := guard.HostAllowed(finalURL, options.AllowedHosts, hostLabel); err != nil {
 		return FetchedPayload{}, err
 	}
 	if rawLength := response.Header.Get("Content-Length"); rawLength != "" {
 		if length, parseErr := strconv.ParseFloat(strings.TrimSpace(rawLength), 64); parseErr == nil && !math.IsNaN(length) && !math.IsInf(length, 0) && length > float64(maxBytes) {
-			return FetchedPayload{}, &core.GuardViolationError{
+			return FetchedPayload{}, &guard.GuardViolationError{
 				Message: fmt.Sprintf("%s too large (Content-Length %s) for %s", options.Label, strconv.FormatFloat(length, 'f', -1, 64), rawURL),
 			}
 		}
@@ -97,14 +98,14 @@ func FetchVerified(client *Client, rawURL string, options FetchVerifiedOptions) 
 // VerifyPayload checks size, SHA-256 and SHA-512 in that order.
 func VerifyPayload(bytes []byte, expected PayloadExpectation, label string) error {
 	if expected.Size != nil && int64(len(bytes)) != *expected.Size {
-		return &core.ChecksumMismatchError{
+		return &ChecksumMismatchError{
 			Message: fmt.Sprintf("%s size mismatch: expected %d, got %d", label, *expected.Size, len(bytes)),
 		}
 	}
 	if expected.Sha256 != "" {
 		actual := Sha256Digest(bytes)
 		if !DigestMatchesHex(expected.Sha256, actual) {
-			return &core.ChecksumMismatchError{
+			return &ChecksumMismatchError{
 				Message: fmt.Sprintf("%s SHA256 mismatch: expected %s, got %s", label, expected.Sha256, hex.EncodeToString(actual)),
 			}
 		}
@@ -112,7 +113,7 @@ func VerifyPayload(bytes []byte, expected PayloadExpectation, label string) erro
 	if expected.Sha512 != "" {
 		actual := Sha512Digest(bytes)
 		if !DigestMatchesBase64(expected.Sha512, actual) {
-			return &core.ChecksumMismatchError{
+			return &ChecksumMismatchError{
 				Message: fmt.Sprintf("%s SHA512 mismatch against the upstream update feed", label),
 			}
 		}
@@ -129,5 +130,5 @@ func DownloadVerified(client *Client, rawURL, destination string, expected Paylo
 	if err := VerifyPayload(fetched.Bytes, expected, options.Label); err != nil {
 		return err
 	}
-	return core.WriteFileAtomic(destination, fetched.Bytes, 0o600)
+	return fsutil.WriteFileAtomic(destination, fetched.Bytes, 0o600)
 }

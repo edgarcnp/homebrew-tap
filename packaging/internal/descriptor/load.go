@@ -9,7 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 func decodeJSONFile(path string) (any, error) {
@@ -17,7 +19,7 @@ func decodeJSONFile(path string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return core.ParseOrderedJSON(data)
+	return jsonx.ParseOrderedJSON(data)
 }
 
 func requireFile(root, relative, label string) error {
@@ -40,7 +42,7 @@ func requireFile(root, relative, label string) error {
 	return nil
 }
 
-func verifyReferencedFiles(descriptor *Descriptor, repo core.Repo) error {
+func verifyReferencedFiles(descriptor *Descriptor, repo repo.Repo) error {
 	if descriptor.Kind == KindFont || descriptor.AppImage == nil {
 		return nil
 	}
@@ -73,7 +75,7 @@ func verifyReferencedFiles(descriptor *Descriptor, repo core.Repo) error {
 	return nil
 }
 
-func locate(repo core.Repo, app string) (string, string, bool) {
+func locate(repo repo.Repo, app string) (string, string, bool) {
 	for _, root := range []string{"apps", "fonts"} {
 		path := repo.DescriptorPath(app, root)
 		if info, err := os.Stat(path); err == nil && !info.IsDir() {
@@ -84,8 +86,8 @@ func locate(repo core.Repo, app string) (string, string, bool) {
 }
 
 // LoadDescriptor loads and validates one app descriptor from the repo.
-func LoadDescriptor(repo core.Repo, app string) (*Descriptor, error) {
-	if !core.AppID.MatchString(app) {
+func LoadDescriptor(repo repo.Repo, app string) (*Descriptor, error) {
+	if !guard.AppID.MatchString(app) {
 		return nil, failf("Invalid app name: %s", app)
 	}
 	root, file, found := locate(repo, app)
@@ -107,7 +109,7 @@ func LoadDescriptor(repo core.Repo, app string) (*Descriptor, error) {
 }
 
 // LoadAppImageDescriptor loads a descriptor and requires the AppImage kind.
-func LoadAppImageDescriptor(repo core.Repo, app string) (*AppImageDescriptor, error) {
+func LoadAppImageDescriptor(repo repo.Repo, app string) (*AppImageDescriptor, error) {
 	descriptor, err := LoadDescriptor(repo, app)
 	if err != nil {
 		return nil, err
@@ -119,7 +121,7 @@ func LoadAppImageDescriptor(repo core.Repo, app string) (*AppImageDescriptor, er
 }
 
 // ListApps lists app ids, optionally filtered by kind.
-func ListApps(repo core.Repo, kind string) []string {
+func ListApps(repo repo.Repo, kind string) []string {
 	var apps []string
 	for _, entry := range []struct {
 		root string
@@ -151,7 +153,7 @@ func ListApps(repo core.Repo, kind string) []string {
 }
 
 // ResolveApp returns the app id when name is a known app.
-func ResolveApp(repo core.Repo, name string) *string {
+func ResolveApp(repo repo.Repo, name string) *string {
 	for _, app := range ListApps(repo, "") {
 		if app == name {
 			resolved := app
@@ -179,7 +181,7 @@ type DescriptorExport struct {
 
 // DescriptorExportOf builds the CI projection.
 func DescriptorExportOf(descriptor *AppImageDescriptor) DescriptorExport {
-	architectures, _ := core.MarshalJSONCompact(descriptor.Architectures)
+	architectures, _ := jsonx.MarshalJSONCompact(descriptor.Architectures)
 	return DescriptorExport{
 		ID:            descriptor.ID,
 		Name:          descriptor.AppName,
@@ -233,7 +235,7 @@ func DescriptorLines(descriptor *AppImageDescriptor, format string) []string {
 
 // MarshalPretty renders any value as two-space pretty JSON plus newline.
 func MarshalPretty(value any) ([]byte, error) {
-	compact, err := core.MarshalJSONCompact(value)
+	compact, err := jsonx.MarshalJSONCompact(value)
 	if err != nil {
 		return nil, err
 	}

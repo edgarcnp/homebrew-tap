@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 func elfBytes(machine byte) []byte {
@@ -180,7 +180,7 @@ func TestStageAppImageTreeRejectsWrongELFArch(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "is not x86_64") {
 		t.Fatalf("error = %v", err)
 	}
-	var guard *core.GuardViolationError
+	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || guard.FailureMessage() != "payload binary "+filepath.Join(ws.AppDir, "bin/app")+" is not x86_64" {
 		t.Errorf("guard error = %#v", err)
 	}

@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 // DefaultBodyIdleTimeout bounds the wait for the next body chunk, not the whole
@@ -76,7 +76,7 @@ func (c *Client) now() time.Time {
 func FetchOnce(rawURL string, options FetchOptions) (*FetchResponse, error) {
 	request, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, &core.UpstreamUnavailableError{
+		return nil, &UpstreamUnavailableError{
 			Message:  fmt.Sprintf("Request to %s failed: %s", rawURL, err.Error()),
 			Evidence: map[string]string{"reason": "network"},
 		}
@@ -114,7 +114,7 @@ func FetchOnce(rawURL string, options FetchOptions) (*FetchResponse, error) {
 		if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
 			reason = "timeout"
 		}
-		return nil, &core.UpstreamUnavailableError{
+		return nil, &UpstreamUnavailableError{
 			Message:  fmt.Sprintf("Request to %s failed: %s", rawURL, err.Error()),
 			Evidence: map[string]string{"reason": reason},
 		}
@@ -180,7 +180,7 @@ func HTTPFailure(status int, header http.Header, message string, now time.Time) 
 	rateLimited := status == 403 &&
 		(header.Get("X-Ratelimit-Remaining") == "0" || retryAfter != nil)
 	if status != 429 && !rateLimited && status < 500 {
-		return &core.HttpStatusError{Message: message, Status: status}
+		return &HttpStatusError{Message: message, Status: status}
 	}
 	evidence := map[string]string{"http_status": strconv.Itoa(status)}
 	if rateLimited {
@@ -189,7 +189,7 @@ func HTTPFailure(status int, header http.Header, message string, now time.Time) 
 	if retryAfter != nil {
 		evidence["retry_after_seconds"] = strconv.Itoa(*retryAfter)
 	}
-	return &core.UpstreamUnavailableError{Message: message, Evidence: evidence}
+	return &UpstreamUnavailableError{Message: message, Evidence: evidence}
 }
 
 // ReadPayloadOptions configures the idle-progress guard.
@@ -201,7 +201,7 @@ type ReadPayloadOptions struct {
 // cap.
 func ReadPayload(response *FetchResponse, maxBytes int64, options ReadPayloadOptions) ([]byte, error) {
 	if maxBytes <= 0 {
-		maxBytes = core.MaxPayloadBytes
+		maxBytes = guard.MaxPayloadBytes
 	}
 	idle := options.IdleTimeout
 	if idle <= 0 {
@@ -259,7 +259,7 @@ func ReadPayload(response *FetchResponse, maxBytes int64, options ReadPayloadOpt
 				if total > maxBytes {
 					close(done)
 					_ = body.Close()
-					return nil, &core.GuardViolationError{
+					return nil, &guard.GuardViolationError{
 						Message: fmt.Sprintf("Payload exceeds size cap (%d bytes) for %s", maxBytes, urlLabel),
 					}
 				}
@@ -280,7 +280,7 @@ func ReadPayload(response *FetchResponse, maxBytes int64, options ReadPayloadOpt
 				}
 				close(done)
 				_ = body.Close()
-				return nil, &core.UpstreamUnavailableError{
+				return nil, &UpstreamUnavailableError{
 					Message:  fmt.Sprintf("Reading %s failed: %s", urlLabel, event.err.Error()),
 					Evidence: map[string]string{"reason": "network"},
 				}
@@ -288,7 +288,7 @@ func ReadPayload(response *FetchResponse, maxBytes int64, options ReadPayloadOpt
 		case <-timer.C:
 			close(done)
 			_ = body.Close()
-			return nil, &core.UpstreamUnavailableError{
+			return nil, &UpstreamUnavailableError{
 				Message:  fmt.Sprintf("No bytes from %s for %dms", urlLabel, idle.Milliseconds()),
 				Evidence: map[string]string{"reason": "timeout"},
 			}

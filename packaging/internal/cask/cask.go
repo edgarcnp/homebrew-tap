@@ -9,8 +9,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 // State is the pin a cask carries. AppImage casks name their architectures;
@@ -18,7 +20,7 @@ import (
 type State struct {
 	Kind       string
 	Version    string
-	Sha256     map[core.Architecture]string
+	Sha256     map[arch.Architecture]string
 	FontSha256 string
 }
 
@@ -45,7 +47,7 @@ func (s State) MarshalJSON() ([]byte, error) {
 	buffer.Write(version)
 	buffer.WriteString(",\"sha256\":{")
 	wrote := false
-	for _, arch := range []core.Architecture{core.Arm64, core.Amd64} {
+	for _, arch := range []arch.Architecture{arch.Arm64, arch.Amd64} {
 		hash, ok := s.Sha256[arch]
 		if !ok {
 			continue
@@ -148,23 +150,23 @@ func ReadCask(source string) (State, error) {
 		if err != nil {
 			return State{}, err
 		}
-		if _, err := core.Sha256Hex(arm64, "arm64 sha256"); err != nil {
+		if _, err := guard.Sha256Hex(arm64, "arm64 sha256"); err != nil {
 			return State{}, err
 		}
-		if _, err := core.Sha256Hex(x86, "x86_64 sha256"); err != nil {
+		if _, err := guard.Sha256Hex(x86, "x86_64 sha256"); err != nil {
 			return State{}, err
 		}
 		return State{
 			Kind:    "appimage",
 			Version: version,
-			Sha256: map[core.Architecture]string{
-				core.Arm64: arm64,
-				core.Amd64: x86,
+			Sha256: map[arch.Architecture]string{
+				arch.Arm64: arm64,
+				arch.Amd64: x86,
 			},
 		}, nil
 	}
 	if len(arm64Matches) == 0 && len(x86Matches) == 0 && len(singleMatches) == 1 {
-		hash, err := core.Sha256Hex(singleMatches[0][1], "sha256")
+		hash, err := guard.Sha256Hex(singleMatches[0][1], "sha256")
 		if err != nil {
 			return State{}, err
 		}
@@ -175,18 +177,18 @@ func ReadCask(source string) (State, error) {
 		if len(archMatches) != 1 {
 			return State{}, failf("single-arch cask must contain exactly one depends_on arch (found %d)", len(archMatches))
 		}
-		architecture, err := core.ResolveBrewArch(archMatches[0][1])
+		architecture, err := arch.ResolveBrewArch(archMatches[0][1])
 		if err != nil {
 			return State{}, err
 		}
-		appimageArch := core.AppImageArch[architecture]
+		appimageArch := arch.AppImageArch[architecture]
 		if !strings.Contains(source, "-"+appimageArch+".AppImage") {
 			return State{}, failf("single-arch cask URL does not contain -%s.AppImage", appimageArch)
 		}
 		return State{
 			Kind:    "appimage",
 			Version: version,
-			Sha256:  map[core.Architecture]string{architecture: hash},
+			Sha256:  map[arch.Architecture]string{architecture: hash},
 		}, nil
 	}
 	return State{}, failf(
@@ -249,7 +251,7 @@ func UpdateCask(source string, state State) (string, error) {
 				arm64Count, x86Count, singleCount,
 			)
 		}
-		normalized, err := core.Sha256Hex(state.FontSha256, "sha256")
+		normalized, err := guard.Sha256Hex(state.FontSha256, "sha256")
 		if err != nil {
 			return "", err
 		}
@@ -258,16 +260,16 @@ func UpdateCask(source string, state State) (string, error) {
 		})
 	}
 	if arm64Count == 1 && x86Count == 1 && singleCount == 0 {
-		arm64Hash, hasArm64 := state.Sha256[core.Arm64]
-		amd64Hash, hasAmd64 := state.Sha256[core.Amd64]
+		arm64Hash, hasArm64 := state.Sha256[arch.Arm64]
+		amd64Hash, hasAmd64 := state.Sha256[arch.Amd64]
 		if !hasArm64 || !hasAmd64 {
 			return "", failf("dual-arch cask update requires both arm64 and amd64 checksums")
 		}
-		arm64Normalized, err := core.Sha256Hex(arm64Hash, "arm64 sha256")
+		arm64Normalized, err := guard.Sha256Hex(arm64Hash, "arm64 sha256")
 		if err != nil {
 			return "", err
 		}
-		x86Normalized, err := core.Sha256Hex(amd64Hash, "x86_64 sha256")
+		x86Normalized, err := guard.Sha256Hex(amd64Hash, "x86_64 sha256")
 		if err != nil {
 			return "", err
 		}
@@ -286,7 +288,7 @@ func UpdateCask(source string, state State) (string, error) {
 		if len(archMatches) != 1 {
 			return "", failf("single-arch cask must contain exactly one depends_on arch")
 		}
-		architecture, err := core.ResolveBrewArch(archMatches[0][1])
+		architecture, err := arch.ResolveBrewArch(archMatches[0][1])
 		if err != nil {
 			return "", err
 		}
@@ -294,16 +296,16 @@ func UpdateCask(source string, state State) (string, error) {
 		if !present {
 			return "", failf("single-arch cask update requires the %s checksum", architecture)
 		}
-		other := core.Arm64
-		if architecture == core.Amd64 {
-			other = core.Arm64
+		other := arch.Arm64
+		if architecture == arch.Amd64 {
+			other = arch.Arm64
 		} else {
-			other = core.Amd64
+			other = arch.Amd64
 		}
 		if _, exists := state.Sha256[other]; exists {
 			return "", failf("single-arch (%s) cask update must not carry the %s checksum", architecture, other)
 		}
-		normalized, err := core.Sha256Hex(hash, string(architecture)+" sha256")
+		normalized, err := guard.Sha256Hex(hash, string(architecture)+" sha256")
 		if err != nil {
 			return "", err
 		}
@@ -327,7 +329,7 @@ func WriteCask(caskFile string, state State) error {
 	if err != nil {
 		return err
 	}
-	return core.WriteFileAtomic(caskFile, []byte(updated), 0o644)
+	return fsutil.WriteFileAtomic(caskFile, []byte(updated), 0o644)
 }
 
 // ExpectedCaskURL is the download URL a cask points at.
@@ -337,11 +339,11 @@ func ExpectedCaskURL(d *descriptor.AppImageDescriptor) string {
 	if isDualArch(d.Architectures) {
 		return base + "#{arch}.AppImage"
 	}
-	arch, err := singleArch(d.Architectures)
+	architecture, err := singleArch(d.Architectures)
 	if err != nil {
 		return ""
 	}
-	return base + core.AppImageArch[core.Architecture(arch)] + ".AppImage"
+	return base + arch.AppImageArch[arch.Architecture(architecture)] + ".AppImage"
 }
 
 // ExpectedAppImageAsset is the app_image asset name a cask declares.
@@ -349,11 +351,11 @@ func ExpectedAppImageAsset(d *descriptor.AppImageDescriptor) string {
 	if isDualArch(d.Architectures) {
 		return d.AssetPrefix + "-#{version}-#{arch}.AppImage"
 	}
-	arch, err := singleArch(d.Architectures)
+	architecture, err := singleArch(d.Architectures)
 	if err != nil {
 		return ""
 	}
-	return d.AssetPrefix + "-#{version}-" + core.AppImageArch[core.Architecture(arch)] + ".AppImage"
+	return d.AssetPrefix + "-#{version}-" + arch.AppImageArch[arch.Architecture(architecture)] + ".AppImage"
 }
 
 // ExpectedFontURL is the upstream download URL a font cask points at.
@@ -426,13 +428,13 @@ func checkAppImageCask(d *descriptor.AppImageDescriptor, source string) []string
 		require(len(arm64) == 1, fmt.Sprintf("expected one arm64_linux sha256, found %d", len(arm64)))
 		require(len(x86) == 1, fmt.Sprintf("expected one x86_64_linux sha256, found %d", len(x86)))
 		require(len(single) == 0, fmt.Sprintf("dual-arch cask must not carry a single sha256 (found %d)", len(single)))
-		archMapping := "arch arm: \"" + core.AppImageArch[core.Arm64] + "\", intel: \"" + core.AppImageArch[core.Amd64] + "\""
+		archMapping := "arch arm: \"" + arch.AppImageArch[arch.Arm64] + "\", intel: \"" + arch.AppImageArch[arch.Amd64] + "\""
 		require(strings.Contains(source, archMapping), "missing arch mapping: "+archMapping)
 	} else {
-		arch, err := singleArch(d.Architectures)
+		architecture, err := singleArch(d.Architectures)
 		brewArch := ""
 		if err == nil {
-			brewArch = core.BrewArch[core.Architecture(arch)]
+			brewArch = arch.BrewArch[arch.Architecture(architecture)]
 		}
 		require(len(arm64) == 0, fmt.Sprintf("single-arch cask must not carry arm64_linux sha256 (found %d)", len(arm64)))
 		require(len(x86) == 0, fmt.Sprintf("single-arch cask must not carry x86_64_linux sha256 (found %d)", len(x86)))

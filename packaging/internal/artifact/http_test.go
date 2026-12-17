@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 func TestFetchOnceSingleAttempts(t *testing.T) {
@@ -83,7 +83,7 @@ func TestFetchOnceTimeout(t *testing.T) {
 	defer server.Close()
 
 	_, err := FetchOnce(server.URL+"/empty", FetchOptions{Timeout: 20 * time.Millisecond})
-	var unavailable *core.UpstreamUnavailableError
+	var unavailable *UpstreamUnavailableError
 	if !errors.As(err, &unavailable) {
 		t.Fatalf("error = %v, want UpstreamUnavailableError", err)
 	}
@@ -100,14 +100,14 @@ func TestFetchOnceTimeout(t *testing.T) {
 
 func TestReadPayloadSmallAndCap(t *testing.T) {
 	small := responseForURL("http://127.0.0.1/small", 200, []byte("payload"))
-	bytesRead, err := ReadPayload(small, core.MaxPayloadBytes, ReadPayloadOptions{})
+	bytesRead, err := ReadPayload(small, guard.MaxPayloadBytes, ReadPayloadOptions{})
 	if err != nil || string(bytesRead) != "payload" {
 		t.Fatalf("small = (%q, %v)", bytesRead, err)
 	}
 
 	oversized := responseForURL("http://127.0.0.1/big", 200, []byte("0123456789"))
 	_, err = ReadPayload(oversized, 4, ReadPayloadOptions{})
-	var guard *core.GuardViolationError
+	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || !strings.Contains(guard.Message, "size cap") {
 		t.Fatalf("oversized error = %v, want GuardViolationError size cap", err)
 	}
@@ -135,15 +135,15 @@ func TestReadPayloadTrickleAndStall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := ReadPayload(response, core.MaxPayloadBytes, ReadPayloadOptions{IdleTimeout: 50 * time.Millisecond})
+	data, err := ReadPayload(response, guard.MaxPayloadBytes, ReadPayloadOptions{IdleTimeout: 50 * time.Millisecond})
 	if err != nil || string(data) != "abababababab" {
 		t.Fatalf("trickle = (%q, %v)", data, err)
 	}
 
 	stalled := responseForURL("http://127.0.0.1/stalled", 200, nil)
 	stalled.Body = &stallingBody{}
-	_, err = ReadPayload(stalled, core.MaxPayloadBytes, ReadPayloadOptions{IdleTimeout: 30 * time.Millisecond})
-	var unavailable *core.UpstreamUnavailableError
+	_, err = ReadPayload(stalled, guard.MaxPayloadBytes, ReadPayloadOptions{IdleTimeout: 30 * time.Millisecond})
+	var unavailable *UpstreamUnavailableError
 	if !errors.As(err, &unavailable) {
 		t.Fatalf("stalled error = %v, want UpstreamUnavailableError", err)
 	}
@@ -194,7 +194,7 @@ func TestHTTPFailureClassification(t *testing.T) {
 	}
 
 	throttled := HTTPFailure(429, headers(map[string]string{"retry-after": "30"}), "boom (429)", now)
-	var unavailable *core.UpstreamUnavailableError
+	var unavailable *UpstreamUnavailableError
 	if !errors.As(throttled, &unavailable) {
 		t.Fatalf("429 error = %v", throttled)
 	}
@@ -228,11 +228,11 @@ func TestHTTPFailureClassification(t *testing.T) {
 	}
 
 	missing := HTTPFailure(404, http.Header{}, "boom (404)", now)
-	var statusErr *core.HttpStatusError
+	var statusErr *HttpStatusError
 	if !errors.As(missing, &statusErr) || statusErr.Status != 404 {
 		t.Errorf("404 error = %v, want HttpStatusError", missing)
 	}
-	if _, isUnavailable := missing.(*core.UpstreamUnavailableError); isUnavailable {
+	if _, isUnavailable := missing.(*UpstreamUnavailableError); isUnavailable {
 		t.Errorf("404 should not be UpstreamUnavailableError")
 	}
 }

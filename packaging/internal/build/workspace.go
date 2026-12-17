@@ -8,8 +8,10 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 // Workspace owns the directories and pinned identity of one build.
@@ -19,7 +21,7 @@ type Workspace struct {
 	Descriptor     *descriptor.AppImageDescriptor
 	PackageName    string
 	LauncherName   string
-	Architecture   core.Architecture
+	Architecture   arch.Architecture
 	DebArch        string
 	AppImageArch   string
 	WorkDir        string
@@ -104,24 +106,24 @@ func ValidatePackageVersion(version string) error {
 }
 
 // TargetArchitecture maps TARGET_ARCH (or the host architecture) to the pipeline arch.
-func TargetArchitecture(value string) (core.Architecture, error) {
+func TargetArchitecture(value string) (arch.Architecture, error) {
 	if value == "" {
 		value = runtime.GOARCH
 	}
-	return core.ResolveArchitecture(value)
+	return arch.ResolveArchitecture(value)
 }
 
 // LauncherName validates and returns the desktop entry name.
 func LauncherName(d *descriptor.AppImageDescriptor) (string, error) {
 	name := LauncherID(d)
-	if !core.AppID.MatchString(name) {
+	if !guard.AppID.MatchString(name) {
 		return "", fmt.Errorf("unsafe desktop entry name: %s", name)
 	}
 	return name, nil
 }
 
 // InitWorkspace loads the build environment for one descriptor.
-func InitWorkspace(repo core.Repo, d *descriptor.AppImageDescriptor, stdout, stderr io.Writer) (*Workspace, error) {
+func InitWorkspace(repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, stderr io.Writer) (*Workspace, error) {
 	if stdout == nil {
 		stdout = os.Stdout
 	}
@@ -135,7 +137,7 @@ func InitWorkspace(repo core.Repo, d *descriptor.AppImageDescriptor, stdout, std
 	if err != nil {
 		return nil, err
 	}
-	arch, err := TargetArchitecture(os.Getenv("TARGET_ARCH"))
+	architecture, err := TargetArchitecture(os.Getenv("TARGET_ARCH"))
 	if err != nil {
 		return nil, err
 	}
@@ -149,9 +151,9 @@ func InitWorkspace(repo core.Repo, d *descriptor.AppImageDescriptor, stdout, std
 		Descriptor:   d,
 		PackageName:  d.Cask,
 		LauncherName: launcher,
-		Architecture: arch,
-		DebArch:      string(arch),
-		AppImageArch: core.AppImageArch[arch],
+		Architecture: architecture,
+		DebArch:      string(architecture),
+		AppImageArch: arch.AppImageArch[architecture],
 		Stdout:       stdout,
 		Stderr:       stderr,
 	}

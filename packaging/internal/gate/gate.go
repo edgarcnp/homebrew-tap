@@ -3,7 +3,7 @@ package gate
 import (
 	"regexp"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/debversion"
 )
 
 // GateAction is what the cask gate decided.
@@ -41,7 +41,7 @@ func IsNewer(caskVersion, requestedVersion string) bool {
 	if caskVersion == requestedVersion {
 		return false
 	}
-	order, err := core.CompareDebVersions(caskVersion, requestedVersion)
+	order, err := debversion.CompareDebVersions(caskVersion, requestedVersion)
 	if err != nil {
 		return true
 	}

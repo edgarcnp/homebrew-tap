@@ -7,8 +7,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 var (
@@ -35,15 +36,15 @@ func RenderDesktopEntry(d *descriptor.AppImageDescriptor, version, appsDir strin
 	if err != nil {
 		return "", err
 	}
-	displayName, err := core.SingleLine(d.DisplayName, "displayName")
+	displayName, err := guard.SingleLine(d.DisplayName, "displayName")
 	if err != nil {
 		return "", err
 	}
-	comment, err := core.SingleLine(d.Comment, "comment")
+	comment, err := guard.SingleLine(d.Comment, "comment")
 	if err != nil {
 		return "", err
 	}
-	versionSafe, err := core.SingleLine(version, "version")
+	versionSafe, err := guard.SingleLine(version, "version")
 	if err != nil {
 		return "", err
 	}
@@ -82,7 +83,7 @@ func WriteDesktopEntry(d *descriptor.AppImageDescriptor, version, appsDir, desti
 	if err != nil {
 		return err
 	}
-	if err := core.WriteFileAtomic(destination, []byte(rendered), 0o644); err != nil {
+	if err := fsutil.WriteFileAtomic(destination, []byte(rendered), 0o644); err != nil {
 		return err
 	}
 	return os.Chmod(destination, 0o644)

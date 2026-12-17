@@ -1,4 +1,4 @@
-package core
+package fsutil
 
 import (
 	"crypto/rand"

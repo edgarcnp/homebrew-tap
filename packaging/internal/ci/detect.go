@@ -13,16 +13,18 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/artifact"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cask"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/gate"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 // DetectOptions is the detect job's input.
 type DetectOptions struct {
-	Repo             core.Repo
+	Repo             repo.Repo
 	App              string
 	TapDir           string
 	SourceDir        string
@@ -166,13 +168,13 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 	result := DetectResult{RequestedVersion: requested, CaskVersion: caskVersion}
 	outputDir := filepath.Join(opts.SourceDir, "upstream")
 	version := ""
-	for _, arch := range loaded.Architectures {
-		if arch != "amd64" && arch != "arm64" {
+	for _, architecture := range loaded.Architectures {
+		if architecture != "amd64" && architecture != "arm64" {
 			return DetectResult{}, failure("DESCRIPTOR_INVALID", 1, "descriptor declares an unsupported architecture")
 		}
-		metadataPath := filepath.Join(outputDir, "metadata-"+arch+".json")
+		metadataPath := filepath.Join(outputDir, "metadata-"+architecture+".json")
 		request := artifact.ResolveRequest{
-			Architecture:     core.Architecture(arch),
+			Architecture:     arch.Architecture(architecture),
 			RequestedVersion: requested,
 			AllowPrerelease:  false,
 			OutputDir:        outputDir,
@@ -183,7 +185,7 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 		}
 		outcome, resolveErr := deps.Resolve(loaded, request)
 		if resolveErr != nil {
-			var notReadyErr *core.NotReadyError
+			var notReadyErr *artifact.NotReadyError
 			if errors.As(resolveErr, &notReadyErr) {
 				result.NotReady = true
 				break
@@ -198,25 +200,25 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 			result.NotReady = true
 			break
 		}
-		metadata := outcome.Metadata
-		if metadata.Version == "" {
-			read, readErr := core.ReadMetadata(metadataPath)
+		doc := outcome.Metadata
+		if doc.Version == "" {
+			read, readErr := metadata.ReadMetadata(metadataPath)
 			if readErr != nil {
 				return DetectResult{}, readErr
 			}
-			metadata = read
+			doc = read
 		}
-		if metadata.Version != requested {
+		if doc.Version != requested {
 			return DetectResult{}, failure("UPSTREAM_CONFLICT", 1, "resolved version does not match the requested version")
 		}
 		if version == "" {
-			version = metadata.Version
-		} else if version != metadata.Version {
+			version = doc.Version
+		} else if version != doc.Version {
 			return DetectResult{}, failure("UPSTREAM_CONFLICT", 1, "upstream serves a different version per architecture")
 		}
-		sha := metadata.Sha256
-		url := core.MetadataURL(metadata)
-		switch arch {
+		sha := doc.Sha256
+		url := metadata.MetadataURL(doc)
+		switch architecture {
 		case "amd64":
 			result.UpstreamSha256Amd64 = sha
 			result.UpstreamURLAmd64 = url

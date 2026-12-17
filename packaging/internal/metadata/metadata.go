@@ -1,4 +1,4 @@
-package core
+package metadata
 
 import (
 	"bytes"
@@ -7,19 +7,24 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/fsutil"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
 )
 
 // Metadata is the document artifact resolvers emit and the build pipeline
 // reads. JSON key names are part of the contract.
 type Metadata struct {
-	Package        string       `json:"package"`
-	Version        string       `json:"version"`
-	Architecture   Architecture `json:"architecture"`
-	RepositoryPath string       `json:"repositoryPath"`
-	Sha256         string       `json:"sha256"`
-	Size           int64        `json:"size"`
-	Repository     string       `json:"repository"`
-	Path           *string      `json:"path"`
+	Package        string            `json:"package"`
+	Version        string            `json:"version"`
+	Architecture   arch.Architecture `json:"architecture"`
+	RepositoryPath string            `json:"repositoryPath"`
+	Sha256         string            `json:"sha256"`
+	Size           int64             `json:"size"`
+	Repository     string            `json:"repository"`
+	Path           *string           `json:"path"`
 }
 
 var MetadataKeys = []string{
@@ -35,7 +40,7 @@ func metadataString(record map[string]any, key, label string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("%s.%s must be a string", label, key)
 	}
-	return SingleLine(value, label+"."+key)
+	return guard.SingleLine(value, label+"."+key)
 }
 
 func metadataNumber(raw any) (int64, bool) {
@@ -62,7 +67,7 @@ func metadataNumber(raw any) (int64, bool) {
 
 // AssertMetadata validates a parsed metadata document.
 func AssertMetadata(value any, label string) (Metadata, error) {
-	record, ok := IsRecord(value)
+	record, ok := guard.IsRecord(value)
 	if !ok {
 		return Metadata{}, fmt.Errorf("%s is not an object", label)
 	}
@@ -70,17 +75,17 @@ func AssertMetadata(value any, label string) (Metadata, error) {
 	if err != nil {
 		return Metadata{}, err
 	}
-	if err := SafeName(packageName, label+".package"); err != nil {
+	if err := guard.SafeName(packageName, label+".package"); err != nil {
 		return Metadata{}, err
 	}
 	version, err := metadataString(record, "version", label)
 	if err != nil {
 		return Metadata{}, err
 	}
-	if !DebVersion.MatchString(version) {
+	if !guard.DebVersion.MatchString(version) {
 		return Metadata{}, fmt.Errorf("Invalid %s.version: %s", label, version)
 	}
-	architecture, ok := ArchitectureValue(record["architecture"])
+	architecture, ok := arch.ArchitectureValue(record["architecture"])
 	if !ok {
 		return Metadata{}, fmt.Errorf("Invalid %s.architecture: %v", label, record["architecture"])
 	}
@@ -98,7 +103,7 @@ func AssertMetadata(value any, label string) (Metadata, error) {
 	if err != nil {
 		return Metadata{}, err
 	}
-	if _, err := Sha256Hex(sha256, label+".sha256"); err != nil {
+	if _, err := guard.Sha256Hex(sha256, label+".sha256"); err != nil {
 		return Metadata{}, err
 	}
 	rawSize, ok := record["size"]
@@ -106,7 +111,7 @@ func AssertMetadata(value any, label string) (Metadata, error) {
 	if !ok || !numberOK {
 		return Metadata{}, fmt.Errorf("%s.size is not a sane byte count: %v", label, rawSize)
 	}
-	size, err := PositiveSize(sizeValue, MaxPayloadBytes, label+".size")
+	size, err := guard.PositiveSize(sizeValue, guard.MaxPayloadBytes, label+".size")
 	if err != nil {
 		return Metadata{}, err
 	}
@@ -114,7 +119,7 @@ func AssertMetadata(value any, label string) (Metadata, error) {
 	if err != nil {
 		return Metadata{}, err
 	}
-	if _, err := AssertHTTPSURL(repository, label+".repository"); err != nil {
+	if _, err := guard.AssertHTTPSURL(repository, label+".repository"); err != nil {
 		return Metadata{}, err
 	}
 	rawPath, present := record["path"]
@@ -147,11 +152,11 @@ func MetadataURL(metadata Metadata) string {
 }
 
 func WriteMetadata(metadataPath string, metadata Metadata) error {
-	data, err := MarshalJSONIndent(metadata)
+	data, err := jsonx.MarshalJSONIndent(metadata)
 	if err != nil {
 		return err
 	}
-	return WriteFileAtomic(metadataPath, data, 0o600)
+	return fsutil.WriteFileAtomic(metadataPath, data, 0o600)
 }
 
 func ReadMetadata(metadataPath string) (Metadata, error) {

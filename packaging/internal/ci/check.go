@@ -5,8 +5,8 @@ import (
 	"os"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cask"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 // CheckResult is the fast packaging-tool check's report.
@@ -18,7 +18,7 @@ type CheckResult struct {
 
 // CheckAll loads every descriptor, exercises the CI projection, exports the
 // schema and checks every cask against its descriptor.
-func CheckAll(repo core.Repo) (CheckResult, error) {
+func CheckAll(repo repo.Repo) (CheckResult, error) {
 	result := CheckResult{}
 	apps := descriptor.ListApps(repo, "")
 	if len(apps) == 0 {

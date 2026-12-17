@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 // RunQuickSharun invokes quick-sharun with its output captured to the work log.
@@ -135,7 +135,7 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 	if err := ShimBundleLibexec(ws.AppDir, stderr); err != nil {
 		return err
 	}
-	appsDir := core.Repo{Root: ws.RepoRoot}.AppsDir()
+	appsDir := repo.Repo{Root: ws.RepoRoot}.AppsDir()
 	notes, err = FinalizeAppEmbedded(d, ws.AppDir, appsDir)
 	if err != nil {
 		return err

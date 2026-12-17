@@ -8,8 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
 )
 
 // MaxManifestBytes caps a JSON update manifest document.
@@ -17,7 +19,7 @@ const MaxManifestBytes = 1024 * 1024
 
 // ValidateManifestEndpoint normalizes and validates a manifest endpoint URL.
 func ValidateManifestEndpoint(repository string) (string, error) {
-	parsed, err := core.AssertHTTPSURL(repository, "update manifest endpoint")
+	parsed, err := guard.AssertHTTPSURL(repository, "update manifest endpoint")
 	if err != nil {
 		return "", err
 	}
@@ -41,44 +43,44 @@ type SelectedManifest struct {
 
 // SelectManifestAsset validates a manifest and selects the named asset.
 func SelectManifestAsset(body any, assetName string, downloadHosts []string, requestedVersion string) (SelectedManifest, error) {
-	record, ok := core.IsRecord(body)
+	record, ok := guard.IsRecord(body)
 	if !ok {
 		return SelectedManifest{}, fmt.Errorf("Update manifest is not an object")
 	}
 	versionRaw, ok := record["version"].(string)
-	if !ok || !core.DebVersion.MatchString(versionRaw) {
+	if !ok || !guard.DebVersion.MatchString(versionRaw) {
 		return SelectedManifest{}, fmt.Errorf("Update manifest has no sane version: %s", jsString(record["version"]))
 	}
 	if versionRaw != requestedVersion {
-		return SelectedManifest{}, &core.NotReadyError{
+		return SelectedManifest{}, &NotReadyError{
 			Message: fmt.Sprintf("update manifest publishes %s; requested %s", versionRaw, requestedVersion),
 		}
 	}
-	metadata, ok := core.IsRecord(record["metadata"])
+	metadata, ok := guard.IsRecord(record["metadata"])
 	if !ok {
 		return SelectedManifest{}, fmt.Errorf("Update manifest has no metadata object")
 	}
-	files, ok := core.IsRecord(metadata["files"])
+	files, ok := guard.IsRecord(metadata["files"])
 	if !ok {
 		return SelectedManifest{}, fmt.Errorf("Update manifest has no metadata.files map")
 	}
-	entry, ok := core.IsRecord(files[assetName])
+	entry, ok := guard.IsRecord(files[assetName])
 	if !ok {
-		return SelectedManifest{}, &core.NotReadyError{
+		return SelectedManifest{}, &NotReadyError{
 			Message: fmt.Sprintf("update manifest has no entry for %s", assetName),
 		}
 	}
 	rawURL, ok := entry["url"].(string)
 	if !ok || rawURL == "" {
-		return SelectedManifest{}, &core.NotReadyError{
+		return SelectedManifest{}, &NotReadyError{
 			Message: fmt.Sprintf("update manifest %s has no url", assetName),
 		}
 	}
-	assetURL, err := core.AssertHTTPSURL(rawURL, fmt.Sprintf("Update manifest %s url", assetName))
+	assetURL, err := guard.AssertHTTPSURL(rawURL, fmt.Sprintf("Update manifest %s url", assetName))
 	if err != nil {
 		return SelectedManifest{}, err
 	}
-	if err := core.HostAllowed(assetURL, downloadHosts, "update manifest asset"); err != nil {
+	if err := guard.HostAllowed(assetURL, downloadHosts, "update manifest asset"); err != nil {
 		return SelectedManifest{}, err
 	}
 	carriesVersion := false
@@ -93,19 +95,19 @@ func SelectManifestAsset(body any, assetName string, downloadHosts []string, req
 	}
 	sha256Raw, ok := entry["sha256"].(string)
 	if !ok || sha256Raw == "" {
-		return SelectedManifest{}, &core.NotReadyError{
+		return SelectedManifest{}, &NotReadyError{
 			Message: fmt.Sprintf("update manifest %s has no sha256", assetName),
 		}
 	}
-	if _, err := core.Sha256Hex(sha256Raw, fmt.Sprintf("Update manifest %s sha256", assetName)); err != nil {
+	if _, err := guard.Sha256Hex(sha256Raw, fmt.Sprintf("Update manifest %s sha256", assetName)); err != nil {
 		return SelectedManifest{}, err
 	}
 	if _, present := entry["size"]; !present {
-		return SelectedManifest{}, &core.NotReadyError{
+		return SelectedManifest{}, &NotReadyError{
 			Message: fmt.Sprintf("update manifest %s has no size", assetName),
 		}
 	}
-	size, err := positiveSizeValue(entry["size"], core.MaxPayloadBytes, fmt.Sprintf("Update manifest %s size", assetName))
+	size, err := positiveSizeValue(entry["size"], guard.MaxPayloadBytes, fmt.Sprintf("Update manifest %s size", assetName))
 	if err != nil {
 		return SelectedManifest{}, err
 	}
@@ -150,17 +152,17 @@ func ResolveWithUpdateManifest(client *Client, artifact *descriptor.UpdateManife
 		return ResolveOutcome{}, fmt.Errorf("downloadHosts must not be empty")
 	}
 	for _, host := range artifact.DownloadHosts {
-		if err := core.SafeName(host, "download host"); err != nil {
+		if err := guard.SafeName(host, "download host"); err != nil {
 			return ResolveOutcome{}, err
 		}
 	}
-	if err := core.PackageName(artifact.PackageName, "package name"); err != nil {
+	if err := guard.PackageName(artifact.PackageName, "package name"); err != nil {
 		return ResolveOutcome{}, err
 	}
 	if !strings.Contains(artifact.AssetTemplate, "{arch}") {
 		return ResolveOutcome{}, fmt.Errorf("update-manifest artifact requires an assetTemplate containing {arch}")
 	}
-	assetName := core.SubstitutePlaceholders(artifact.AssetTemplate, map[string]string{"arch": string(request.Architecture)})
+	assetName := template.SubstitutePlaceholders(artifact.AssetTemplate, map[string]string{"arch": string(request.Architecture)})
 	output, err := PrepareOutput(request)
 	if err != nil {
 		return ResolveOutcome{}, err
@@ -171,7 +173,7 @@ func ResolveWithUpdateManifest(client *Client, artifact *descriptor.UpdateManife
 	}
 	selected, err := SelectManifestAsset(body, assetName, artifact.DownloadHosts, request.RequestedVersion)
 	if err != nil {
-		var notReady *core.NotReadyError
+		var notReady *NotReadyError
 		if errors.As(err, &notReady) {
 			return NotReady(notReady.Message), nil
 		}
@@ -182,7 +184,7 @@ func ResolveWithUpdateManifest(client *Client, artifact *descriptor.UpdateManife
 		value := filepath.Join(output.OutputDir, fmt.Sprintf("%s_%s_%s.deb", artifact.PackageName, selected.Version, request.Architecture))
 		packagePath = &value
 	}
-	metadata := makeMetadata(
+	md := makeMetadata(
 		artifact.PackageName,
 		selected.Version,
 		request.Architecture,
@@ -205,8 +207,8 @@ func ResolveWithUpdateManifest(client *Client, artifact *descriptor.UpdateManife
 			return ResolveOutcome{}, err
 		}
 	}
-	if err := core.WriteMetadata(output.MetadataPath, metadata); err != nil {
+	if err := metadata.WriteMetadata(output.MetadataPath, md); err != nil {
 		return ResolveOutcome{}, err
 	}
-	return Ready(metadata), nil
+	return Ready(md), nil
 }

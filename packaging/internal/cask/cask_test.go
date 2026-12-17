@@ -6,18 +6,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cask"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
 const hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 const hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-func testRepo(t *testing.T) core.Repo {
+func testRepo(t *testing.T) repo.Repo {
 	t.Helper()
-	return core.Repo{Root: testutil.RepoRoot(t)}
+	return repo.Repo{Root: testutil.RepoRoot(t)}
 }
 
 func fixture(t *testing.T, name string) []byte {
@@ -39,9 +40,9 @@ func TestReadEveryRealCask(t *testing.T) {
 		if state.Kind != "appimage" {
 			t.Errorf("%s kind = %s", app, state.Kind)
 		}
-		for _, arch := range d.Architectures {
-			if len(state.Sha256[core.Architecture(arch)]) != 64 {
-				t.Errorf("%s %s sha256 = %q", app, arch, state.Sha256[core.Architecture(arch)])
+		for _, architecture := range d.Architectures {
+			if len(state.Sha256[arch.Architecture(architecture)]) != 64 {
+				t.Errorf("%s %s sha256 = %q", app, architecture, state.Sha256[arch.Architecture(architecture)])
 			}
 		}
 	}
@@ -53,7 +54,7 @@ func TestReadEveryRealCask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(state.Sha256[core.Amd64]) != 64 || state.Sha256[core.Arm64] != "" {
+	if len(state.Sha256[arch.Amd64]) != 64 || state.Sha256[arch.Arm64] != "" {
 		t.Errorf("single arch state = %+v", state)
 	}
 }
@@ -65,7 +66,7 @@ func TestReadCaskValidation(t *testing.T) {
 	}
 	single := "  version \"1.0.0\"\n  sha256 \"" + hashA + "\"\n  depends_on arch: :x86_64\n  url \"https://example.com/app-1.0.0-x86_64.AppImage\"\n"
 	parsed, err := cask.ReadCask(single)
-	if err != nil || parsed.Kind != "appimage" || parsed.Sha256[core.Amd64] != hashA {
+	if err != nil || parsed.Kind != "appimage" || parsed.Sha256[arch.Amd64] != hashA {
 		t.Errorf("single = %+v, %v", parsed, err)
 	}
 	if _, err := cask.ReadCask(""); err == nil || !strings.Contains(err.Error(), "version stanza") {
@@ -89,7 +90,7 @@ func TestUpdateCask(t *testing.T) {
 		"end",
 		"",
 	}, "\n")
-	updated, err := cask.UpdateCask(source, cask.State{Kind: "appimage", Version: "1.2.3", Sha256: map[core.Architecture]string{core.Amd64: strings.Repeat("1", 64), core.Arm64: strings.Repeat("2", 64)}})
+	updated, err := cask.UpdateCask(source, cask.State{Kind: "appimage", Version: "1.2.3", Sha256: map[arch.Architecture]string{arch.Amd64: strings.Repeat("1", 64), arch.Arm64: strings.Repeat("2", 64)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,16 +102,16 @@ func TestUpdateCask(t *testing.T) {
 			t.Errorf("updated missing %q:\n%s", want, updated)
 		}
 	}
-	if _, err := cask.UpdateCask("  version \"1.0.0\"\n", cask.State{Kind: "appimage", Version: "2.0.0", Sha256: map[core.Architecture]string{core.Amd64: hashA, core.Arm64: hashB}}); err == nil || !strings.Contains(err.Error(), "must pin either both arch checksums") {
+	if _, err := cask.UpdateCask("  version \"1.0.0\"\n", cask.State{Kind: "appimage", Version: "2.0.0", Sha256: map[arch.Architecture]string{arch.Amd64: hashA, arch.Arm64: hashB}}); err == nil || !strings.Contains(err.Error(), "must pin either both arch checksums") {
 		t.Errorf("half update error = %v", err)
 	}
-	if _, err := cask.UpdateCask(source, cask.State{Kind: "appimage", Version: "bad\"version", Sha256: map[core.Architecture]string{core.Amd64: hashA, core.Arm64: hashB}}); err == nil || !strings.Contains(err.Error(), "Unsafe cask version") {
+	if _, err := cask.UpdateCask(source, cask.State{Kind: "appimage", Version: "bad\"version", Sha256: map[arch.Architecture]string{arch.Amd64: hashA, arch.Arm64: hashB}}); err == nil || !strings.Contains(err.Error(), "Unsafe cask version") {
 		t.Errorf("unsafe version error = %v", err)
 	}
-	if _, err := cask.UpdateCask(source, cask.State{Kind: "appimage", Version: "2.0.0", Sha256: map[core.Architecture]string{core.Amd64: "short", core.Arm64: hashB}}); err == nil || !strings.Contains(err.Error(), "Invalid x86_64 sha256") {
+	if _, err := cask.UpdateCask(source, cask.State{Kind: "appimage", Version: "2.0.0", Sha256: map[arch.Architecture]string{arch.Amd64: "short", arch.Arm64: hashB}}); err == nil || !strings.Contains(err.Error(), "Invalid x86_64 sha256") {
 		t.Errorf("bad hash error = %v", err)
 	}
-	if _, err := cask.UpdateCask(source, cask.State{Kind: "appimage", Version: "2.0.0", Sha256: map[core.Architecture]string{core.Amd64: hashA}}); err == nil || !strings.Contains(err.Error(), "requires both arm64 and amd64") {
+	if _, err := cask.UpdateCask(source, cask.State{Kind: "appimage", Version: "2.0.0", Sha256: map[arch.Architecture]string{arch.Amd64: hashA}}); err == nil || !strings.Contains(err.Error(), "requires both arm64 and amd64") {
 		t.Errorf("missing arm error = %v", err)
 	}
 	single := strings.Join([]string{
@@ -122,14 +123,14 @@ func TestUpdateCask(t *testing.T) {
 		"end",
 		"",
 	}, "\n")
-	updated, err = cask.UpdateCask(single, cask.State{Kind: "appimage", Version: "0.1.30", Sha256: map[core.Architecture]string{core.Amd64: hashB}})
+	updated, err = cask.UpdateCask(single, cask.State{Kind: "appimage", Version: "0.1.30", Sha256: map[arch.Architecture]string{arch.Amd64: hashB}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(updated, "  version \"0.1.30\"\n") || !strings.Contains(updated, "sha256 \""+hashB+"\"") {
 		t.Errorf("single update:\n%s", updated)
 	}
-	if _, err := cask.UpdateCask(single, cask.State{Kind: "appimage", Version: "0.1.30", Sha256: map[core.Architecture]string{core.Arm64: hashB}}); err == nil || !strings.Contains(err.Error(), "requires the amd64 checksum") {
+	if _, err := cask.UpdateCask(single, cask.State{Kind: "appimage", Version: "0.1.30", Sha256: map[arch.Architecture]string{arch.Arm64: hashB}}); err == nil || !strings.Contains(err.Error(), "requires the amd64 checksum") {
 		t.Errorf("single wrong arch error = %v", err)
 	}
 	fontSource := strings.Join([]string{
@@ -166,7 +167,7 @@ func TestWriteCaskAtomic(t *testing.T) {
 	if err := os.WriteFile(file, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := cask.WriteCask(file, cask.State{Kind: "appimage", Version: "9.9.9", Sha256: map[core.Architecture]string{core.Amd64: hashA, core.Arm64: hashB}}); err != nil {
+	if err := cask.WriteCask(file, cask.State{Kind: "appimage", Version: "9.9.9", Sha256: map[arch.Architecture]string{arch.Amd64: hashA, arch.Arm64: hashB}}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(file)
@@ -190,7 +191,7 @@ func TestGoldenCaskZed(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Version = "1.33.1"
-	state.Sha256 = map[core.Architecture]string{core.Amd64: hashA}
+	state.Sha256 = map[arch.Architecture]string{arch.Amd64: hashA}
 	after, err := cask.UpdateCask(string(before), state)
 	if err != nil {
 		t.Fatal(err)
@@ -440,7 +441,7 @@ func TestFontCaskChecks(t *testing.T) {
 }
 
 func TestStateJSON(t *testing.T) {
-	appImage := cask.State{Kind: "appimage", Version: "1.0.0", Sha256: map[core.Architecture]string{core.Amd64: hashA, core.Arm64: hashB}}
+	appImage := cask.State{Kind: "appimage", Version: "1.0.0", Sha256: map[arch.Architecture]string{arch.Amd64: hashA, arch.Arm64: hashB}}
 	got, err := appImage.MarshalJSON()
 	if err != nil {
 		t.Fatal(err)

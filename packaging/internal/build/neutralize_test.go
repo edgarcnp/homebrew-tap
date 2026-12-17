@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 const (
@@ -133,7 +133,7 @@ func TestNeutralizeSkipsNodeModulesButScansIt(t *testing.T) {
 		},
 		ResidualScan: &descriptor.ResidualScan{Patterns: []string{testEndpoint}, Severity: "error"},
 	}), appDir)
-	var residual *core.UpdaterResidualError
+	var residual *UpdaterResidualError
 	if !errors.As(err, &residual) || !strings.Contains(err.Error(), "neutralization incomplete") {
 		t.Fatalf("error = %v, want UpdaterResidualError", err)
 	}
@@ -244,7 +244,7 @@ func TestNeutralizeRequiredAndOptionalFeedRemoval(t *testing.T) {
 		t.Errorf("removed feeds = %v", report.RemovedFeedFiles)
 	}
 	_, err = NeutralizeUpdater(descriptorWith(descriptor.UpdaterConfig{RemoveFeed: required}), appDir)
-	var guard *core.GuardViolationError
+	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || !strings.Contains(err.Error(), "expected upstream update feed is missing") {
 		t.Fatalf("second removal error = %v, want GuardViolationError", err)
 	}

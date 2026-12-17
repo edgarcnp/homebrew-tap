@@ -10,14 +10,16 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
 )
 
 const maxSafeInteger int64 = 9007199254740991
 
 // ResolveRequest is one artifact resolution request.
 type ResolveRequest struct {
-	Architecture     core.Architecture
+	Architecture     arch.Architecture
 	RequestedVersion string
 	AllowPrerelease  bool
 	OutputDir        string
@@ -44,12 +46,12 @@ const (
 // ResolveOutcome is either the resolved metadata or the not-ready detail.
 type ResolveOutcome struct {
 	Status   ResolveStatus
-	Metadata core.Metadata
+	Metadata metadata.Metadata
 	Detail   string
 }
 
 // Ready builds a ready outcome.
-func Ready(metadata core.Metadata) ResolveOutcome {
+func Ready(metadata metadata.Metadata) ResolveOutcome {
 	return ResolveOutcome{Status: StatusReady, Metadata: metadata}
 }
 
@@ -60,7 +62,7 @@ func NotReady(detail string) ResolveOutcome {
 
 // IsNotFound reports whether an error is an HTTP 404.
 func IsNotFound(err error) bool {
-	var statusErr *core.HttpStatusError
+	var statusErr *HttpStatusError
 	return errors.As(err, &statusErr) && statusErr.Status == 404
 }
 
@@ -73,7 +75,7 @@ func PrepareOutput(request ResolveRequest) (ResolvedOutput, error) {
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
 		return ResolvedOutput{}, err
 	}
-	metadataPath, err := core.Inside(request.MetadataPath, outputDir, "metadataPath")
+	metadataPath, err := guard.Inside(request.MetadataPath, outputDir, "metadataPath")
 	if err != nil {
 		return ResolvedOutput{}, err
 	}
@@ -150,8 +152,8 @@ func positiveSizeValue(value any, max int64, label string) (int64, error) {
 	return size, nil
 }
 
-func makeMetadata(packageName, version string, architecture core.Architecture, repositoryPath, sha256 string, size int64, repository string, path *string) core.Metadata {
-	return core.Metadata{
+func makeMetadata(packageName, version string, architecture arch.Architecture, repositoryPath, sha256 string, size int64, repository string, path *string) metadata.Metadata {
+	return metadata.Metadata{
 		Package:        packageName,
 		Version:        version,
 		Architecture:   architecture,

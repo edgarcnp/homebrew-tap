@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 // BuilderImageName is the pinned builder image repository name.
@@ -48,7 +48,7 @@ type builderPins struct {
 }
 
 // PlanBuild reads the pinned builder image and builds the per-app matrix.
-func PlanBuild(repo core.Repo, app string) (BuildPlan, error) {
+func PlanBuild(repo repo.Repo, app string) (BuildPlan, error) {
 	loaded, err := descriptor.LoadAppImageDescriptor(repo, app)
 	if err != nil {
 		return BuildPlan{}, err

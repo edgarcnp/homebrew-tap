@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/artifact"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/build"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 )
 
@@ -73,7 +73,7 @@ func resolveCommand(stdout io.Writer) cli.Command {
 				token = os.Getenv("GH_TOKEN")
 			}
 			request := artifact.ResolveRequest{
-				Architecture:     core.Architecture(architecture),
+				Architecture:     arch.Architecture(architecture),
 				RequestedVersion: requestedVersion,
 				AllowPrerelease:  loaded.Kind == descriptor.KindFont && loaded.Font != nil && loaded.Font.Channel == "prerelease",
 				OutputDir:        outputDir,
@@ -85,13 +85,13 @@ func resolveCommand(stdout io.Writer) cli.Command {
 			var art descriptor.Artifact
 			if loaded.Kind == descriptor.KindFont {
 				if loaded.Font == nil {
-					return &core.DescriptorError{Message: "font descriptor is missing"}
+					return &descriptor.DescriptorError{Message: "font descriptor is missing"}
 				}
 				fontArtifact := loaded.Font.Artifact
 				art = descriptor.Artifact{Kind: "github-release", GitHubRelease: &fontArtifact}
 			} else {
 				if loaded.AppImage == nil {
-					return &core.DescriptorError{Message: "appimage descriptor is missing"}
+					return &descriptor.DescriptorError{Message: "appimage descriptor is missing"}
 				}
 				art = loaded.AppImage.Artifact
 			}
@@ -100,7 +100,7 @@ func resolveCommand(stdout io.Writer) cli.Command {
 				return err
 			}
 			if outcome.Status == artifact.StatusNotReady {
-				return &core.NotReadyError{Message: outcome.Detail}
+				return &artifact.NotReadyError{Message: outcome.Detail}
 			}
 			printed := metadataPath
 			if outcome.Metadata.Path != nil {

@@ -7,8 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
 )
 
 // WaylandHookName is the AppRun hook the tap installs.
@@ -106,7 +107,7 @@ func patchEndpoint(appDirPath string, patch *descriptor.EndpointPatch, report *N
 	from := []byte(patch.From)
 	textTo := []byte(patch.TextReplacement)
 	binaryTo := []byte(patch.BinaryReplacement)
-	if err := core.SameLength(patch.From, patch.BinaryReplacement, "endpoint"); err != nil {
+	if err := guard.SameLength(patch.From, patch.BinaryReplacement, "endpoint"); err != nil {
 		return err
 	}
 	var targets []string
@@ -169,11 +170,11 @@ func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeRe
 	if err != nil {
 		return err
 	}
-	parsedValue, err := core.ParseOrderedJSON(data)
+	parsedValue, err := jsonx.ParseOrderedJSON(data)
 	if err != nil {
 		return err
 	}
-	parsed, ok := parsedValue.(*core.OrderedMap)
+	parsed, ok := parsedValue.(*jsonx.OrderedMap)
 	if !ok {
 		return fmt.Errorf("%s is not a JSON object", file)
 	}
@@ -185,7 +186,7 @@ func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeRe
 		}
 	}
 	if changed {
-		encoded, err := core.EncodeOrderedJSON(parsed, "\t")
+		encoded, err := jsonx.EncodeOrderedJSON(parsed, "\t")
 		if err != nil {
 			return err
 		}
@@ -217,7 +218,7 @@ func removeFeeds(appDirPath string, paths []string, required bool, report *Neutr
 		if _, err := os.Stat(full); err != nil {
 			if os.IsNotExist(err) {
 				if required {
-					return &core.GuardViolationError{
+					return &guard.GuardViolationError{
 						Message: fmt.Sprintf("expected upstream update feed is missing: %s", full),
 					}
 				}
@@ -296,7 +297,7 @@ func NeutralizeUpdater(d *descriptor.AppImageDescriptor, appDirPath string) (Neu
 			}
 			detail := strings.Join(parts, ", ")
 			if updater.ResidualScan.Severity == "error" {
-				return report, &core.UpdaterResidualError{Message: "updater neutralization incomplete: " + detail}
+				return report, &UpdaterResidualError{Message: "updater neutralization incomplete: " + detail}
 			}
 			report.Warnings = append(report.Warnings, "updater neutralization incomplete: "+detail)
 		}
@@ -343,7 +344,7 @@ func finalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandH
 		keys := updater.Env.Keys()
 		for _, key := range keys {
 			value, _ := updater.Env.Get(key)
-			single, err := core.SingleLine(value, "env "+key)
+			single, err := guard.SingleLine(value, "env "+key)
 			if err != nil {
 				return notes, err
 			}

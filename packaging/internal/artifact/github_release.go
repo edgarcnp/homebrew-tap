@@ -7,8 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
 )
 
 // ReleaseAsset is a validated release asset.
@@ -32,7 +35,7 @@ func validatedAsset(record ReleaseAssetRecord, present bool) *ReleaseAsset {
 	if !IsSha256Digest(record.Digest) {
 		return nil
 	}
-	if record.Size <= 0 || record.Size > core.MaxPayloadBytes {
+	if record.Size <= 0 || record.Size > guard.MaxPayloadBytes {
 		return nil
 	}
 	digest, err := ParseSha256Digest(record.Digest)
@@ -68,22 +71,22 @@ func PayloadExtension(name string) (string, error) {
 }
 
 // UpdateYMLName names the per-architecture electron-builder update yml.
-func UpdateYMLName(architecture core.Architecture) string {
-	if architecture == core.Arm64 {
+func UpdateYMLName(architecture arch.Architecture) string {
+	if architecture == arch.Arm64 {
 		return "latest-linux-arm64.yml"
 	}
 	return "latest-linux.yml"
 }
 
 // SelectRelease picks the release matching the requested version exactly.
-func SelectRelease(client *Client, repository, assetNameTemplate, tagPrefix, requestedVersion string, architecture core.Architecture, token string, allowPrerelease bool) (ReleaseSelection, error) {
-	if err := core.Matches(tagPrefix, core.SafeReference, "tag prefix"); err != nil {
+func SelectRelease(client *Client, repository, assetNameTemplate, tagPrefix, requestedVersion string, architecture arch.Architecture, token string, allowPrerelease bool) (ReleaseSelection, error) {
+	if err := guard.Matches(tagPrefix, guard.SafeReference, "tag prefix"); err != nil {
 		return ReleaseSelection{}, err
 	}
-	if err := core.Matches(requestedVersion, core.DebVersion, "requested version"); err != nil {
+	if err := guard.Matches(requestedVersion, guard.DebVersion, "requested version"); err != nil {
 		return ReleaseSelection{}, err
 	}
-	if !core.HasPlaceholder(assetNameTemplate) && !strings.HasSuffix(assetNameTemplate, ".zip") {
+	if !template.HasPlaceholder(assetNameTemplate) && !strings.HasSuffix(assetNameTemplate, ".zip") {
 		return ReleaseSelection{}, fmt.Errorf("assetNameTemplate must contain a placeholder: %s", assetNameTemplate)
 	}
 	releases, err := FetchReleaseList(client, repository, token)
@@ -102,28 +105,28 @@ func SelectRelease(client *Client, repository, assetNameTemplate, tagPrefix, req
 		if err != nil || version != requestedVersion {
 			continue
 		}
-		expected := core.SubstitutePlaceholders(assetNameTemplate, map[string]string{
+		expected := template.SubstitutePlaceholders(assetNameTemplate, map[string]string{
 			"version":       version,
 			"arch":          string(architecture),
-			"appimage_arch": core.AppImageArch[architecture],
+			"appimage_arch": arch.AppImageArch[architecture],
 		})
 		record, present := ReleaseAssetMap(release)[expected]
 		asset := validatedAsset(record, present)
 		if asset == nil {
-			return ReleaseSelection{}, &core.NotReadyError{
+			return ReleaseSelection{}, &NotReadyError{
 				Message: fmt.Sprintf("release %s has no %s with a SHA-256 digest", tag, expected),
 			}
 		}
 		return ReleaseSelection{Tag: tag, Version: version, Asset: *asset}, nil
 	}
-	return ReleaseSelection{}, &core.NotReadyError{
+	return ReleaseSelection{}, &NotReadyError{
 		Message: fmt.Sprintf("no published release carries %s%s", tagPrefix, requestedVersion),
 	}
 }
 
 func fetchUpdateYML(client *Client, downloadBase, tag, ymlName string) (string, error) {
 	fetched, err := FetchVerified(client, downloadBase+"/"+tag+"/"+ymlName, FetchVerifiedOptions{
-		AllowedHosts: core.GitHubAssetHosts,
+		AllowedHosts: guard.GitHubAssetHosts,
 		Label:        "Feed fetch",
 		HostLabel:    "feed yml",
 		Timeout:      30 * time.Second,
@@ -149,7 +152,7 @@ func resolveAppImageAsset(client *Client, request ResolveRequest, output Resolve
 		return ResolveOutcome{}, err
 	}
 	if yml.Size != size {
-		return ResolveOutcome{}, &core.UpstreamConflictError{
+		return ResolveOutcome{}, &UpstreamConflictError{
 			Message:  fmt.Sprintf("Asset size %d does not match update yml size %d", size, yml.Size),
 			Evidence: map[string]string{"reason": "release_asset_size_mismatch"},
 		}
@@ -163,7 +166,7 @@ func resolveAppImageAsset(client *Client, request ResolveRequest, output Resolve
 		value := filepath.Join(output.OutputDir, fmt.Sprintf("%s_%s_%s%s", packageName, selection.Version, request.Architecture, extension))
 		packagePath = &value
 	}
-	metadata := makeMetadata(
+	md := makeMetadata(
 		packageName,
 		selection.Version,
 		request.Architecture,
@@ -175,8 +178,8 @@ func resolveAppImageAsset(client *Client, request ResolveRequest, output Resolve
 	)
 	if packagePath != nil {
 		expected := PayloadExpectation{Sha256: selection.Asset.Digest, Sha512: yml.Sha512, Size: &size}
-		err := DownloadVerified(client, downloadBase+"/"+metadata.RepositoryPath, *packagePath, expected, FetchVerifiedOptions{
-			AllowedHosts: core.GitHubAssetHosts,
+		err := DownloadVerified(client, downloadBase+"/"+md.RepositoryPath, *packagePath, expected, FetchVerifiedOptions{
+			AllowedHosts: guard.GitHubAssetHosts,
 			Label:        filepath.Base(*packagePath),
 		})
 		if err != nil {
@@ -186,10 +189,10 @@ func resolveAppImageAsset(client *Client, request ResolveRequest, output Resolve
 			return ResolveOutcome{}, err
 		}
 	}
-	if err := core.WriteMetadata(output.MetadataPath, metadata); err != nil {
+	if err := metadata.WriteMetadata(output.MetadataPath, md); err != nil {
 		return ResolveOutcome{}, err
 	}
-	return Ready(metadata), nil
+	return Ready(md), nil
 }
 
 // ResolveWithGithubRelease resolves a GitHub release artifact.
@@ -206,18 +209,18 @@ func ResolveWithGithubRelease(client *Client, artifact *descriptor.GitHubRelease
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
-	if err := core.PackageName(artifact.PackageName, "package name"); err != nil {
+	if err := guard.PackageName(artifact.PackageName, "package name"); err != nil {
 		return ResolveOutcome{}, err
 	}
 	selection, err := SelectRelease(client, repository, artifact.AssetNameTemplate, artifact.TagPrefix, request.RequestedVersion, request.Architecture, request.Token, request.AllowPrerelease)
 	if err != nil {
-		var notReady *core.NotReadyError
+		var notReady *NotReadyError
 		if errors.As(err, &notReady) {
 			return NotReady(notReady.Message), nil
 		}
 		return ResolveOutcome{}, err
 	}
-	size, err := core.PositiveSize(selection.Asset.Size, core.MaxPayloadBytes, selection.Asset.Name+" size")
+	size, err := guard.PositiveSize(selection.Asset.Size, guard.MaxPayloadBytes, selection.Asset.Name+" size")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
@@ -233,7 +236,7 @@ func ResolveWithGithubRelease(client *Client, artifact *descriptor.GitHubRelease
 		value := filepath.Join(output.OutputDir, fmt.Sprintf("%s_%s_%s%s", artifact.PackageName, selection.Version, request.Architecture, extension))
 		packagePath = &value
 	}
-	metadata := makeMetadata(
+	md := makeMetadata(
 		artifact.PackageName,
 		selection.Version,
 		request.Architecture,
@@ -245,8 +248,8 @@ func ResolveWithGithubRelease(client *Client, artifact *descriptor.GitHubRelease
 	)
 	if packagePath != nil {
 		expected := PayloadExpectation{Sha256: selection.Asset.Digest, Size: &size}
-		err := DownloadVerified(client, downloadBase+"/"+metadata.RepositoryPath, *packagePath, expected, FetchVerifiedOptions{
-			AllowedHosts: core.GitHubAssetHosts,
+		err := DownloadVerified(client, downloadBase+"/"+md.RepositoryPath, *packagePath, expected, FetchVerifiedOptions{
+			AllowedHosts: guard.GitHubAssetHosts,
 			Label:        filepath.Base(*packagePath),
 		})
 		if err != nil {
@@ -256,8 +259,8 @@ func ResolveWithGithubRelease(client *Client, artifact *descriptor.GitHubRelease
 			return ResolveOutcome{}, err
 		}
 	}
-	if err := core.WriteMetadata(output.MetadataPath, metadata); err != nil {
+	if err := metadata.WriteMetadata(output.MetadataPath, md); err != nil {
 		return ResolveOutcome{}, err
 	}
-	return Ready(metadata), nil
+	return Ready(md), nil
 }

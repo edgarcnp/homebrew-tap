@@ -8,11 +8,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cask"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/debversion"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/gate"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
 )
 
 func listAppsCommand(stdout io.Writer) cli.Command {
@@ -206,7 +209,7 @@ func (node *orderedJSON) MarshalJSON() ([]byte, error) {
 }
 
 func lookupField(descriptorValue *descriptor.Descriptor, field string) (*orderedJSON, bool) {
-	compact, err := core.MarshalJSONCompact(descriptorValue)
+	compact, err := jsonx.MarshalJSONCompact(descriptorValue)
 	if err != nil {
 		return nil, false
 	}
@@ -365,7 +368,7 @@ func metadataCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			value, err := core.ReadMetadataField(file, field)
+			value, err := metadata.ReadMetadataField(file, field)
 			if err != nil {
 				return err
 			}
@@ -448,11 +451,11 @@ func archCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			architecture, err := core.ResolveArchitecture(raw)
+			architecture, err := arch.ResolveArchitecture(raw)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(stdout, "%s %s\n", architecture, core.AppImageArch[architecture])
+			fmt.Fprintf(stdout, "%s %s\n", architecture, arch.AppImageArch[architecture])
 			return nil
 		},
 	}
@@ -469,7 +472,7 @@ func versionCompareCommand(stdout io.Writer) cli.Command {
 				if len(positionals) == 0 {
 					return &cli.UsageError{Message: "version-compare --sort needs at least one version"}
 				}
-				sorted, err := core.SortDebVersions(positionals)
+				sorted, err := debversion.SortDebVersions(positionals)
 				if err != nil {
 					return err
 				}
@@ -481,7 +484,7 @@ func versionCompareCommand(stdout io.Writer) cli.Command {
 			if len(positionals) < 2 {
 				return &cli.UsageError{Message: "version-compare needs two version arguments"}
 			}
-			order, err := core.CompareDebVersions(positionals[0], positionals[1])
+			order, err := debversion.CompareDebVersions(positionals[0], positionals[1])
 			if err != nil {
 				return err
 			}

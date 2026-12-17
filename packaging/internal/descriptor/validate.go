@@ -8,7 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/template"
 )
 
 var (
@@ -26,18 +27,18 @@ var (
 )
 
 func failf(format string, args ...any) error {
-	return &core.DescriptorError{Message: fmt.Sprintf(format, args...)}
+	return &DescriptorError{Message: fmt.Sprintf(format, args...)}
 }
 
 func asDescriptorError(err error) error {
 	if err == nil {
 		return nil
 	}
-	var descriptorErr *core.DescriptorError
+	var descriptorErr *DescriptorError
 	if errors.As(err, &descriptorErr) {
 		return err
 	}
-	return &core.DescriptorError{Message: err.Error()}
+	return &DescriptorError{Message: err.Error()}
 }
 
 func jsValueString(value any) string {
@@ -108,37 +109,37 @@ func unique(values []string, label string) error {
 }
 
 func assertSingleLine(value, label string) error {
-	_, err := core.SingleLine(value, label)
+	_, err := guard.SingleLine(value, label)
 	return err
 }
 
 func assertMatches(value string, pattern *regexp.Regexp, label string) error {
-	return core.Matches(value, pattern, label)
+	return guard.Matches(value, pattern, label)
 }
 
 func assertSafeName(value, label string) error {
-	return core.SafeName(value, label)
+	return guard.SafeName(value, label)
 }
 
 func validateArtifact(artifact *Artifact, label string, requirePlaceholder bool) error {
 	switch artifact.Kind {
 	case "github-release":
 		a := artifact.GitHubRelease
-		if err := assertMatches(a.Repository, core.GitHubAPIRepository, label+".repository"); err != nil {
+		if err := assertMatches(a.Repository, guard.GitHubAPIRepository, label+".repository"); err != nil {
 			return err
 		}
-		if requirePlaceholder && !core.HasPlaceholder(a.AssetNameTemplate) {
+		if requirePlaceholder && !template.HasPlaceholder(a.AssetNameTemplate) {
 			return failf("%s.assetNameTemplate must contain a placeholder: %s", label, a.AssetNameTemplate)
 		}
-		if err := assertMatches(a.TagPrefix, core.SafeReference, label+".tagPrefix"); err != nil {
+		if err := assertMatches(a.TagPrefix, guard.SafeReference, label+".tagPrefix"); err != nil {
 			return err
 		}
-		if err := assertMatches(a.PackageName, core.SafeReference, label+".packageName"); err != nil {
+		if err := assertMatches(a.PackageName, guard.SafeReference, label+".packageName"); err != nil {
 			return err
 		}
 	case "json-asset":
 		a := artifact.JSONAsset
-		if _, err := core.AssertHTTPSURL(a.URL, label+".url"); err != nil {
+		if _, err := guard.AssertHTTPSURL(a.URL, label+".url"); err != nil {
 			return err
 		}
 		if err := unique(a.DownloadHosts, label+".downloadHosts"); err != nil {
@@ -149,12 +150,12 @@ func validateArtifact(artifact *Artifact, label string, requirePlaceholder bool)
 				return err
 			}
 		}
-		if err := assertMatches(a.PackageName, core.SafeReference, label+".packageName"); err != nil {
+		if err := assertMatches(a.PackageName, guard.SafeReference, label+".packageName"); err != nil {
 			return err
 		}
 	case "mozilla-release":
 		a := artifact.MozillaRelease
-		if _, err := core.AssertHTTPSURL(a.URLTemplate, label+".urlTemplate"); err != nil {
+		if _, err := guard.AssertHTTPSURL(a.URLTemplate, label+".urlTemplate"); err != nil {
 			return err
 		}
 		if !strings.Contains(a.URLTemplate, "{version}") {
@@ -166,12 +167,12 @@ func validateArtifact(artifact *Artifact, label string, requirePlaceholder bool)
 		if err := relativePathCheck(a.KeyPath, label+".keyPath"); err != nil {
 			return err
 		}
-		if err := assertMatches(a.PackageName, core.SafeReference, label+".packageName"); err != nil {
+		if err := assertMatches(a.PackageName, guard.SafeReference, label+".packageName"); err != nil {
 			return err
 		}
 	case "update-manifest":
 		a := artifact.UpdateManifest
-		if _, err := core.AssertHTTPSURL(a.Repository, label+".repository"); err != nil {
+		if _, err := guard.AssertHTTPSURL(a.Repository, label+".repository"); err != nil {
 			return err
 		}
 		if err := unique(a.DownloadHosts, label+".downloadHosts"); err != nil {
@@ -185,12 +186,12 @@ func validateArtifact(artifact *Artifact, label string, requirePlaceholder bool)
 		if !strings.Contains(a.AssetTemplate, "{arch}") {
 			return failf("%s.assetTemplate must contain {arch}: %s", label, a.AssetTemplate)
 		}
-		if err := assertMatches(a.PackageName, core.SafeReference, label+".packageName"); err != nil {
+		if err := assertMatches(a.PackageName, guard.SafeReference, label+".packageName"); err != nil {
 			return err
 		}
 	case "avakot":
 		a := artifact.Avakot
-		if _, err := core.AssertHTTPSURL(a.Repository, label+".repository"); err != nil {
+		if _, err := guard.AssertHTTPSURL(a.Repository, label+".repository"); err != nil {
 			return err
 		}
 		if err := unique(a.DownloadHosts, label+".downloadHosts"); err != nil {
@@ -201,7 +202,7 @@ func validateArtifact(artifact *Artifact, label string, requirePlaceholder bool)
 				return err
 			}
 		}
-		if err := assertMatches(a.PackageName, core.SafeReference, label+".packageName"); err != nil {
+		if err := assertMatches(a.PackageName, guard.SafeReference, label+".packageName"); err != nil {
 			return err
 		}
 	}
@@ -333,7 +334,7 @@ func validateUpdater(updater *UpdaterConfig, label string) error {
 		if err := assertSingleLine(p.BinaryReplacement, label+".patchEndpoint.binaryReplacement"); err != nil {
 			return err
 		}
-		if err := core.SameLength(p.From, p.BinaryReplacement, label+".patchEndpoint"); err != nil {
+		if err := guard.SameLength(p.From, p.BinaryReplacement, label+".patchEndpoint"); err != nil {
 			return err
 		}
 		if !p.Targets.All {
@@ -428,13 +429,13 @@ func validateSmoke(smoke *SmokeConfig, label string) error {
 }
 
 func validateWatch(watch *WatchConfig, label string) error {
-	if _, err := core.AssertHTTPSURL(watch.FeedURL, label+".feedUrl"); err != nil {
+	if _, err := guard.AssertHTTPSURL(watch.FeedURL, label+".feedUrl"); err != nil {
 		return err
 	}
 	readsGithubRelease := watch.Format == "github-release" ||
-		(watch.Format == "json" && core.GitHubReleasesAPI.MatchString(watch.FeedURL))
+		(watch.Format == "json" && guard.GitHubReleasesAPI.MatchString(watch.FeedURL))
 	if readsGithubRelease {
-		if !core.GitHubReleaseFeed.MatchString(watch.FeedURL) {
+		if !guard.GitHubReleaseFeed.MatchString(watch.FeedURL) {
 			return failf("%s.feedUrl must be a GitHub latest-release URL (https://api.github.com/repos/<owner>/<repo>/releases/latest): %s", label, watch.FeedURL)
 		}
 		if watch.Format == "json" && watch.VersionField != "" && !containsValue(githubReleaseFields, watch.VersionField) {

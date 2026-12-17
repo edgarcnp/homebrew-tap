@@ -9,16 +9,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/artifact"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/gate"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
-func testRepo(t *testing.T) core.Repo {
+func testRepo(t *testing.T) repo.Repo {
 	t.Helper()
-	return core.Repo{Root: testutil.RepoRoot(t)}
+	return repo.Repo{Root: testutil.RepoRoot(t)}
 }
 
 func TestPlanApps(t *testing.T) {
@@ -109,11 +111,11 @@ func TestSelectSource(t *testing.T) {
 	}
 }
 
-func metadataFor(version, sha string) core.Metadata {
-	return core.Metadata{
+func metadataFor(version, sha string) metadata.Metadata {
+	return metadata.Metadata{
 		Package:        "zed",
 		Version:        version,
-		Architecture:   core.Amd64,
+		Architecture:   arch.Amd64,
 		RepositoryPath: "zed-" + version + ".tar.gz",
 		Sha256:         sha,
 		Size:           10,
@@ -122,7 +124,7 @@ func metadataFor(version, sha string) core.Metadata {
 	}
 }
 
-func detectOptions(repo core.Repo, requested string) DetectOptions {
+func detectOptions(repo repo.Repo, requested string) DetectOptions {
 	return DetectOptions{
 		Repo:             repo,
 		App:              "zed",
@@ -138,7 +140,7 @@ func TestDetectBuild(t *testing.T) {
 	sha := strings.Repeat("a", 64)
 	result, err := Detect(context.Background(), detectOptions(repo, "1.33.1"), DetectDeps{
 		Resolve: func(_ *descriptor.AppImageDescriptor, request artifact.ResolveRequest) (artifact.ResolveOutcome, error) {
-			if request.Architecture != core.Amd64 || request.RequestedVersion != "1.33.1" || !request.MetadataOnly {
+			if request.Architecture != arch.Amd64 || request.RequestedVersion != "1.33.1" || !request.MetadataOnly {
 				t.Errorf("request = %+v", request)
 			}
 			return artifact.Ready(metadataFor("1.33.1", sha)), nil
@@ -198,7 +200,7 @@ func TestDetectNotReadyAndConflicts(t *testing.T) {
 
 	notReadyErr, err := Detect(context.Background(), detectOptions(repo, "1.33.1"), DetectDeps{
 		Resolve: func(_ *descriptor.AppImageDescriptor, _ artifact.ResolveRequest) (artifact.ResolveOutcome, error) {
-			return artifact.ResolveOutcome{}, &core.NotReadyError{Message: "not yet"}
+			return artifact.ResolveOutcome{}, &artifact.NotReadyError{Message: "not yet"}
 		},
 	})
 	if err != nil || !notReadyErr.NotReady {

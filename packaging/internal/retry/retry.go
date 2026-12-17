@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 )
 
@@ -167,7 +167,7 @@ func stringField(record map[string]any, key, file string) (string, error) {
 	if !ok || text == "" {
 		return "", fmt.Errorf("%s: %s must be a non-empty string", file, key)
 	}
-	if _, err := core.SingleLine(text, file+": "+key); err != nil {
+	if _, err := guard.SingleLine(text, file+": "+key); err != nil {
 		return "", err
 	}
 	return text, nil
@@ -194,7 +194,7 @@ func optionalVersion(record map[string]any, key, file string) (*string, error) {
 	if !ok {
 		return nil, fmt.Errorf("%s: %s must be a string or null", file, key)
 	}
-	if _, err := core.SingleLine(text, file+": "+key); err != nil {
+	if _, err := guard.SingleLine(text, file+": "+key); err != nil {
 		return nil, err
 	}
 	return &text, nil
@@ -243,7 +243,7 @@ func readRecord(file string) (*parsedRecord, error) {
 	if err := decoder.Decode(&parsed); err != nil {
 		return nil, fmt.Errorf("%s is not valid JSON: %v", file, err)
 	}
-	record, ok := core.IsRecord(parsed)
+	record, ok := guard.IsRecord(parsed)
 	if !ok {
 		return nil, fmt.Errorf("%s is not a JSON object", file)
 	}
@@ -258,7 +258,7 @@ func readRecord(file string) (*parsedRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := core.Matches(appText, core.AppID, file+": app"); err != nil {
+	if err := guard.Matches(appText, guard.AppID, file+": app"); err != nil {
 		return nil, err
 	}
 	attempt, err := integerField(record, "run_attempt", file)

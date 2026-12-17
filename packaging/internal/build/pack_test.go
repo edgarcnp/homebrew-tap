@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 )
 
@@ -158,7 +158,7 @@ func newPackFixture(t *testing.T) *packFixture {
 		Descriptor:     d,
 		PackageName:    d.Cask,
 		LauncherName:   d.Cask,
-		Architecture:   core.Amd64,
+		Architecture:   arch.Amd64,
 		DebArch:        "amd64",
 		AppImageArch:   "x86_64",
 		WorkDir:        workDir,

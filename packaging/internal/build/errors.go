@@ -47,3 +47,8 @@ func (e *MissingPayloadLibError) FailureMessage() string {
 	}
 	return e.Message
 }
+
+// UpdaterResidualError is a permanent updater endpoint survivor.
+type UpdaterResidualError struct{ Message string }
+
+func (e *UpdaterResidualError) Error() string { return e.Message }

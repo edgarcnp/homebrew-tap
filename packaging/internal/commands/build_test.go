@@ -9,7 +9,7 @@ import (
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/build"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 func TestBuildCommandValidationAndFragment(t *testing.T) {
@@ -78,7 +78,7 @@ func TestClassifiedFailureUsesFailureMessageForFragment(t *testing.T) {
 		Summary: "classified failure",
 		Options: map[string]cli.Option{"failure-out": {Kind: cli.StringOption}},
 		Run: func(flags *cli.Flags, positionals []string) error {
-			return &core.GuardViolationError{Message: "full diagnostic", Fragment: "short fragment"}
+			return &guard.GuardViolationError{Message: "full diagnostic", Fragment: "short fragment"}
 		},
 	}}, &stdout, &stderr)
 	runner.SetFailurePolicy(NewFailurePolicy())

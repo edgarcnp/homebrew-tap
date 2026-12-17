@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
 )
 
 func validateIdentity(descriptor *Descriptor, expectedID, label string) error {
@@ -200,7 +201,7 @@ func validateCompatibility(app *AppImageDescriptor, label string) error {
 }
 
 func validateFont(font *FontDescriptor, label string) error {
-	if _, err := core.AssertHTTPSURL(font.Homepage, label+".homepage"); err != nil {
+	if _, err := guard.AssertHTTPSURL(font.Homepage, label+".homepage"); err != nil {
 		return err
 	}
 	artifact := Artifact{Kind: "github-release", GitHubRelease: &font.Artifact}
@@ -257,7 +258,7 @@ func ValidateDescriptor(raw any, expectedID, root string) (*Descriptor, error) {
 	switch typed := raw.(type) {
 	case map[string]any:
 		object = typed
-	case *core.OrderedMap:
+	case *jsonx.OrderedMap:
 		object = make(map[string]any, len(typed.Keys())+1)
 		for _, key := range typed.Keys() {
 			value, _ := typed.Get(key)

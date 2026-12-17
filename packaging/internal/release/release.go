@@ -9,7 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/debversion"
 )
 
 // UpstreamRecord is one architecture's upstream artifact pin.
@@ -19,8 +20,8 @@ type UpstreamRecord struct {
 }
 
 // RenderReleaseNotes renders the release body: checksum table plus sources.
-func RenderReleaseNotes(cask, assetPrefix string, upstreams map[core.Architecture]UpstreamRecord, assetDir string) (string, error) {
-	upstreamSha := func(architecture core.Architecture) string {
+func RenderReleaseNotes(cask, assetPrefix string, upstreams map[arch.Architecture]UpstreamRecord, assetDir string) (string, error) {
+	upstreamSha := func(architecture arch.Architecture) string {
 		if record, ok := upstreams[architecture]; ok && record.Sha256 != "" {
 			return record.Sha256
 		}
@@ -33,9 +34,9 @@ func RenderReleaseNotes(cask, assetPrefix string, upstreams map[core.Architectur
 		"",
 	)
 	lines = append(lines, "| Artifact | SHA-256 |", "| --- | --- |")
-	lines = append(lines, fmt.Sprintf("| Upstream package (amd64) | %s%s%s |", string(rune(96)), upstreamSha(core.Amd64), string(rune(96))))
-	if _, ok := upstreams[core.Arm64]; ok {
-		lines = append(lines, fmt.Sprintf("| Upstream package (arm64) | %s%s%s |", string(rune(96)), upstreamSha(core.Arm64), string(rune(96))))
+	lines = append(lines, fmt.Sprintf("| Upstream package (amd64) | %s%s%s |", string(rune(96)), upstreamSha(arch.Amd64), string(rune(96))))
+	if _, ok := upstreams[arch.Arm64]; ok {
+		lines = append(lines, fmt.Sprintf("| Upstream package (arm64) | %s%s%s |", string(rune(96)), upstreamSha(arch.Arm64), string(rune(96))))
 	}
 	assets, err := releasedAssets(assetDir, assetPrefix)
 	if err != nil {
@@ -51,11 +52,11 @@ func RenderReleaseNotes(cask, assetPrefix string, upstreams map[core.Architectur
 	}
 	lines = append(lines, "", "### Sources")
 	amd64URL := ""
-	if record, ok := upstreams[core.Amd64]; ok {
+	if record, ok := upstreams[arch.Amd64]; ok {
 		amd64URL = record.URL
 	}
 	lines = append(lines, "- Upstream package (amd64): "+amd64URL)
-	if record, ok := upstreams[core.Arm64]; ok {
+	if record, ok := upstreams[arch.Arm64]; ok {
 		lines = append(lines, "- Upstream package (arm64): "+record.URL)
 	}
 	return strings.Join(lines, "\n") + "\n", nil
@@ -80,7 +81,7 @@ func PlanReleasePrune(tags []string, prefix string, keep int) (PrunePlan, error)
 		}
 		versions = append(versions, version)
 	}
-	sorted, err := core.SortDebVersions(versions)
+	sorted, err := debversion.SortDebVersions(versions)
 	if err != nil {
 		return PrunePlan{}, err
 	}

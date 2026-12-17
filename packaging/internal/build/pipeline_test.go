@@ -10,9 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/artifact"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 type fakeResolver struct {
@@ -27,10 +29,10 @@ func (f *fakeResolver) Resolve(ctx context.Context, art descriptor.Artifact, req
 }
 
 func readyOutcome(version string, path string) artifact.ResolveOutcome {
-	metadata := core.Metadata{
+	metadata := metadata.Metadata{
 		Package:        "gitcomet",
 		Version:        version,
-		Architecture:   core.Amd64,
+		Architecture:   arch.Amd64,
 		RepositoryPath: "v" + version + "/payload",
 		Sha256:         strings.Repeat("a", 64),
 		Size:           4,
@@ -47,7 +49,7 @@ func resolveWorkspace(t *testing.T) *Workspace {
 		RepoRoot:     "/repo",
 		AppID:        d.ID,
 		Descriptor:   d,
-		Architecture: core.Amd64,
+		Architecture: arch.Amd64,
 		DebArch:      "amd64",
 		WorkDir:      t.TempDir(),
 		MetadataPath: "/work/metadata.json",
@@ -71,7 +73,7 @@ func TestResolvePayload(t *testing.T) {
 		t.Fatalf("calls = %d", len(resolver.calls))
 	}
 	req := resolver.calls[0]
-	if req.Architecture != core.Amd64 || req.RequestedVersion != "1.2.3" || req.OutputDir != ws.WorkDir ||
+	if req.Architecture != arch.Amd64 || req.RequestedVersion != "1.2.3" || req.OutputDir != ws.WorkDir ||
 		req.MetadataPath != ws.MetadataPath || req.Token != "gh-token" || req.RepoRoot != "/repo" {
 		t.Errorf("request = %+v", req)
 	}
@@ -110,7 +112,7 @@ func TestResolvePayloadErrors(t *testing.T) {
 	t.Setenv("REQUESTED_VERSION", "")
 	notReady := &fakeResolver{outcome: artifact.NotReady("release not found")}
 	err := ResolvePayload(context.Background(), ws, notReady)
-	var readyErr *core.NotReadyError
+	var readyErr *artifact.NotReadyError
 	if !errors.As(err, &readyErr) || readyErr.Message != "release not found" {
 		t.Errorf("not ready error = %#v", err)
 	}
@@ -212,12 +214,12 @@ func TestBuildWorkspaceEndToEnd(t *testing.T) {
 
 	stderr := &bytes.Buffer{}
 	stdout := &bytes.Buffer{}
-	ws, err := InitWorkspace(core.Repo{Root: repoRoot}, d, stdout, stderr)
+	ws, err := InitWorkspace(repo.Repo{Root: repoRoot}, d, stdout, stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resolver := &fakeResolver{outcome: readyOutcome("1.2.3", payloadPath)}
-	if err := BuildWorkspace(context.Background(), core.Repo{Root: repoRoot}, ws, resolver); err != nil {
+	if err := BuildWorkspace(context.Background(), repo.Repo{Root: repoRoot}, ws, resolver); err != nil {
 		t.Fatalf("BuildWorkspace error = %v\nstderr=%s", err, stderr.String())
 	}
 	if len(resolver.calls) != 1 || resolver.calls[0].Token != "secret-token" || resolver.calls[0].RequestedVersion != "1.2.3" {

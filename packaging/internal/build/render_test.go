@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
@@ -18,7 +18,7 @@ func testRepoRoot(t *testing.T) string {
 }
 
 func TestRenderDesktopEntryEveryAppTemplate(t *testing.T) {
-	repo := core.Repo{Root: testRepoRoot(t)}
+	repo := repo.Repo{Root: testRepoRoot(t)}
 	for _, app := range descriptor.ListApps(repo, "appimage") {
 		loaded, err := descriptor.LoadAppImageDescriptor(repo, app)
 		if err != nil {
@@ -69,7 +69,7 @@ func TestRenderDesktopEntryEveryAppTemplate(t *testing.T) {
 }
 
 func TestRenderDesktopEntryLiteralSubstitution(t *testing.T) {
-	repo := core.Repo{Root: testRepoRoot(t)}
+	repo := repo.Repo{Root: testRepoRoot(t)}
 	loaded, err := descriptor.LoadAppImageDescriptor(repo, "vscode")
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestRenderDesktopEntryLiteralSubstitution(t *testing.T) {
 }
 
 func TestRenderDesktopEntryRejectsBadInput(t *testing.T) {
-	repo := core.Repo{Root: testRepoRoot(t)}
+	repo := repo.Repo{Root: testRepoRoot(t)}
 	loaded, err := descriptor.LoadAppImageDescriptor(repo, "vscode")
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestRenderDesktopEntryRejectsTemplateDefects(t *testing.T) {
 }
 
 func TestWriteDesktopEntry(t *testing.T) {
-	repo := core.Repo{Root: testRepoRoot(t)}
+	repo := repo.Repo{Root: testRepoRoot(t)}
 	loaded, err := descriptor.LoadAppImageDescriptor(repo, "vscode")
 	if err != nil {
 		t.Fatal(err)

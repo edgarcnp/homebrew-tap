@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 func TestVerifyPayload(t *testing.T) {
 	payload := []byte("payload")
 	sizeOne := int64(1)
-	var mismatch *core.ChecksumMismatchError
+	var mismatch *ChecksumMismatchError
 	if err := VerifyPayload(payload, PayloadExpectation{Size: &sizeOne}, "asset"); !errors.As(err, &mismatch) || !strings.Contains(err.Error(), "size mismatch") {
 		t.Errorf("size mismatch = %v", err)
 	}
@@ -47,7 +47,7 @@ func TestFetchVerifiedClassification(t *testing.T) {
 		AllowedHosts: []string{"example.test"},
 		Label:        "Asset",
 	})
-	var unavailable *core.UpstreamUnavailableError
+	var unavailable *UpstreamUnavailableError
 	if !errors.As(err, &unavailable) || unavailable.Evidence["http_status"] != "503" {
 		t.Errorf("503 error = %v", err)
 	}
@@ -62,7 +62,7 @@ func TestFetchVerifiedClassification(t *testing.T) {
 		AllowedHosts: []string{"127.0.0.1"},
 		Label:        "Asset",
 	})
-	var guard *core.GuardViolationError
+	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || !strings.Contains(err.Error(), "non-HTTPS") {
 		t.Errorf("http error = %v", err)
 	}
@@ -114,7 +114,7 @@ func TestFetchVerifiedContentLengthCap(t *testing.T) {
 		Label:        "Asset",
 		MaxBytes:     10,
 	})
-	var guard *core.GuardViolationError
+	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || !strings.Contains(err.Error(), "too large") {
 		t.Errorf("content-length error = %v", err)
 	}

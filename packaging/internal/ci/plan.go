@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 // PlanAppsResult is the app list the build workflow fans out over.
@@ -27,7 +28,7 @@ func (r PlanAppsResult) OutputLines() []string {
 }
 
 // PlanApps resolves the requested app name to the build matrix's app list.
-func PlanApps(repo core.Repo, requested string) (PlanAppsResult, error) {
+func PlanApps(repo repo.Repo, requested string) (PlanAppsResult, error) {
 	if requested == "" {
 		return PlanAppsResult{}, fmt.Errorf("no app requested")
 	}
@@ -41,7 +42,7 @@ func PlanApps(repo core.Repo, requested string) (PlanAppsResult, error) {
 	}
 	resolved := descriptor.ResolveApp(repo, requested)
 	if resolved == nil {
-		if core.AppID.MatchString(requested) {
+		if guard.AppID.MatchString(requested) {
 			return PlanAppsResult{}, failure("UNKNOWN_APP", 1, "no app matches %s; see the run log", requested)
 		}
 		return PlanAppsResult{}, fmt.Errorf("unknown app '%s'", requested)

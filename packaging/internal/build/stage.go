@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 // PayloadTarballRoot returns the staged directory inside a tarball payload.
@@ -101,7 +101,7 @@ func AssertDirELFArch(dir, appimageArch string) error {
 			machine = data[18]
 		}
 		if machine != expected {
-			return &core.GuardViolationError{
+			return &guard.GuardViolationError{
 				Message:  fmt.Sprintf("Payload binary %s is not %s (ELF machine %d)", entry, appimageArch, machine),
 				Fragment: fmt.Sprintf("payload binary %s is not %s", entry, appimageArch),
 			}

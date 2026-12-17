@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
@@ -34,7 +34,7 @@ func jsonResponseFor(rawURL string, value any) (*FetchResponse, error) {
 
 func assertNotReady(t *testing.T, err error, substr string) {
 	t.Helper()
-	var notReady *core.NotReadyError
+	var notReady *NotReadyError
 	if !errors.As(err, &notReady) {
 		t.Fatalf("error = %v, want NotReadyError", err)
 	}
@@ -70,7 +70,7 @@ func TestGithubReleaseHelpers(t *testing.T) {
 	if !IsAppImageAsset("WFHelper-2.1.0.AppImage") || IsAppImageAsset("opencode-desktop-linux-amd64.deb") {
 		t.Error("IsAppImageAsset mismatch")
 	}
-	if UpdateYMLName(core.Amd64) != "latest-linux.yml" || UpdateYMLName(core.Arm64) != "latest-linux-arm64.yml" {
+	if UpdateYMLName(arch.Amd64) != "latest-linux.yml" || UpdateYMLName(arch.Arm64) != "latest-linux-arm64.yml" {
 		t.Error("UpdateYMLName mismatch")
 	}
 	extensions := map[string]string{
@@ -102,7 +102,7 @@ func TestSelectRelease(t *testing.T) {
 		map[string]any{"tag_name": "v1.27.0", "draft": false, "prerelease": false, "assets": assets(strings.Repeat("c", 64), 90705601)},
 	}
 	client := testClient(func(rawURL string) (*FetchResponse, error) { return jsonResponseFor(rawURL, releases) })
-	selected, err := SelectRelease(client, "https://api.github.com/repos/zed-industries/zed", "zed-linux-{appimage_arch}.tar.gz", "v", "1.27.0", core.Amd64, "", false)
+	selected, err := SelectRelease(client, "https://api.github.com/repos/zed-industries/zed", "zed-linux-{appimage_arch}.tar.gz", "v", "1.27.0", arch.Amd64, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestSelectRelease(t *testing.T) {
 	noReleaseClient := testClient(func(rawURL string) (*FetchResponse, error) {
 		return jsonResponseFor(rawURL, []any{map[string]any{"tag_name": "v1.28.1", "draft": false, "prerelease": false, "assets": []any{}}})
 	})
-	_, err = SelectRelease(noReleaseClient, "https://api.github.com/repos/zed-industries/zed", "zed-linux-{appimage_arch}.tar.gz", "v", "1.29.0", core.Amd64, "", false)
+	_, err = SelectRelease(noReleaseClient, "https://api.github.com/repos/zed-industries/zed", "zed-linux-{appimage_arch}.tar.gz", "v", "1.29.0", arch.Amd64, "", false)
 	assertNotReady(t, err, "no published release carries v1.29.0")
 
 	badDigestClient := testClient(func(rawURL string) (*FetchResponse, error) {
@@ -122,7 +122,7 @@ func TestSelectRelease(t *testing.T) {
 			"assets": []any{map[string]any{"name": "zed-linux-x86_64.tar.gz", "digest": "no-digest", "size": 10}},
 		}})
 	})
-	_, err = SelectRelease(badDigestClient, "https://api.github.com/repos/zed-industries/zed", "zed-linux-{appimage_arch}.tar.gz", "v", "1.28.1", core.Amd64, "", false)
+	_, err = SelectRelease(badDigestClient, "https://api.github.com/repos/zed-industries/zed", "zed-linux-{appimage_arch}.tar.gz", "v", "1.28.1", arch.Amd64, "", false)
 	assertNotReady(t, err, "has no zed-linux-x86_64.tar.gz with a SHA-256 digest")
 }
 
@@ -161,7 +161,7 @@ func TestResolveWithGithubRelease(t *testing.T) {
 	outcome, err := ResolveWithGithubRelease(emptyClient, &descriptor.GitHubReleaseArtifact{
 		Kind: "github-release", Repository: "https://api.github.com/repos/zed-industries/zed",
 		PackageName: "zed", TagPrefix: "v", AssetNameTemplate: "zed-linux-{appimage_arch}.tar.gz",
-	}, ResolveRequest{Architecture: core.Amd64, RequestedVersion: "9.9.9", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: true})
+	}, ResolveRequest{Architecture: arch.Amd64, RequestedVersion: "9.9.9", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestResolveWithGithubRelease(t *testing.T) {
 	outcome, err = ResolveWithGithubRelease(appImageClient, &descriptor.GitHubReleaseArtifact{
 		Kind: "github-release", Repository: "https://api.github.com/repos/o/r",
 		PackageName: "zed", TagPrefix: "v", AssetNameTemplate: "zed-linux-{appimage_arch}.AppImage",
-	}, ResolveRequest{Architecture: core.Amd64, RequestedVersion: "1.0.0", OutputDir: dir2, MetadataPath: metadata2, MetadataOnly: true})
+	}, ResolveRequest{Architecture: arch.Amd64, RequestedVersion: "1.0.0", OutputDir: dir2, MetadataPath: metadata2, MetadataOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestResolveWithMozillaRelease(t *testing.T) {
 	dir := t.TempDir()
 	metadataPath := filepath.Join(dir, "metadata.json")
 	outcome, err := ResolveWithMozillaRelease(client, artifact, ResolveRequest{
-		Architecture: core.Amd64, RequestedVersion: "160.0", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: true, RepoRoot: root,
+		Architecture: arch.Amd64, RequestedVersion: "160.0", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: true, RepoRoot: root,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -325,7 +325,7 @@ func TestResolveWithMozillaRelease(t *testing.T) {
 	missingDir := t.TempDir()
 	missingMetadata := filepath.Join(missingDir, "metadata.json")
 	missing, err := ResolveWithMozillaRelease(missingClient, artifact, ResolveRequest{
-		Architecture: core.Amd64, RequestedVersion: "160.0", OutputDir: missingDir, MetadataPath: missingMetadata, MetadataOnly: true, RepoRoot: root,
+		Architecture: arch.Amd64, RequestedVersion: "160.0", OutputDir: missingDir, MetadataPath: missingMetadata, MetadataOnly: true, RepoRoot: root,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -346,7 +346,7 @@ func TestResolveWithMozillaRelease(t *testing.T) {
 	tamperedDir := t.TempDir()
 	tamperedMetadata := filepath.Join(tamperedDir, "metadata.json")
 	failed, err := ResolveWithMozillaRelease(tamperedClient, artifact, ResolveRequest{
-		Architecture: core.Amd64, RequestedVersion: "160.0", OutputDir: tamperedDir, MetadataPath: tamperedMetadata, MetadataOnly: true, RepoRoot: root,
+		Architecture: arch.Amd64, RequestedVersion: "160.0", OutputDir: tamperedDir, MetadataPath: tamperedMetadata, MetadataOnly: true, RepoRoot: root,
 	})
 	if err != nil {
 		t.Fatal(err)

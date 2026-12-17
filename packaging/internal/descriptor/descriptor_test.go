@@ -9,16 +9,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
 const fontApp = "font-maple-mono-normal-nl-nf-mono"
 
-func testRepo(t *testing.T) core.Repo {
+func testRepo(t *testing.T) repo.Repo {
 	t.Helper()
-	return core.Repo{Root: testutil.RepoRoot(t)}
+	return repo.Repo{Root: testutil.RepoRoot(t)}
 }
 
 func fixture(t *testing.T, name string) []byte {
@@ -149,7 +149,7 @@ func TestCorpusLoading(t *testing.T) {
 	}
 }
 
-func rawDoc(t *testing.T, repo core.Repo, app, root string) map[string]any {
+func rawDoc(t *testing.T, repo repo.Repo, app, root string) map[string]any {
 	t.Helper()
 	data, err := os.ReadFile(repo.DescriptorPath(app, root))
 	if err != nil {

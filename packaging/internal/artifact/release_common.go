@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 var sha256DigestPattern = regexp.MustCompile("(?i)^sha256:([0-9a-f]{64})$")
@@ -13,7 +13,7 @@ var sha256DigestPattern = regexp.MustCompile("(?i)^sha256:([0-9a-f]{64})$")
 // NormalizeTagVersion strips a leading v and validates the Debian version.
 func NormalizeTagVersion(tag string) (string, error) {
 	version := strings.TrimPrefix(tag, "v")
-	if err := core.Matches(version, core.DebVersion, "release tag version"); err != nil {
+	if err := guard.Matches(version, guard.DebVersion, "release tag version"); err != nil {
 		return "", err
 	}
 	return version, nil

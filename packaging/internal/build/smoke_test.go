@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 func smokeScript(t *testing.T, dir, name, content string) string {
@@ -83,7 +83,7 @@ func TestSmokeWestonMissing(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nsleep 0.1\n")
 	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, io.Discard)
-	var guard *core.GuardViolationError
+	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || guard.FailureMessage() != "smoke test: weston is missing" || !strings.Contains(err.Error(), "needs weston") {
 		t.Errorf("weston missing error = %#v", err)
 	}
@@ -97,7 +97,7 @@ func TestSmokeWestonExposesNoSocket(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nsleep 0.1\n")
 	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, io.Discard)
-	var guard *core.GuardViolationError
+	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || guard.FailureMessage() != "smoke test: weston exposed no Wayland socket" || !strings.Contains(err.Error(), "did not expose a Wayland socket") {
 		t.Errorf("weston socket error = %#v", err)
 	}

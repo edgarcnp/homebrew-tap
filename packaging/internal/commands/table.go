@@ -8,10 +8,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/release"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 const maxSafeInteger int64 = 9007199254740991
@@ -20,9 +21,9 @@ func stringOpt() cli.Option { return cli.Option{Kind: cli.StringOption} }
 func boolOpt() cli.Option   { return cli.Option{Kind: cli.BoolOption} }
 func multiOpt() cli.Option  { return cli.Option{Kind: cli.StringOption, Multiple: true} }
 
-func repoFor(flags *cli.Flags) (core.Repo, error) {
+func repoFor(flags *cli.Flags) (repo.Repo, error) {
 	explicit, _ := flags.OptStr("repo")
-	return core.DiscoverRepo(explicit)
+	return repo.DiscoverRepo(explicit)
 }
 
 func caskToken(d *descriptor.Descriptor) string {
@@ -32,7 +33,7 @@ func caskToken(d *descriptor.Descriptor) string {
 	return d.AppImage.Cask
 }
 
-func caskFileFor(flags *cli.Flags, repo core.Repo, d *descriptor.Descriptor) string {
+func caskFileFor(flags *cli.Flags, repo repo.Repo, d *descriptor.Descriptor) string {
 	root := repo.Root
 	if tap, present := flags.OptStr("tap"); present {
 		root = tap
@@ -58,7 +59,7 @@ func parseNonNegativeInt(raw string) (int, bool) {
 
 var sha256HexAnyCase = regexp.MustCompile("^[0-9a-fA-F]{64}$")
 
-func parseUpstreamSpec(spec string) (core.Architecture, release.UpstreamRecord, error) {
+func parseUpstreamSpec(spec string) (arch.Architecture, release.UpstreamRecord, error) {
 	first := strings.Index(spec, "=")
 	if first < 0 {
 		return "", release.UpstreamRecord{}, &cli.UsageError{Message: "--upstream must be <arch>=<sha256>=<url>, got \"" + spec + "\""}
@@ -84,7 +85,7 @@ func parseUpstreamSpec(spec string) (core.Architecture, release.UpstreamRecord, 
 	if parsed.Scheme != "https" {
 		return "", release.UpstreamRecord{}, &cli.UsageError{Message: "--upstream url must be https: \"" + rawURL + "\""}
 	}
-	return core.Architecture(architecture), release.UpstreamRecord{Sha256: strings.ToLower(sha256), URL: rawURL}, nil
+	return arch.Architecture(architecture), release.UpstreamRecord{Sha256: strings.ToLower(sha256), URL: rawURL}, nil
 }
 
 // Table builds the pure-command CLI table bound to the given output writers.

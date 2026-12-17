@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/release"
 )
 
@@ -70,9 +70,9 @@ func TestRenderReleaseNotes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "vscode-1.0.0-aarch64.AppImage"), []byte("arm64-bytes"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	notes, err := release.RenderReleaseNotes("vscode", "vscode", map[core.Architecture]release.UpstreamRecord{
-		core.Amd64: {Sha256: strings.Repeat("a", 64), URL: "https://example.test/amd64"},
-		core.Arm64: {Sha256: strings.Repeat("b", 64), URL: "https://example.test/arm64"},
+	notes, err := release.RenderReleaseNotes("vscode", "vscode", map[arch.Architecture]release.UpstreamRecord{
+		arch.Amd64: {Sha256: strings.Repeat("a", 64), URL: "https://example.test/amd64"},
+		arch.Arm64: {Sha256: strings.Repeat("b", 64), URL: "https://example.test/arm64"},
 	}, dir)
 	if err != nil {
 		t.Fatal(err)

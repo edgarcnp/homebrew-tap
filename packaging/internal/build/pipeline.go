@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/artifact"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
 // Resolver resolves the app artifact into the work directory.
@@ -68,7 +68,7 @@ func ResolvePayload(ctx context.Context, ws *Workspace, resolver Resolver) error
 		return err
 	}
 	if outcome.Status == artifact.StatusNotReady {
-		return &core.NotReadyError{Message: outcome.Detail}
+		return &artifact.NotReadyError{Message: outcome.Detail}
 	}
 	resolvedVersion := outcome.Metadata.Version
 	if resolvedVersion != requestedVersion {
@@ -88,7 +88,7 @@ func ResolvePayload(ctx context.Context, ws *Workspace, resolver Resolver) error
 }
 
 // Build loads one app descriptor and runs the build pipeline.
-func Build(ctx context.Context, repo core.Repo, app string, stdout, stderr io.Writer) error {
+func Build(ctx context.Context, repo repo.Repo, app string, stdout, stderr io.Writer) error {
 	d, err := descriptor.LoadAppImageDescriptor(repo, app)
 	if err != nil {
 		return err
@@ -97,7 +97,7 @@ func Build(ctx context.Context, repo core.Repo, app string, stdout, stderr io.Wr
 }
 
 // BuildApp initializes the workspace for a descriptor and builds it.
-func BuildApp(ctx context.Context, repo core.Repo, d *descriptor.AppImageDescriptor, stdout, stderr io.Writer, resolver Resolver) error {
+func BuildApp(ctx context.Context, repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, stderr io.Writer, resolver Resolver) error {
 	ws, err := InitWorkspace(repo, d, stdout, stderr)
 	if err != nil {
 		return err
@@ -107,7 +107,7 @@ func BuildApp(ctx context.Context, repo core.Repo, d *descriptor.AppImageDescrip
 }
 
 // BuildWorkspace runs every build stage in order against an initialized workspace.
-func BuildWorkspace(ctx context.Context, repo core.Repo, ws *Workspace, resolver Resolver) error {
+func BuildWorkspace(ctx context.Context, repo repo.Repo, ws *Workspace, resolver Resolver) error {
 	stderr := workspaceStderr(ws)
 	if err := ResolvePayload(ctx, ws, resolver); err != nil {
 		return err

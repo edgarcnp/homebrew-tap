@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 const (
@@ -19,7 +19,7 @@ const (
 // AssertRepositoryURL pins the only GitHub API repository URL shape.
 func AssertRepositoryURL(repository string) (string, error) {
 	normalized := strings.TrimRight(repository, "/")
-	if !core.GitHubAPIRepository.MatchString(normalized) {
+	if !guard.GitHubAPIRepository.MatchString(normalized) {
 		return "", fmt.Errorf("Unsafe GitHub API repository URL: %s", repository)
 	}
 	return normalized, nil
@@ -83,7 +83,7 @@ func githubAPIFetch(client *Client, rawURL, token string) (any, error) {
 		"Accept":     "application/vnd.github+json",
 	}
 	if token != "" {
-		checked, err := core.SingleLine(token, "token")
+		checked, err := guard.SingleLine(token, "token")
 		if err != nil {
 			return nil, err
 		}
@@ -96,7 +96,7 @@ func githubAPIFetch(client *Client, rawURL, token string) (any, error) {
 	if response.Status < 200 || response.Status >= 300 {
 		return nil, HTTPFailure(response.Status, response.Header, fmt.Sprintf("GitHub API request failed (%d) for %s", response.Status, rawURL), client.now())
 	}
-	body, err := ReadPayload(response, core.MaxPayloadBytes, ReadPayloadOptions{})
+	body, err := ReadPayload(response, guard.MaxPayloadBytes, ReadPayloadOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func ReleaseAssetMap(release map[string]any) map[string]ReleaseAssetRecord {
 		return byName
 	}
 	for _, raw := range assets {
-		record, ok := core.IsRecord(raw)
+		record, ok := guard.IsRecord(raw)
 		if !ok {
 			continue
 		}
@@ -169,7 +169,7 @@ func AsReleaseList(value any) ([]map[string]any, error) {
 	}
 	releases := make([]map[string]any, 0, len(array))
 	for _, item := range array {
-		if record, ok := core.IsRecord(item); ok {
+		if record, ok := guard.IsRecord(item); ok {
 			releases = append(releases, record)
 		}
 	}
