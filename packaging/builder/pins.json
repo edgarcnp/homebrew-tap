@@ -1,3 +1,3 @@
 {
-  "image": "ghcr.io/edgarcnp/fbr-builder-base:2026.12.17.117@sha256:964c10bb892bacd23b113088a821a0d9dda34f91c2a394677af0af05f31529db"
+  "image": "ghcr.io/edgarcnp/tapbuild-base:2026.12.17.118@sha256:c3e131d51103181bf54a06ae61787d2a851d19a7fa18cddd418a7726518e6a8e"
 }
