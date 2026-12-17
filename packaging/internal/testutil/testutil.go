@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/cask"
 )
 
 func repoRootFromSource() (string, error) {
@@ -31,6 +33,16 @@ func RepoRoot(t testing.TB) string {
 func ModuleRoot(t testing.TB) string {
 	t.Helper()
 	return filepath.Join(RepoRoot(t), "packaging")
+}
+
+// CaskVersion reads the pinned version of one cask in the repository.
+func CaskVersion(t testing.TB, app string) string {
+	t.Helper()
+	state, err := cask.ReadCaskFile(filepath.Join(RepoRoot(t), "Casks", app+".rb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state.Version
 }
 
 // RepoWithBuilderPin returns a temporary tap root with the zed app and the

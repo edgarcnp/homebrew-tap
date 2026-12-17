@@ -139,25 +139,28 @@ func detectOptions(repo repo.Repo, requested string) DetectOptions {
 func TestDetectBuild(t *testing.T) {
 	repo := testRepo(t)
 	sha := strings.Repeat("a", 64)
-	result, err := Detect(context.Background(), detectOptions(repo, "1.33.1"), DetectDeps{
+	zedVersion := testutil.CaskVersion(t, "zed")
+	requested := zedVersion + ".1"
+	result, err := Detect(context.Background(), detectOptions(repo, requested), DetectDeps{
 		Resolve: func(_ *descriptor.AppImageDescriptor, request artifact.ResolveRequest) (artifact.ResolveOutcome, error) {
-			if request.Architecture != arch.Amd64 || request.RequestedVersion != "1.33.1" || !request.MetadataOnly {
+			if request.Architecture != arch.Amd64 || request.RequestedVersion != requested || !request.MetadataOnly {
 				t.Errorf("request = %+v", request)
 			}
-			return artifact.Ready(metadataFor("1.33.1", sha)), nil
+			return artifact.Ready(metadataFor(requested, sha)), nil
 		},
 		ReleaseExists: func(context.Context, string) (bool, error) { return false, nil },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Version != "1.33.1" || result.RequestedVersion != "1.33.1" || result.CaskVersion != "1.33.0" {
+	if result.Version != requested || result.RequestedVersion != requested || result.CaskVersion != zedVersion {
 		t.Errorf("result = %+v", result)
 	}
 	if result.Action != string(gate.ActionBuild) || result.Skipped || result.RepairCask || result.NotReady {
 		t.Errorf("gate = %+v", result)
 	}
-	if result.UpstreamSHA256Amd64 != sha || result.UpstreamURLAmd64 != "https://github.com/zed-industries/zed/releases/download/v1.33.1/zed-1.33.1.tar.gz" {
+	wantURL := "https://github.com/zed-industries/zed/releases/download/v" + requested + "/zed-" + requested + ".tar.gz"
+	if result.UpstreamSHA256Amd64 != sha || result.UpstreamURLAmd64 != wantURL {
 		t.Errorf("upstream = %+v", result)
 	}
 	output, err := result.OutputLines()
@@ -166,9 +169,9 @@ func TestDetectBuild(t *testing.T) {
 	}
 	lines := strings.Join(output, "\n")
 	for _, want := range []string{
-		"version=1.33.1",
-		"requested_version=1.33.1",
-		"cask_version=1.33.0",
+		"version=" + requested,
+		"requested_version=" + requested,
+		"cask_version=" + zedVersion,
 		"action=build",
 		"not_ready=false",
 		"skipped=false",

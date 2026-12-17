@@ -3,6 +3,7 @@ package commands
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -256,6 +257,10 @@ func TestMetadataCommand(t *testing.T) {
 }
 
 func TestGateCommand(t *testing.T) {
+	zedVersion := testutil.CaskVersion(t, "zed")
+	zedRequested := zedVersion + ".1"
+	opencodeVersion := testutil.CaskVersion(t, "opencode-desktop")
+	opencodeRequested := "0.0.0"
 	cases := []struct {
 		name string
 		args []string
@@ -263,28 +268,28 @@ func TestGateCommand(t *testing.T) {
 	}{
 		{
 			name: "not-ready",
-			args: []string{"gate", "--app", "zed", "--requested-version", "1.33.1"},
-			want: "cask_version=1.33.0\naction=skip\nreason=not-ready: no published artifact for 1.33.1\nnot_ready=true\nskipped=true\nrepair_cask=false\n",
+			args: []string{"gate", "--app", "zed", "--requested-version", zedRequested},
+			want: fmt.Sprintf("cask_version=%s\naction=skip\nreason=not-ready: no published artifact for %s\nnot_ready=true\nskipped=true\nrepair_cask=false\n", zedVersion, zedRequested),
 		},
 		{
 			name: "repair-cask",
-			args: []string{"gate", "--app", "zed", "--requested-version", "1.33.1", "--artifact-version", "1.33.1", "--release-exists"},
-			want: "cask_version=1.33.0\naction=repair-cask\nreason=Release 1.33.1 is already published; catching cask 1.33.0 up\nnot_ready=false\nskipped=false\nrepair_cask=true\n",
+			args: []string{"gate", "--app", "zed", "--requested-version", zedRequested, "--artifact-version", zedRequested, "--release-exists"},
+			want: fmt.Sprintf("cask_version=%s\naction=repair-cask\nreason=Release %s is already published; catching cask %s up\nnot_ready=false\nskipped=false\nrepair_cask=true\n", zedVersion, zedRequested, zedVersion),
 		},
 		{
 			name: "ahead",
-			args: []string{"gate", "--app", "opencode-desktop", "--requested-version", "2.4.3", "--artifact-version", "2.4.3", "--release-exists"},
-			want: "cask_version=2.6.1\naction=skip\nreason=Cask 2.6.1 is ahead of requested 2.4.3; skipping\nnot_ready=false\nskipped=true\nrepair_cask=false\n",
+			args: []string{"gate", "--app", "opencode-desktop", "--requested-version", opencodeRequested, "--artifact-version", opencodeRequested, "--release-exists"},
+			want: fmt.Sprintf("cask_version=%s\naction=skip\nreason=Cask %s is ahead of requested %s; skipping\nnot_ready=false\nskipped=true\nrepair_cask=false\n", opencodeVersion, opencodeVersion, opencodeRequested),
 		},
 		{
 			name: "build",
-			args: []string{"gate", "--app", "zed", "--requested-version", "1.33.1", "--artifact-version", "1.33.1"},
-			want: "cask_version=1.33.0\naction=build\nreason=Requested 1.33.1 is newer than cask 1.33.0; building\nnot_ready=false\nskipped=false\nrepair_cask=false\n",
+			args: []string{"gate", "--app", "zed", "--requested-version", zedRequested, "--artifact-version", zedRequested},
+			want: fmt.Sprintf("cask_version=%s\naction=build\nreason=Requested %s is newer than cask %s; building\nnot_ready=false\nskipped=false\nrepair_cask=false\n", zedVersion, zedRequested, zedVersion),
 		},
 		{
 			name: "force",
-			args: []string{"gate", "--app", "zed", "--requested-version", "1.33.1", "--artifact-version", "1.33.1", "--force"},
-			want: "cask_version=1.33.0\naction=build\nreason=Forced smoke build of requested 1.33.1; release and cask pin ignored\nnot_ready=false\nskipped=false\nrepair_cask=false\n",
+			args: []string{"gate", "--app", "zed", "--requested-version", zedRequested, "--artifact-version", zedRequested, "--force"},
+			want: fmt.Sprintf("cask_version=%s\naction=build\nreason=Forced smoke build of requested %s; release and cask pin ignored\nnot_ready=false\nskipped=false\nrepair_cask=false\n", zedVersion, zedRequested),
 		},
 	}
 	for _, tc := range cases {
