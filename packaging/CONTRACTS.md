@@ -239,6 +239,7 @@ Environment contract consumed by the pipeline/workflows:
 | `TAPBUILD_REPO_ROOT` | Tap checkout root; workflows set it in `setup-packaging` so `tapbuild` resolves descriptors from a `source/` working directory too. |
 | `WORK_DIR_OVERRIDE`, `DIST_DIR_OVERRIDE`, `APPIMAGE_APPDIR_OVERRIDE` | Absolute path overrides validated by the build workspace. |
 | `APPIMAGETOOL` | Path to pkgforge uruntime appimagetool. |
+| `SQUASHFS_METADATA_SIDECAR` | Passed to appimagetool; defaults to `1` when unset or empty (mirroring quick-sharun), set `0` to omit the SquashFS metadata sidecar; descriptor `quickSharun.env` may override. |
 | `SMOKE_TIMEOUT` (default 20 s), `SMOKE_DEFUNCT_SECONDS` (default 3 s), `SMOKE_IGNORE_DEFUNCT` | Smoke-gate timeouts and ignored defunct process names (descriptor `smoke.ignoreDefunct`). |
 
 External tools the build pipeline invokes: `dpkg-deb`, `tar`, `unzip`,

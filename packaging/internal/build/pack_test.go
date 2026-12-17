@@ -92,6 +92,7 @@ func newPackFixture(t *testing.T) *packFixture {
 		"  printf 'APPDIR=%s\\n' \"$APPDIR\"",
 		"  printf 'OUTPATH=%s\\n' \"$OUTPATH\"",
 		"  printf 'OUTNAME=%s\\n' \"$OUTNAME\"",
+		"  printf 'SQUASHFS_METADATA_SIDECAR=%s\\n' \"${SQUASHFS_METADATA_SIDECAR:-}\"",
 		"  printf 'GH_TOKEN=%s\\n' \"${GH_TOKEN:-}\"",
 		"  printf 'GITHUB_TOKEN=%s\\n' \"${GITHUB_TOKEN:-}\"",
 		"} > \"$AIT_LOG\"",
@@ -140,6 +141,7 @@ func newPackFixture(t *testing.T) *packFixture {
 	t.Setenv("XVFB_MARKER", xvfbMark)
 	t.Setenv("LD_LIBRARY_PATH", "/ambient")
 	t.Setenv("ADD_HOOKS", "ambient.hook")
+	t.Setenv("SQUASHFS_METADATA_SIDECAR", "")
 	t.Setenv("GH_TOKEN", "gh")
 	t.Setenv("GITHUB_TOKEN", "github")
 	t.Setenv("SMOKE_TIMEOUT", "8")
@@ -212,13 +214,25 @@ func TestPackSuccess(t *testing.T) {
 		}
 	}
 	ait, _ := os.ReadFile(f.aitLog)
-	for _, line := range []string{"OUTPATH=" + f.ws.DistDir, "OUTNAME=gitcomet-1.2.3-x86_64.AppImage", "GH_TOKEN=", "GITHUB_TOKEN="} {
+	for _, line := range []string{"OUTPATH=" + f.ws.DistDir, "OUTNAME=gitcomet-1.2.3-x86_64.AppImage", "SQUASHFS_METADATA_SIDECAR=1", "GH_TOKEN=", "GITHUB_TOKEN="} {
 		if !strings.Contains(string(ait), line+"\n") {
 			t.Errorf("appimagetool log missing %q:\n%s", line, ait)
 		}
 	}
 	if _, err := os.Stat(f.xvfbMark); err != nil {
 		t.Errorf("xvfb branch not used: %v", err)
+	}
+}
+
+func TestPackHonorsSidecarOptOut(t *testing.T) {
+	f := newPackFixture(t)
+	t.Setenv("SQUASHFS_METADATA_SIDECAR", "0")
+	if err := RunPack(context.Background(), f.ws); err != nil {
+		t.Fatalf("RunPack error = %v\nstderr=%s", err, f.stderr.String())
+	}
+	ait, _ := os.ReadFile(f.aitLog)
+	if !strings.Contains(string(ait), "SQUASHFS_METADATA_SIDECAR=0\n") {
+		t.Errorf("appimagetool log missing sidecar opt-out:\n%s", ait)
 	}
 }
 

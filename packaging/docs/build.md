@@ -107,7 +107,12 @@ non-FHS and old distros.
   `buildPackages: ["alsa-lib"]`.
 - Three things stay in this pipeline rather than delegating to `quick-sharun`:
   updater neutralization, the smoke gate (run against the packed AppImage), and
-  the `appimagetool` invocation (so no zsync updater feed is embedded).
+  the `appimagetool` invocation (so no zsync updater feed is embedded). Because
+  that invocation is separate from `quick-sharun`, the pack stage mirrors
+  `quick-sharun`'s `SQUASHFS_METADATA_SIDECAR=1` default in appimagetool's
+  environment; set `SQUASHFS_METADATA_SIDECAR=0` in the environment or the
+  descriptor's `quickSharun.env` to omit the 128 KiB SquashFS metadata
+  sidecar.
 - Pack-time-only libraries come from `buildPackages`: little-genius installs
   the webkit2gtk/GTK closure (+ X11 libs, mirroring upstream
   `webkit2gtk4-demo-appimage.sh`) plus `libayatana-appindicator`, then debloats

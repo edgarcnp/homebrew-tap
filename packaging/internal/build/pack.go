@@ -91,12 +91,19 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 	if err := NormalizePackagePayloadPermissions(ws.AppDir); err != nil {
 		return err
 	}
+	// quick-sharun exports this default for its own appimagetool call; the
+	// pipeline invokes appimagetool separately, so mirror the default here.
+	sidecar := os.Getenv("SQUASHFS_METADATA_SIDECAR")
+	if sidecar == "" {
+		sidecar = "1"
+	}
 	env := map[string]string{
-		"APPDIR":  ws.AppDir,
-		"OUTPATH": ws.DistDir,
-		"OUTNAME": ws.PackageName + "-" + ws.PackageVersion + "-" + ws.AppImageArch + ".AppImage",
-		"ARCH":    ws.AppImageArch,
-		"VERSION": ws.PackageVersion,
+		"APPDIR":                    ws.AppDir,
+		"OUTPATH":                   ws.DistDir,
+		"OUTNAME":                   ws.PackageName + "-" + ws.PackageVersion + "-" + ws.AppImageArch + ".AppImage",
+		"ARCH":                      ws.AppImageArch,
+		"VERSION":                   ws.PackageVersion,
+		"SQUASHFS_METADATA_SIDECAR": sidecar,
 	}
 	if err := os.MkdirAll(ws.DistDir, 0o755); err != nil {
 		return err
