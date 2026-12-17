@@ -218,13 +218,13 @@ func RetryAfterSeconds(header http.Header, now time.Time) *int {
 }
 
 // HTTPFailure classifies a non-2xx response. 429, rate-limited 403 and 5xx are
-// transient; every other status stays a plain HttpStatusError.
+// transient; every other status stays a plain HTTPStatusError.
 func HTTPFailure(status int, header http.Header, message string, now time.Time) error {
 	retryAfter := RetryAfterSeconds(header, now)
 	rateLimited := status == 403 &&
 		(header.Get("X-Ratelimit-Remaining") == "0" || retryAfter != nil)
 	if status != 429 && !rateLimited && status < 500 {
-		return &HttpStatusError{Message: message, Status: status}
+		return &HTTPStatusError{Message: message, Status: status}
 	}
 	evidence := map[string]string{"http_status": strconv.Itoa(status)}
 	if rateLimited {
@@ -340,20 +340,20 @@ func ReadPayload(response *FetchResponse, maxBytes int64, options ReadPayloadOpt
 	}
 }
 
-// Sha256Hex returns the lowercase hex SHA-256 of data.
-func Sha256Hex(data []byte) string {
+// SHA256Hex returns the lowercase hex SHA-256 of data.
+func SHA256Hex(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
 
-// Sha256Digest returns the raw SHA-256 digest.
-func Sha256Digest(data []byte) []byte {
+// SHA256Digest returns the raw SHA-256 digest.
+func SHA256Digest(data []byte) []byte {
 	sum := sha256.Sum256(data)
 	return sum[:]
 }
 
-// Sha512Digest returns the raw SHA-512 digest.
-func Sha512Digest(data []byte) []byte {
+// SHA512Digest returns the raw SHA-512 digest.
+func SHA512Digest(data []byte) []byte {
 	sum := sha512.Sum512(data)
 	return sum[:]
 }

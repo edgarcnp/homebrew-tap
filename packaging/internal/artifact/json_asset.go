@@ -37,7 +37,7 @@ func readField(body map[string]any, field string) (any, bool) {
 type JSONAssetSelection struct {
 	Version string
 	URL     string
-	Sha256  string
+	SHA256  string
 }
 
 // SelectJSONAsset binds an update document to the requested version.
@@ -68,22 +68,22 @@ func SelectJSONAsset(body any, artifact *descriptor.JSONAssetArtifact, requested
 			Message: fmt.Sprintf("update document has no %s", artifact.URLField),
 		}
 	}
-	rawShaValue, present := readField(record, artifact.Sha256Field)
-	rawSha, ok := rawShaValue.(string)
-	if !present || !ok || rawSha == "" {
+	rawSHAValue, present := readField(record, artifact.SHA256Field)
+	rawSHA, ok := rawSHAValue.(string)
+	if !present || !ok || rawSHA == "" {
 		return JSONAssetSelection{}, &NotReadyError{
-			Message: fmt.Sprintf("update document has no %s", artifact.Sha256Field),
+			Message: fmt.Sprintf("update document has no %s", artifact.SHA256Field),
 		}
 	}
 	assetURL, err := guard.AssertHTTPSURL(rawURL, fmt.Sprintf("update document %s", artifact.URLField))
 	if err != nil {
 		return JSONAssetSelection{}, err
 	}
-	sha, err := guard.Sha256Hex(rawSha, fmt.Sprintf("update document %s", artifact.Sha256Field))
+	sha, err := guard.SHA256Hex(rawSHA, fmt.Sprintf("update document %s", artifact.SHA256Field))
 	if err != nil {
 		return JSONAssetSelection{}, err
 	}
-	return JSONAssetSelection{Version: version, URL: assetURL.String(), Sha256: sha}, nil
+	return JSONAssetSelection{Version: version, URL: assetURL.String(), SHA256: sha}, nil
 }
 
 func jsExtname(pathname string) string {
@@ -168,10 +168,10 @@ func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact
 		}
 		return ResolveOutcome{}, err
 	}
-	actual := Sha256Digest(payload.Bytes)
-	if !DigestMatchesHex(selected.Sha256, actual) {
+	actual := SHA256Digest(payload.Bytes)
+	if !DigestMatchesHex(selected.SHA256, actual) {
 		return ResolveOutcome{}, &ChecksumMismatchError{
-			Message: fmt.Sprintf("%s SHA256 mismatch: expected %s, got %s", label, selected.Sha256, hex.EncodeToString(actual)),
+			Message: fmt.Sprintf("%s SHA256 mismatch: expected %s, got %s", label, selected.SHA256, hex.EncodeToString(actual)),
 		}
 	}
 	size, err := guard.PositiveSize(int64(len(payload.Bytes)), guard.MaxPayloadBytes, label+" size")
@@ -191,7 +191,7 @@ func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact
 		selected.Version,
 		request.Architecture,
 		strings.TrimLeft(assetURL.EscapedPath(), "/"),
-		selected.Sha256,
+		selected.SHA256,
 		size,
 		assetURL.Scheme+"://"+assetURL.Host,
 		packagePath,

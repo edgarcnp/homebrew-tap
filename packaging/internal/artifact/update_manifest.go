@@ -29,7 +29,7 @@ func ValidateManifestEndpoint(repository string) (string, error) {
 // ManifestAsset is one selected update-manifest asset.
 type ManifestAsset struct {
 	URL    string
-	Sha256 string
+	SHA256 string
 	Size   int64
 }
 
@@ -99,7 +99,7 @@ func SelectManifestAsset(body any, assetName string, downloadHosts []string, req
 			Message: fmt.Sprintf("update manifest %s has no sha256", assetName),
 		}
 	}
-	if _, err := guard.Sha256Hex(sha256Raw, fmt.Sprintf("Update manifest %s sha256", assetName)); err != nil {
+	if _, err := guard.SHA256Hex(sha256Raw, fmt.Sprintf("Update manifest %s sha256", assetName)); err != nil {
 		return SelectedManifest{}, err
 	}
 	if _, present := entry["size"]; !present {
@@ -117,7 +117,7 @@ func SelectManifestAsset(body any, assetName string, downloadHosts []string, req
 		RepositoryPath: strings.TrimLeft(assetURL.EscapedPath(), "/"),
 		Asset: ManifestAsset{
 			URL:    rawURL,
-			Sha256: sha256Raw,
+			SHA256: sha256Raw,
 			Size:   size,
 		},
 	}, nil
@@ -189,14 +189,14 @@ func ResolveWithUpdateManifest(client *Client, artifact *descriptor.UpdateManife
 		selected.Version,
 		request.Architecture,
 		selected.RepositoryPath,
-		selected.Asset.Sha256,
+		selected.Asset.SHA256,
 		selected.Asset.Size,
 		selected.Repository,
 		packagePath,
 	)
 	if packagePath != nil {
 		size := selected.Asset.Size
-		err := DownloadVerified(client, selected.Asset.URL, *packagePath, PayloadExpectation{Sha256: selected.Asset.Sha256, Size: &size}, FetchVerifiedOptions{
+		err := DownloadVerified(client, selected.Asset.URL, *packagePath, PayloadExpectation{SHA256: selected.Asset.SHA256, Size: &size}, FetchVerifiedOptions{
 			AllowedHosts: artifact.DownloadHosts,
 			Label:        filepath.Base(*packagePath),
 		})

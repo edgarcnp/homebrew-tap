@@ -15,15 +15,15 @@ import (
 
 // UpstreamRecord is one architecture's upstream artifact pin.
 type UpstreamRecord struct {
-	Sha256 string
+	SHA256 string
 	URL    string
 }
 
 // RenderReleaseNotes renders the release body: checksum table plus sources.
 func RenderReleaseNotes(cask, assetPrefix string, upstreams map[arch.Architecture]UpstreamRecord, assetDir string) (string, error) {
-	upstreamSha := func(architecture arch.Architecture) string {
-		if record, ok := upstreams[architecture]; ok && record.Sha256 != "" {
-			return record.Sha256
+	upstreamSHA := func(architecture arch.Architecture) string {
+		if record, ok := upstreams[architecture]; ok && record.SHA256 != "" {
+			return record.SHA256
 		}
 		return "n/a"
 	}
@@ -34,9 +34,9 @@ func RenderReleaseNotes(cask, assetPrefix string, upstreams map[arch.Architectur
 		"",
 	)
 	lines = append(lines, "| Artifact | SHA-256 |", "| --- | --- |")
-	lines = append(lines, fmt.Sprintf("| Upstream package (amd64) | %s%s%s |", string(rune(96)), upstreamSha(arch.Amd64), string(rune(96))))
+	lines = append(lines, fmt.Sprintf("| Upstream package (amd64) | %s%s%s |", string(rune(96)), upstreamSHA(arch.Amd64), string(rune(96))))
 	if _, ok := upstreams[arch.Arm64]; ok {
-		lines = append(lines, fmt.Sprintf("| Upstream package (arm64) | %s%s%s |", string(rune(96)), upstreamSha(arch.Arm64), string(rune(96))))
+		lines = append(lines, fmt.Sprintf("| Upstream package (arm64) | %s%s%s |", string(rune(96)), upstreamSHA(arch.Arm64), string(rune(96))))
 	}
 	assets, err := releasedAssets(assetDir, assetPrefix)
 	if err != nil {

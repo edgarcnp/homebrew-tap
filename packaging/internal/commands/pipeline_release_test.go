@@ -59,12 +59,12 @@ func TestReleaseNotesCommand(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(assets, "zed-1.33.0-x86_64.AppImage"), []byte("bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	const appImageSha = "277089d91c0bdf4f2e6862ba7e4a07605119431f5d13f726dd352b06f1b206a9"
+	const appImageSHA = "277089d91c0bdf4f2e6862ba7e4a07605119431f5d13f726dd352b06f1b206a9"
 	header := "## Artifact checksums\n\nUpstream package integrity is verified against the declared artifact (release digest, signed release tarball or update manifest SHA-256) before packaging; the AppImage hashes are enforced by the `zed` cask at install.\n\n| Artifact | SHA-256 |\n| --- | --- |\n"
 	code, stdout, stderr := runCommand(t, "release-notes", "--app", "zed", "--asset-dir", assets)
 	want := header +
 		"| Upstream package (amd64) | `n/a` |\n" +
-		"| AppImage (x86_64) | `" + appImageSha + "` |\n\n" +
+		"| AppImage (x86_64) | `" + appImageSHA + "` |\n\n" +
 		"### Sources\n- Upstream package (amd64): \n"
 	if code != 0 || stderr != "" || stdout != want {
 		t.Errorf("release-notes = (%d, %q, %q), want %q", code, stdout, stderr, want)
@@ -77,7 +77,7 @@ func TestReleaseNotesCommand(t *testing.T) {
 	)
 	wantWithUpstream := header +
 		"| Upstream package (amd64) | `" + sha + "` |\n" +
-		"| AppImage (x86_64) | `" + appImageSha + "` |\n\n" +
+		"| AppImage (x86_64) | `" + appImageSHA + "` |\n\n" +
 		"### Sources\n- Upstream package (amd64): https://example.test/amd64\n"
 	if code != 0 || stderr != "" || stdout != wantWithUpstream {
 		t.Errorf("release-notes upstream = (%d, %q, %q)", code, stdout, stderr)

@@ -19,7 +19,7 @@ import (
 // AvakotAsset is one selected avakot manifest asset.
 type AvakotAsset struct {
 	URL    string
-	Sha256 string
+	SHA256 string
 	Size   *int64
 }
 
@@ -85,10 +85,10 @@ func SelectAvakotAsset(body any, assetName string, downloadHosts []string, reque
 			Message: fmt.Sprintf("avakot manifest %s has no sha256", assetName),
 		}
 	}
-	if _, err := guard.Sha256Hex(digest, fmt.Sprintf("Avakot manifest %s sha256", assetName)); err != nil {
+	if _, err := guard.SHA256Hex(digest, fmt.Sprintf("Avakot manifest %s sha256", assetName)); err != nil {
 		return SelectedAvakot{}, err
 	}
-	asset := AvakotAsset{URL: rawURL, Sha256: digest}
+	asset := AvakotAsset{URL: rawURL, SHA256: digest}
 	if rawSize, present := entry["size"]; present && rawSize != nil {
 		size, err := positiveSizeValue(rawSize, guard.MaxPayloadBytes, fmt.Sprintf("Avakot manifest %s size", assetName))
 		if err != nil {
@@ -150,10 +150,10 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 		}
 		return ResolveOutcome{}, err
 	}
-	actual := Sha256Digest(fetched.Bytes)
-	if !DigestMatchesHex(selected.Asset.Sha256, actual) {
+	actual := SHA256Digest(fetched.Bytes)
+	if !DigestMatchesHex(selected.Asset.SHA256, actual) {
 		return ResolveOutcome{}, &ChecksumMismatchError{
-			Message: fmt.Sprintf("%s SHA256 mismatch: expected %s, got %s", label, selected.Asset.Sha256, hex.EncodeToString(actual)),
+			Message: fmt.Sprintf("%s SHA256 mismatch: expected %s, got %s", label, selected.Asset.SHA256, hex.EncodeToString(actual)),
 		}
 	}
 	size := int64(len(fetched.Bytes))
@@ -176,14 +176,14 @@ func ResolveWithAvakot(client *Client, artifact *descriptor.AvakotArtifact, requ
 		if err != nil {
 			return ResolveOutcome{}, err
 		}
-		onDiskDigest := Sha256Digest(onDisk)
-		if !DigestMatchesHex(selected.Asset.Sha256, onDiskDigest) {
+		onDiskDigest := SHA256Digest(onDisk)
+		if !DigestMatchesHex(selected.Asset.SHA256, onDiskDigest) {
 			return ResolveOutcome{}, &ChecksumMismatchError{
 				Message: fmt.Sprintf("Downloaded .deb SHA256 mismatch after write: got %s", hex.EncodeToString(onDiskDigest)),
 			}
 		}
 	}
-	sha, err := guard.Sha256Hex(selected.Asset.Sha256, ".deb SHA256")
+	sha, err := guard.SHA256Hex(selected.Asset.SHA256, ".deb SHA256")
 	if err != nil {
 		return ResolveOutcome{}, err
 	}

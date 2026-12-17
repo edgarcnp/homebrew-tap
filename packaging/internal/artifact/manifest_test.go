@@ -52,7 +52,7 @@ func TestSelectManifestAsset(t *testing.T) {
 	if selected.Version != "2.0.8" || selected.Repository != "https://opencode.ai" || selected.RepositoryPath != "files/bin/2.0.8/opencode-desktop-linux-arm64.deb" {
 		t.Errorf("selected = %+v", selected)
 	}
-	if selected.Asset.URL != "https://opencode.ai/files/bin/2.0.8/opencode-desktop-linux-arm64.deb" || selected.Asset.Sha256 != strings.Repeat("b", 64) || selected.Asset.Size != 2000 {
+	if selected.Asset.URL != "https://opencode.ai/files/bin/2.0.8/opencode-desktop-linux-arm64.deb" || selected.Asset.SHA256 != strings.Repeat("b", 64) || selected.Asset.Size != 2000 {
 		t.Errorf("asset = %+v", selected.Asset)
 	}
 
@@ -161,7 +161,7 @@ func TestJSONAssetSelectionAndResolve(t *testing.T) {
 	artifact := &descriptor.JSONAssetArtifact{
 		Kind: "json-asset", URL: "https://update.example/api/linux-x64/stable/latest",
 		DownloadHosts: []string{"update.example", "download.example"},
-		URLField:      "url", Sha256Field: "sha256hash", VersionField: "productVersion", PackageName: "code",
+		URLField:      "url", SHA256Field: "sha256hash", VersionField: "productVersion", PackageName: "code",
 	}
 	document := map[string]any{
 		"productVersion": "1.146.0",
@@ -169,7 +169,7 @@ func TestJSONAssetSelectionAndResolve(t *testing.T) {
 		"sha256hash":     strings.Repeat("a", 64),
 	}
 	selected, err := SelectJSONAsset(document, artifact, "1.146.0")
-	if err != nil || selected.Version != "1.146.0" || selected.URL != document["url"] || selected.Sha256 != strings.Repeat("a", 64) {
+	if err != nil || selected.Version != "1.146.0" || selected.URL != document["url"] || selected.SHA256 != strings.Repeat("a", 64) {
 		t.Errorf("selected = (%+v, %v)", selected, err)
 	}
 	_, err = SelectJSONAsset(document, artifact, "1.147.0")
@@ -197,7 +197,7 @@ func TestJSONAssetSelectionAndResolve(t *testing.T) {
 	}
 
 	payload := []byte("vscode tarball bytes")
-	digest := Sha256Hex(payload)
+	digest := SHA256Hex(payload)
 	dir := t.TempDir()
 	metadataPath := filepath.Join(dir, "metadata.json")
 	client := testClient(func(rawURL string) (*FetchResponse, error) {
@@ -217,7 +217,7 @@ func TestJSONAssetSelectionAndResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if outcome.Status != StatusReady || outcome.Metadata.Version != "1.146.0" || outcome.Metadata.Sha256 != digest || outcome.Metadata.Size != int64(len(payload)) || outcome.Metadata.Path == nil {
+	if outcome.Status != StatusReady || outcome.Metadata.Version != "1.146.0" || outcome.Metadata.SHA256 != digest || outcome.Metadata.Size != int64(len(payload)) || outcome.Metadata.Path == nil {
 		t.Errorf("outcome = %+v", outcome)
 	}
 	if outcome.Metadata.Path != nil {

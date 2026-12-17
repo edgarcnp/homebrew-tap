@@ -17,13 +17,13 @@ var (
 	updateYMLTop       = regexp.MustCompile("^(version|path|sha512):\\s*(.*)\\s*$")
 	updateYMLFileEntry = regexp.MustCompile("^ {2}- url:\\s*(\\S+)\\s*$")
 	updateYMLFileField = regexp.MustCompile("^ {4}(sha512|size|blockMapSize):\\s*(\\S+)\\s*$")
-	updateYMLSha512    = regexp.MustCompile("^[A-Za-z0-9+/]{86}==?$")
+	updateYMLSHA512    = regexp.MustCompile("^[A-Za-z0-9+/]{86}==?$")
 	updateYMLLineBreak = regexp.MustCompile("\\r?\\n")
 )
 
 // UpdateYML is the verified update feed entry.
 type UpdateYML struct {
-	Sha512 string
+	SHA512 string
 	Size   int64
 }
 
@@ -83,7 +83,7 @@ func ParseUpdateYML(body, expectedVersion, expectedAsset string) (UpdateYML, err
 		return UpdateYML{}, fmt.Errorf("update yml top-level sha512 disagrees with the files entry")
 	}
 	sha512 := first["sha512"]
-	if !updateYMLSha512.MatchString(sha512) {
+	if !updateYMLSHA512.MatchString(sha512) {
 		snippet := sha512
 		if len(snippet) > 16 {
 			snippet = snippet[:16]
@@ -94,5 +94,5 @@ func ParseUpdateYML(body, expectedVersion, expectedAsset string) (UpdateYML, err
 	if err != nil || math.IsNaN(sizeValue) || math.IsInf(sizeValue, 0) || math.Trunc(sizeValue) != sizeValue || sizeValue <= 0 || sizeValue > float64(guard.MaxPayloadBytes) || sizeValue > float64(maxSafeInteger) {
 		return UpdateYML{}, fmt.Errorf("update yml size is not a sane byte count: %s", first["size"])
 	}
-	return UpdateYML{Sha512: sha512, Size: int64(sizeValue)}, nil
+	return UpdateYML{SHA512: sha512, Size: int64(sizeValue)}, nil
 }

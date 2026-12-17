@@ -238,9 +238,9 @@ func TestHTTPFailureClassification(t *testing.T) {
 	}
 
 	missing := HTTPFailure(404, http.Header{}, "boom (404)", now)
-	var statusErr *HttpStatusError
+	var statusErr *HTTPStatusError
 	if !errors.As(missing, &statusErr) || statusErr.Status != 404 {
-		t.Errorf("404 error = %v, want HttpStatusError", missing)
+		t.Errorf("404 error = %v, want HTTPStatusError", missing)
 	}
 	if _, isUnavailable := missing.(*UpstreamUnavailableError); isUnavailable {
 		t.Errorf("404 should not be UpstreamUnavailableError")
@@ -249,21 +249,21 @@ func TestHTTPFailureClassification(t *testing.T) {
 
 func TestHashingHelpers(t *testing.T) {
 	bytesData := []byte("hello")
-	hexDigest := Sha256Hex(bytesData)
+	hexDigest := SHA256Hex(bytesData)
 	if hexDigest != "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824" {
 		t.Errorf("sha256 = %s", hexDigest)
 	}
-	if !DigestMatchesHex(hexDigest, Sha256Digest(bytesData)) {
+	if !DigestMatchesHex(hexDigest, SHA256Digest(bytesData)) {
 		t.Error("DigestMatchesHex returned false for matching digest")
 	}
-	if DigestMatchesHex(strings.Repeat("0", 64), Sha256Digest(bytesData)) {
+	if DigestMatchesHex(strings.Repeat("0", 64), SHA256Digest(bytesData)) {
 		t.Error("DigestMatchesHex matched wrong digest")
 	}
-	if DigestMatchesHex("abc", Sha256Digest(bytesData)) {
+	if DigestMatchesHex("abc", SHA256Digest(bytesData)) {
 		t.Error("DigestMatchesHex matched malformed digest")
 	}
-	base64Digest := base64.StdEncoding.EncodeToString(Sha512Digest(bytesData))
-	if !DigestMatchesBase64(base64Digest, Sha512Digest(bytesData)) {
+	base64Digest := base64.StdEncoding.EncodeToString(SHA512Digest(bytesData))
+	if !DigestMatchesBase64(base64Digest, SHA512Digest(bytesData)) {
 		t.Error("DigestMatchesBase64 returned false for matching digest")
 	}
 }

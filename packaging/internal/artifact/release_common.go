@@ -19,13 +19,13 @@ func NormalizeTagVersion(tag string) (string, error) {
 	return version, nil
 }
 
-// IsSha256Digest reports whether a release asset digest is a sha256 digest.
-func IsSha256Digest(value string) bool {
+// IsSHA256Digest reports whether a release asset digest is a sha256 digest.
+func IsSHA256Digest(value string) bool {
 	return sha256DigestPattern.MatchString(value)
 }
 
-// ParseSha256Digest normalizes a release asset digest to lowercase hex.
-func ParseSha256Digest(digest string) (string, error) {
+// ParseSHA256Digest normalizes a release asset digest to lowercase hex.
+func ParseSHA256Digest(digest string) (string, error) {
 	match := sha256DigestPattern.FindStringSubmatch(digest)
 	if len(match) < 2 {
 		return "", fmt.Errorf("Release asset digest is not a sha256 digest: %s", digest)

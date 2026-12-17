@@ -62,7 +62,7 @@ func NotReady(detail string) ResolveOutcome {
 
 // IsNotFound reports whether an error is an HTTP 404.
 func IsNotFound(err error) bool {
-	var statusErr *HttpStatusError
+	var statusErr *HTTPStatusError
 	return errors.As(err, &statusErr) && statusErr.Status == 404
 }
 
@@ -158,7 +158,7 @@ func makeMetadata(packageName, version string, architecture arch.Architecture, r
 		Version:        version,
 		Architecture:   architecture,
 		RepositoryPath: repositoryPath,
-		Sha256:         sha256,
+		SHA256:         sha256,
 		Size:           size,
 		Repository:     repository,
 		Path:           path,

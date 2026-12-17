@@ -32,13 +32,13 @@ func validatedAsset(record ReleaseAssetRecord, present bool) *ReleaseAsset {
 	if !present {
 		return nil
 	}
-	if !IsSha256Digest(record.Digest) {
+	if !IsSHA256Digest(record.Digest) {
 		return nil
 	}
 	if record.Size <= 0 || record.Size > guard.MaxPayloadBytes {
 		return nil
 	}
-	digest, err := ParseSha256Digest(record.Digest)
+	digest, err := ParseSHA256Digest(record.Digest)
 	if err != nil {
 		return nil
 	}
@@ -177,7 +177,7 @@ func resolveAppImageAsset(client *Client, request ResolveRequest, output Resolve
 		packagePath,
 	)
 	if packagePath != nil {
-		expected := PayloadExpectation{Sha256: selection.Asset.Digest, Sha512: yml.Sha512, Size: &size}
+		expected := PayloadExpectation{SHA256: selection.Asset.Digest, SHA512: yml.SHA512, Size: &size}
 		err := DownloadVerified(client, downloadBase+"/"+md.RepositoryPath, *packagePath, expected, FetchVerifiedOptions{
 			AllowedHosts: guard.GitHubAssetHosts,
 			Label:        filepath.Base(*packagePath),
@@ -195,8 +195,8 @@ func resolveAppImageAsset(client *Client, request ResolveRequest, output Resolve
 	return Ready(md), nil
 }
 
-// ResolveWithGithubRelease resolves a GitHub release artifact.
-func ResolveWithGithubRelease(client *Client, artifact *descriptor.GitHubReleaseArtifact, request ResolveRequest) (ResolveOutcome, error) {
+// ResolveWithGitHubRelease resolves a GitHub release artifact.
+func ResolveWithGitHubRelease(client *Client, artifact *descriptor.GitHubReleaseArtifact, request ResolveRequest) (ResolveOutcome, error) {
 	repository, err := AssertRepositoryURL(artifact.Repository)
 	if err != nil {
 		return ResolveOutcome{}, err
@@ -247,7 +247,7 @@ func ResolveWithGithubRelease(client *Client, artifact *descriptor.GitHubRelease
 		packagePath,
 	)
 	if packagePath != nil {
-		expected := PayloadExpectation{Sha256: selection.Asset.Digest, Size: &size}
+		expected := PayloadExpectation{SHA256: selection.Asset.Digest, Size: &size}
 		err := DownloadVerified(client, downloadBase+"/"+md.RepositoryPath, *packagePath, expected, FetchVerifiedOptions{
 			AllowedHosts: guard.GitHubAssetHosts,
 			Label:        filepath.Base(*packagePath),

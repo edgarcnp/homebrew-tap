@@ -49,7 +49,7 @@ func PackageName(value, label string) error {
 
 var sha256HexPattern = regexp.MustCompile("^[0-9a-f]{64}$")
 
-func Sha256Hex(value, label string) (string, error) {
+func SHA256Hex(value, label string) (string, error) {
 	if err := Matches(value, sha256HexPattern, label); err != nil {
 		return "", err
 	}

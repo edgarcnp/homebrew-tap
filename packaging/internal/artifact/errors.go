@@ -6,13 +6,13 @@ type NotReadyError struct{ Message string }
 
 func (e *NotReadyError) Error() string { return e.Message }
 
-// HttpStatusError is a non-retryable HTTP response.
-type HttpStatusError struct {
+// HTTPStatusError is a non-retryable HTTP response.
+type HTTPStatusError struct {
 	Message string
 	Status  int
 }
 
-func (e *HttpStatusError) Error() string { return e.Message }
+func (e *HTTPStatusError) Error() string { return e.Message }
 
 // UpstreamUnavailableError is a transient upstream/transport failure.
 type UpstreamUnavailableError struct {

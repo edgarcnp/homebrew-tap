@@ -117,7 +117,7 @@ type JSONAssetArtifact struct {
 	URL           string   `json:"url"`
 	DownloadHosts []string `json:"downloadHosts"`
 	URLField      string   `json:"urlField"`
-	Sha256Field   string   `json:"sha256Field"`
+	SHA256Field   string   `json:"sha256Field"`
 	VersionField  string   `json:"versionField"`
 	PackageName   string   `json:"packageName"`
 }

@@ -85,7 +85,7 @@ func parseUpstreamSpec(spec string) (arch.Architecture, release.UpstreamRecord, 
 	if parsed.Scheme != "https" {
 		return "", release.UpstreamRecord{}, &cli.UsageError{Message: "--upstream url must be https: \"" + rawURL + "\""}
 	}
-	return arch.Architecture(architecture), release.UpstreamRecord{Sha256: strings.ToLower(sha256), URL: rawURL}, nil
+	return arch.Architecture(architecture), release.UpstreamRecord{SHA256: strings.ToLower(sha256), URL: rawURL}, nil
 }
 
 // Table builds the pure-command CLI table bound to the given output writers.

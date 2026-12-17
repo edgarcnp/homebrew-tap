@@ -15,8 +15,8 @@ import (
 
 // PayloadExpectation pins what the caller knows about the payload.
 type PayloadExpectation struct {
-	Sha256 string
-	Sha512 string
+	SHA256 string
+	SHA512 string
 	Size   *int64
 }
 
@@ -123,17 +123,17 @@ func VerifyPayload(bytes []byte, expected PayloadExpectation, label string) erro
 			Message: fmt.Sprintf("%s size mismatch: expected %d, got %d", label, *expected.Size, len(bytes)),
 		}
 	}
-	if expected.Sha256 != "" {
-		actual := Sha256Digest(bytes)
-		if !DigestMatchesHex(expected.Sha256, actual) {
+	if expected.SHA256 != "" {
+		actual := SHA256Digest(bytes)
+		if !DigestMatchesHex(expected.SHA256, actual) {
 			return &ChecksumMismatchError{
-				Message: fmt.Sprintf("%s SHA256 mismatch: expected %s, got %s", label, expected.Sha256, hex.EncodeToString(actual)),
+				Message: fmt.Sprintf("%s SHA256 mismatch: expected %s, got %s", label, expected.SHA256, hex.EncodeToString(actual)),
 			}
 		}
 	}
-	if expected.Sha512 != "" {
-		actual := Sha512Digest(bytes)
-		if !DigestMatchesBase64(expected.Sha512, actual) {
+	if expected.SHA512 != "" {
+		actual := SHA512Digest(bytes)
+		if !DigestMatchesBase64(expected.SHA512, actual) {
 			return &ChecksumMismatchError{
 				Message: fmt.Sprintf("%s SHA512 mismatch against the upstream update feed", label),
 			}

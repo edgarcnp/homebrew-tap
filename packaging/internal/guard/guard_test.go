@@ -84,11 +84,11 @@ func TestGuards(t *testing.T) {
 			t.Errorf("PositiveSize(%d) error = %v", bad, err)
 		}
 	}
-	if got, err := guard.Sha256Hex(strings.Repeat("a", 64), "sha256"); err != nil || got != strings.Repeat("a", 64) {
-		t.Errorf("Sha256Hex valid = %q, %v", got, err)
+	if got, err := guard.SHA256Hex(strings.Repeat("a", 64), "sha256"); err != nil || got != strings.Repeat("a", 64) {
+		t.Errorf("SHA256Hex valid = %q, %v", got, err)
 	}
-	if _, err := guard.Sha256Hex("abc", "sha256"); err == nil || !strings.Contains(err.Error(), "Invalid sha256") {
-		t.Errorf("Sha256Hex bad error = %v", err)
+	if _, err := guard.SHA256Hex("abc", "sha256"); err == nil || !strings.Contains(err.Error(), "Invalid sha256") {
+		t.Errorf("SHA256Hex bad error = %v", err)
 	}
 	if err := guard.Matches("v1.2.3", guard.SafeReference, "tag"); err != nil {
 		t.Errorf("Matches valid = %v", err)

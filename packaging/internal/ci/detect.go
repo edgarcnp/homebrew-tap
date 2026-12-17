@@ -49,8 +49,8 @@ type DetectDeps struct {
 
 // DetectResult is the detect job's output projection.
 type DetectResult struct {
-	UpstreamSha256Amd64 string
-	UpstreamSha256Arm64 string
+	UpstreamSHA256Amd64 string
+	UpstreamSHA256Arm64 string
 	UpstreamURLAmd64    string
 	UpstreamURLArm64    string
 	Version             string
@@ -78,8 +78,8 @@ func (r DetectResult) OutputLines() ([]string, error) {
 		name  string
 		value string
 	}{
-		{"upstream_sha256_amd64", r.UpstreamSha256Amd64},
-		{"upstream_sha256_arm64", r.UpstreamSha256Arm64},
+		{"upstream_sha256_amd64", r.UpstreamSHA256Amd64},
+		{"upstream_sha256_arm64", r.UpstreamSHA256Arm64},
 		{"upstream_url_amd64", r.UpstreamURLAmd64},
 		{"upstream_url_arm64", r.UpstreamURLArm64},
 		{"version", r.Version},
@@ -168,7 +168,7 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 	result := DetectResult{RequestedVersion: requested, CaskVersion: caskVersion}
 	outputDir := filepath.Join(opts.SourceDir, "upstream")
 	version := ""
-	upstreamSha256 := map[string]string{}
+	upstreamSHA256 := map[string]string{}
 	upstreamURL := map[string]string{}
 	for _, architecture := range loaded.Architectures {
 		if architecture != "amd64" && architecture != "arm64" {
@@ -218,14 +218,14 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 		} else if version != doc.Version {
 			return DetectResult{}, failure("UPSTREAM_CONFLICT", 1, "upstream serves a different version per architecture")
 		}
-		upstreamSha256[architecture] = doc.Sha256
+		upstreamSHA256[architecture] = doc.SHA256
 		upstreamURL[architecture] = metadata.MetadataURL(doc)
 	}
 	if result.NotReady {
 		version = ""
 	} else {
-		result.UpstreamSha256Amd64 = upstreamSha256["amd64"]
-		result.UpstreamSha256Arm64 = upstreamSha256["arm64"]
+		result.UpstreamSHA256Amd64 = upstreamSHA256["amd64"]
+		result.UpstreamSHA256Arm64 = upstreamSHA256["arm64"]
 		result.UpstreamURLAmd64 = upstreamURL["amd64"]
 		result.UpstreamURLArm64 = upstreamURL["arm64"]
 	}

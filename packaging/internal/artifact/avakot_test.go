@@ -37,7 +37,7 @@ func TestSelectAvakotAsset(t *testing.T) {
 	if selected.Version != "0.6.7" || selected.Repository != "https://api.avakot.org" || selected.RepositoryPath != "lg/download/deb" {
 		t.Errorf("selected = %+v", selected)
 	}
-	if selected.Asset.URL != "https://api.avakot.org/lg/download/deb" || selected.Asset.Sha256 != strings.Repeat("c", 64) || selected.Asset.Size != nil {
+	if selected.Asset.URL != "https://api.avakot.org/lg/download/deb" || selected.Asset.SHA256 != strings.Repeat("c", 64) || selected.Asset.Size != nil {
 		t.Errorf("asset = %+v", selected.Asset)
 	}
 	_, err = SelectAvakotAsset(avakotFor("0.6.8"), "linux_x86_64_deb", hosts, "0.6.7")
@@ -52,7 +52,7 @@ func TestSelectAvakotAsset(t *testing.T) {
 	delete(avakotEntry(alias), "sha256")
 	avakotEntry(alias)["deb_sha256"] = strings.Repeat("d", 64)
 	selected, err = SelectAvakotAsset(alias, "linux_x86_64_deb", hosts, "0.6.7")
-	if err != nil || selected.Asset.Sha256 != strings.Repeat("d", 64) {
+	if err != nil || selected.Asset.SHA256 != strings.Repeat("d", 64) {
 		t.Errorf("alias = (%+v, %v)", selected, err)
 	}
 
@@ -99,7 +99,7 @@ func TestResolveWithAvakot(t *testing.T) {
 	}
 
 	payload := []byte("deb payload")
-	digest := Sha256Hex(payload)
+	digest := SHA256Hex(payload)
 	manifest := avakotFor("0.6.7")
 	avakotEntry(manifest)["sha256"] = digest
 	client := testClient(func(rawURL string) (*FetchResponse, error) {
@@ -116,7 +116,7 @@ func TestResolveWithAvakot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if outcome.Status != StatusReady || outcome.Metadata.Sha256 != digest || outcome.Metadata.Size != int64(len(payload)) || outcome.Metadata.Path != nil {
+	if outcome.Status != StatusReady || outcome.Metadata.SHA256 != digest || outcome.Metadata.Size != int64(len(payload)) || outcome.Metadata.Path != nil {
 		t.Errorf("outcome = %+v", outcome)
 	}
 	if _, err := os.Stat(metadataPath); err != nil {

@@ -35,20 +35,20 @@ func TestVerifyPayload(t *testing.T) {
 	if err := VerifyPayload(payload, PayloadExpectation{Size: &sizeOne}, "asset"); !errors.As(err, &mismatch) || !strings.Contains(err.Error(), "size mismatch") {
 		t.Errorf("size mismatch = %v", err)
 	}
-	if err := VerifyPayload(payload, PayloadExpectation{Sha256: strings.Repeat("0", 64)}, "asset"); !errors.As(err, &mismatch) || !strings.Contains(err.Error(), "SHA256 mismatch") {
+	if err := VerifyPayload(payload, PayloadExpectation{SHA256: strings.Repeat("0", 64)}, "asset"); !errors.As(err, &mismatch) || !strings.Contains(err.Error(), "SHA256 mismatch") {
 		t.Errorf("sha256 mismatch = %v", err)
 	}
-	digest := Sha256Hex(payload)
+	digest := SHA256Hex(payload)
 	size := int64(len(payload))
-	if err := VerifyPayload(payload, PayloadExpectation{Sha256: digest, Size: &size}, "asset"); err != nil {
+	if err := VerifyPayload(payload, PayloadExpectation{SHA256: digest, Size: &size}, "asset"); err != nil {
 		t.Errorf("valid payload = %v", err)
 	}
-	sha512 := Sha512Digest(payload)
-	if err := VerifyPayload(payload, PayloadExpectation{Sha512: base64Encode(sha512)}, "asset"); err != nil {
+	sha512 := SHA512Digest(payload)
+	if err := VerifyPayload(payload, PayloadExpectation{SHA512: base64Encode(sha512)}, "asset"); err != nil {
 		t.Errorf("sha512 valid = %v", err)
 	}
-	other := base64Encode(Sha512Digest([]byte("other")))
-	if err := VerifyPayload(payload, PayloadExpectation{Sha512: other}, "asset"); !errors.As(err, &mismatch) {
+	other := base64Encode(SHA512Digest([]byte("other")))
+	if err := VerifyPayload(payload, PayloadExpectation{SHA512: other}, "asset"); !errors.As(err, &mismatch) {
 		t.Errorf("sha512 mismatch = %v", err)
 	}
 }

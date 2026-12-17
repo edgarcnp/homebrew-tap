@@ -34,7 +34,7 @@ func readyOutcome(version string, path string) artifact.ResolveOutcome {
 		Version:        version,
 		Architecture:   arch.Amd64,
 		RepositoryPath: "v" + version + "/payload",
-		Sha256:         strings.Repeat("a", 64),
+		SHA256:         strings.Repeat("a", 64),
 		Size:           4,
 		Repository:     "https://example.invalid",
 		Path:           &path,

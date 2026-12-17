@@ -22,7 +22,7 @@ type Metadata struct {
 	Version        string            `json:"version"`
 	Architecture   arch.Architecture `json:"architecture"`
 	RepositoryPath string            `json:"repositoryPath"`
-	Sha256         string            `json:"sha256"`
+	SHA256         string            `json:"sha256"`
 	Size           int64             `json:"size"`
 	Repository     string            `json:"repository"`
 	Path           *string           `json:"path"`
@@ -100,7 +100,7 @@ func AssertMetadata(value any, label string) (Metadata, error) {
 	if err != nil {
 		return Metadata{}, err
 	}
-	if _, err := guard.Sha256Hex(sha256, label+".sha256"); err != nil {
+	if _, err := guard.SHA256Hex(sha256, label+".sha256"); err != nil {
 		return Metadata{}, err
 	}
 	rawSize, ok := record["size"]
@@ -140,7 +140,7 @@ func AssertMetadata(value any, label string) (Metadata, error) {
 		Version:        version,
 		Architecture:   architecture,
 		RepositoryPath: repositoryPath,
-		Sha256:         sha256,
+		SHA256:         sha256,
 		Size:           size,
 		Repository:     repository,
 		Path:           path,
@@ -216,7 +216,7 @@ func ReadMetadataField(metadataPath, field string) (string, error) {
 	case "repositoryPath":
 		return metadata.RepositoryPath, nil
 	case "sha256":
-		return metadata.Sha256, nil
+		return metadata.SHA256, nil
 	case "size":
 		return strconv.FormatInt(metadata.Size, 10), nil
 	case "repository":

@@ -442,9 +442,9 @@ func validateWatch(watch *WatchConfig, label string) error {
 	if _, err := guard.AssertHTTPSURL(watch.FeedURL, label+".feedUrl"); err != nil {
 		return err
 	}
-	readsGithubRelease := watch.Format == "github-release" ||
+	readsGitHubRelease := watch.Format == "github-release" ||
 		(watch.Format == "json" && guard.GitHubReleasesAPI.MatchString(watch.FeedURL))
-	if readsGithubRelease {
+	if readsGitHubRelease {
 		if !guard.GitHubReleaseFeed.MatchString(watch.FeedURL) {
 			return failf("%s.feedUrl must be a GitHub latest-release URL (https://api.github.com/repos/<owner>/<repo>/releases/latest): %s", label, watch.FeedURL)
 		}

@@ -285,8 +285,8 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 	if err != nil {
 		return ResolveOutcome{}, err
 	}
-	sha256 := Sha256Hex(payloadFetched.Bytes)
-	if _, err := guard.Sha256Hex(sha256, "release tarball sha256"); err != nil {
+	sha256 := SHA256Hex(payloadFetched.Bytes)
+	if _, err := guard.SHA256Hex(sha256, "release tarball sha256"); err != nil {
 		return ResolveOutcome{}, err
 	}
 	var packagePath *string

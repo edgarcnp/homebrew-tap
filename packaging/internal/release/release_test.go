@@ -77,8 +77,8 @@ func TestRenderReleaseNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	notes, err := release.RenderReleaseNotes("vscode", "vscode", map[arch.Architecture]release.UpstreamRecord{
-		arch.Amd64: {Sha256: strings.Repeat("a", 64), URL: "https://example.test/amd64"},
-		arch.Arm64: {Sha256: strings.Repeat("b", 64), URL: "https://example.test/arm64"},
+		arch.Amd64: {SHA256: strings.Repeat("a", 64), URL: "https://example.test/amd64"},
+		arch.Arm64: {SHA256: strings.Repeat("b", 64), URL: "https://example.test/arm64"},
 	}, dir)
 	if err != nil {
 		t.Fatal(err)

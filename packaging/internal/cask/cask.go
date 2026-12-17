@@ -20,8 +20,8 @@ import (
 type State struct {
 	Kind       string
 	Version    string
-	Sha256     map[arch.Architecture]string
-	FontSha256 string
+	SHA256     map[arch.Architecture]string
+	FontSHA256 string
 }
 
 // MarshalJSON renders the cask state as the CLI's read output.
@@ -32,7 +32,7 @@ func (s State) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 	if s.Kind == "font" {
-		hash, err := json.Marshal(s.FontSha256)
+		hash, err := json.Marshal(s.FontSHA256)
 		if err != nil {
 			return nil, err
 		}
@@ -48,7 +48,7 @@ func (s State) MarshalJSON() ([]byte, error) {
 	buffer.WriteString(",\"sha256\":{")
 	wrote := false
 	for _, arch := range []arch.Architecture{arch.Arm64, arch.Amd64} {
-		hash, ok := s.Sha256[arch]
+		hash, ok := s.SHA256[arch]
 		if !ok {
 			continue
 		}
@@ -68,9 +68,9 @@ func (s State) MarshalJSON() ([]byte, error) {
 
 var (
 	versionStanza = regexp.MustCompile("(?m)^[ \\t]*version \"([^\"]*)\"")
-	arm64Sha256   = regexp.MustCompile("(?m)^[ \\t]*(?:sha256[ \\t]+)?arm64_linux:[ \\t]*\"([0-9a-f]{64})\"")
-	x86Sha256     = regexp.MustCompile("(?m)^[ \\t]*(?:sha256[ \\t]+)?x86_64_linux:[ \\t]*\"([0-9a-f]{64})\"")
-	singleSha256  = regexp.MustCompile("(?m)^[ \\t]*sha256 \"([0-9a-f]{64})\"")
+	arm64SHA256   = regexp.MustCompile("(?m)^[ \\t]*(?:sha256[ \\t]+)?arm64_linux:[ \\t]*\"([0-9a-f]{64})\"")
+	x86SHA256     = regexp.MustCompile("(?m)^[ \\t]*(?:sha256[ \\t]+)?x86_64_linux:[ \\t]*\"([0-9a-f]{64})\"")
+	singleSHA256  = regexp.MustCompile("(?m)^[ \\t]*sha256 \"([0-9a-f]{64})\"")
 	dependsArch   = regexp.MustCompile("depends_on arch: :(x86_64|arm64)")
 
 	versionUpdate = regexp.MustCompile("(?m)^([ \\t]*)version \"[^\"]*\"")
@@ -139,35 +139,35 @@ func ReadCask(source string) (State, error) {
 	if version == "" {
 		return State{}, failf("cask version is empty")
 	}
-	arm64Matches := arm64Sha256.FindAllStringSubmatch(source, -1)
-	x86Matches := x86Sha256.FindAllStringSubmatch(source, -1)
-	singleMatches := singleSha256.FindAllStringSubmatch(source, -1)
+	arm64Matches := arm64SHA256.FindAllStringSubmatch(source, -1)
+	x86Matches := x86SHA256.FindAllStringSubmatch(source, -1)
+	singleMatches := singleSHA256.FindAllStringSubmatch(source, -1)
 	if len(arm64Matches) == 1 && len(x86Matches) == 1 && len(singleMatches) == 0 {
-		arm64, err := exactlyOne(source, arm64Sha256, "arm64_linux sha256")
+		arm64, err := exactlyOne(source, arm64SHA256, "arm64_linux sha256")
 		if err != nil {
 			return State{}, err
 		}
-		x86, err := exactlyOne(source, x86Sha256, "x86_64_linux sha256")
+		x86, err := exactlyOne(source, x86SHA256, "x86_64_linux sha256")
 		if err != nil {
 			return State{}, err
 		}
-		if _, err := guard.Sha256Hex(arm64, "arm64 sha256"); err != nil {
+		if _, err := guard.SHA256Hex(arm64, "arm64 sha256"); err != nil {
 			return State{}, err
 		}
-		if _, err := guard.Sha256Hex(x86, "x86_64 sha256"); err != nil {
+		if _, err := guard.SHA256Hex(x86, "x86_64 sha256"); err != nil {
 			return State{}, err
 		}
 		return State{
 			Kind:    "appimage",
 			Version: version,
-			Sha256: map[arch.Architecture]string{
+			SHA256: map[arch.Architecture]string{
 				arch.Arm64: arm64,
 				arch.Amd64: x86,
 			},
 		}, nil
 	}
 	if len(arm64Matches) == 0 && len(x86Matches) == 0 && len(singleMatches) == 1 {
-		hash, err := guard.Sha256Hex(singleMatches[0][1], "sha256")
+		hash, err := guard.SHA256Hex(singleMatches[0][1], "sha256")
 		if err != nil {
 			return State{}, err
 		}
@@ -176,7 +176,7 @@ func ReadCask(source string) (State, error) {
 			if !fontStanza.MatchString(source) {
 				return State{}, failf("single-arch cask must contain exactly one depends_on arch (found 0)")
 			}
-			return State{Kind: "font", Version: version, FontSha256: hash}, nil
+			return State{Kind: "font", Version: version, FontSHA256: hash}, nil
 		}
 		if len(archMatches) != 1 {
 			return State{}, failf("single-arch cask must contain exactly one depends_on arch (found %d)", len(archMatches))
@@ -192,7 +192,7 @@ func ReadCask(source string) (State, error) {
 		return State{
 			Kind:    "appimage",
 			Version: version,
-			Sha256:  map[arch.Architecture]string{architecture: hash},
+			SHA256:  map[arch.Architecture]string{architecture: hash},
 		}, nil
 	}
 	return State{}, failf(
@@ -242,9 +242,9 @@ func UpdateCask(source string, state State) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	arm64Count := len(arm64Sha256.FindAllStringSubmatch(source, -1))
-	x86Count := len(x86Sha256.FindAllStringSubmatch(source, -1))
-	singleCount := len(singleSha256.FindAllStringSubmatch(source, -1))
+	arm64Count := len(arm64SHA256.FindAllStringSubmatch(source, -1))
+	x86Count := len(x86SHA256.FindAllStringSubmatch(source, -1))
+	singleCount := len(singleSHA256.FindAllStringSubmatch(source, -1))
 	updated, err := replaceOnce(source, versionUpdate, "version stanza", func(groups []string) string {
 		return groups[1] + "version \"" + version + "\""
 	})
@@ -258,7 +258,7 @@ func UpdateCask(source string, state State) (string, error) {
 				arm64Count, x86Count, singleCount,
 			)
 		}
-		normalized, err := guard.Sha256Hex(state.FontSha256, "sha256")
+		normalized, err := guard.SHA256Hex(state.FontSHA256, "sha256")
 		if err != nil {
 			return "", err
 		}
@@ -267,16 +267,16 @@ func UpdateCask(source string, state State) (string, error) {
 		})
 	}
 	if arm64Count == 1 && x86Count == 1 && singleCount == 0 {
-		arm64Hash, hasArm64 := state.Sha256[arch.Arm64]
-		amd64Hash, hasAmd64 := state.Sha256[arch.Amd64]
+		arm64Hash, hasArm64 := state.SHA256[arch.Arm64]
+		amd64Hash, hasAmd64 := state.SHA256[arch.Amd64]
 		if !hasArm64 || !hasAmd64 {
 			return "", failf("dual-arch cask update requires both arm64 and amd64 checksums")
 		}
-		arm64Normalized, err := guard.Sha256Hex(arm64Hash, "arm64 sha256")
+		arm64Normalized, err := guard.SHA256Hex(arm64Hash, "arm64 sha256")
 		if err != nil {
 			return "", err
 		}
-		x86Normalized, err := guard.Sha256Hex(amd64Hash, "x86_64 sha256")
+		x86Normalized, err := guard.SHA256Hex(amd64Hash, "x86_64 sha256")
 		if err != nil {
 			return "", err
 		}
@@ -299,7 +299,7 @@ func UpdateCask(source string, state State) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		hash, present := state.Sha256[architecture]
+		hash, present := state.SHA256[architecture]
 		if !present {
 			return "", failf("single-arch cask update requires the %s checksum", architecture)
 		}
@@ -309,10 +309,10 @@ func UpdateCask(source string, state State) (string, error) {
 		} else {
 			other = arch.Amd64
 		}
-		if _, exists := state.Sha256[other]; exists {
+		if _, exists := state.SHA256[other]; exists {
 			return "", failf("single-arch (%s) cask update must not carry the %s checksum", architecture, other)
 		}
-		normalized, err := guard.Sha256Hex(hash, string(architecture)+" sha256")
+		normalized, err := guard.SHA256Hex(hash, string(architecture)+" sha256")
 		if err != nil {
 			return "", err
 		}
@@ -391,10 +391,10 @@ func checkFontCask(d *descriptor.FontDescriptor, source string) []string {
 	require(strings.Contains(source, "cask \""+d.Cask+"\" do"), "cask token does not match the file")
 	versionMatches := versionStanza.FindAllStringSubmatch(source, -1)
 	require(len(versionMatches) == 1, fmt.Sprintf("expected one version stanza, found %d", len(versionMatches)))
-	single := singleSha256.FindAllStringSubmatch(source, -1)
+	single := singleSHA256.FindAllStringSubmatch(source, -1)
 	require(len(single) == 1, fmt.Sprintf("expected one single sha256, found %d", len(single)))
-	require(len(arm64Sha256.FindAllStringSubmatch(source, -1)) == 0, "arch-independent cask must not pin arm64_linux")
-	require(len(x86Sha256.FindAllStringSubmatch(source, -1)) == 0, "arch-independent cask must not pin x86_64_linux")
+	require(len(arm64SHA256.FindAllStringSubmatch(source, -1)) == 0, "arch-independent cask must not pin arm64_linux")
+	require(len(x86SHA256.FindAllStringSubmatch(source, -1)) == 0, "arch-independent cask must not pin x86_64_linux")
 	require(len(dependsArch.FindAllStringSubmatch(source, -1)) == 0, "arch-independent cask must not depend on an arch")
 	expectedURL := ExpectedFontURL(d)
 	require(strings.Contains(source, "url \""+expectedURL+"\""), "url does not match "+expectedURL)
@@ -428,9 +428,9 @@ func checkAppImageCask(d *descriptor.AppImageDescriptor, source string) []string
 	require(strings.Contains(source, "cask \""+d.Cask+"\" do"), "cask token does not match the file")
 	versionMatches := versionStanza.FindAllStringSubmatch(source, -1)
 	require(len(versionMatches) == 1, fmt.Sprintf("expected one version stanza, found %d", len(versionMatches)))
-	arm64 := arm64Sha256.FindAllStringSubmatch(source, -1)
-	x86 := x86Sha256.FindAllStringSubmatch(source, -1)
-	single := singleSha256.FindAllStringSubmatch(source, -1)
+	arm64 := arm64SHA256.FindAllStringSubmatch(source, -1)
+	x86 := x86SHA256.FindAllStringSubmatch(source, -1)
+	single := singleSHA256.FindAllStringSubmatch(source, -1)
 	if isDualArch(d.Architectures) {
 		require(len(arm64) == 1, fmt.Sprintf("expected one arm64_linux sha256, found %d", len(arm64)))
 		require(len(x86) == 1, fmt.Sprintf("expected one x86_64_linux sha256, found %d", len(x86)))

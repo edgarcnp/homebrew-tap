@@ -43,7 +43,7 @@ func assertNotReady(t *testing.T, err error, substr string) {
 	}
 }
 
-func TestGithubReleaseHelpers(t *testing.T) {
+func TestGitHubReleaseHelpers(t *testing.T) {
 	normalized, err := AssertRepositoryURL("https://api.github.com/repos/anomalyco/opencode/")
 	if err != nil || normalized != "https://api.github.com/repos/anomalyco/opencode" {
 		t.Errorf("normalized = (%q, %v)", normalized, err)
@@ -60,11 +60,11 @@ func TestGithubReleaseHelpers(t *testing.T) {
 	if _, err := NormalizeTagVersion("v../etc"); err == nil || !strings.Contains(err.Error(), "release tag version") {
 		t.Errorf("bad tag error = %v", err)
 	}
-	digest, err := ParseSha256Digest("sha256:" + strings.Repeat("A", 64))
+	digest, err := ParseSHA256Digest("sha256:" + strings.Repeat("A", 64))
 	if err != nil || digest != strings.Repeat("a", 64) {
 		t.Errorf("digest = (%q, %v)", digest, err)
 	}
-	if _, err := ParseSha256Digest("md5:abc"); err == nil || !strings.Contains(err.Error(), "not a sha256 digest") {
+	if _, err := ParseSHA256Digest("md5:abc"); err == nil || !strings.Contains(err.Error(), "not a sha256 digest") {
 		t.Errorf("bad digest error = %v", err)
 	}
 	if !IsAppImageAsset("WFHelper-2.1.0.AppImage") || IsAppImageAsset("opencode-desktop-linux-amd64.deb") {
@@ -154,11 +154,11 @@ func TestFetchReleaseListPagination(t *testing.T) {
 	}
 }
 
-func TestResolveWithGithubRelease(t *testing.T) {
+func TestResolveWithGitHubRelease(t *testing.T) {
 	emptyClient := testClient(func(rawURL string) (*FetchResponse, error) { return jsonResponseFor(rawURL, []any{}) })
 	dir := t.TempDir()
 	metadataPath := filepath.Join(dir, "metadata.json")
-	outcome, err := ResolveWithGithubRelease(emptyClient, &descriptor.GitHubReleaseArtifact{
+	outcome, err := ResolveWithGitHubRelease(emptyClient, &descriptor.GitHubReleaseArtifact{
 		Kind: "github-release", Repository: "https://api.github.com/repos/zed-industries/zed",
 		PackageName: "zed", TagPrefix: "v", AssetNameTemplate: "zed-linux-{appimage_arch}.tar.gz",
 	}, ResolveRequest{Architecture: arch.Amd64, RequestedVersion: "9.9.9", OutputDir: dir, MetadataPath: metadataPath, MetadataOnly: true})
@@ -173,16 +173,16 @@ func TestResolveWithGithubRelease(t *testing.T) {
 	}
 
 	payload := []byte("amd64 payload bytes")
-	digest := Sha256Hex(payload)
+	digest := SHA256Hex(payload)
 	size := len(payload)
 	ymlBody := strings.Join([]string{
 		"version: 1.0.0",
 		"files:",
 		"  - url: zed-linux-x86_64.AppImage",
-		"    sha512: " + base64.StdEncoding.EncodeToString(Sha512Digest(payload)),
+		"    sha512: " + base64.StdEncoding.EncodeToString(SHA512Digest(payload)),
 		"    size: " + jsString(size),
 		"path: zed-linux-x86_64.AppImage",
-		"sha512: " + base64.StdEncoding.EncodeToString(Sha512Digest(payload)),
+		"sha512: " + base64.StdEncoding.EncodeToString(SHA512Digest(payload)),
 	}, "\n") + "\n"
 	appImageClient := testClient(func(rawURL string) (*FetchResponse, error) {
 		if strings.Contains(rawURL, "/releases?") {
@@ -200,14 +200,14 @@ func TestResolveWithGithubRelease(t *testing.T) {
 	})
 	dir2 := t.TempDir()
 	metadata2 := filepath.Join(dir2, "metadata.json")
-	outcome, err = ResolveWithGithubRelease(appImageClient, &descriptor.GitHubReleaseArtifact{
+	outcome, err = ResolveWithGitHubRelease(appImageClient, &descriptor.GitHubReleaseArtifact{
 		Kind: "github-release", Repository: "https://api.github.com/repos/o/r",
 		PackageName: "zed", TagPrefix: "v", AssetNameTemplate: "zed-linux-{appimage_arch}.AppImage",
 	}, ResolveRequest{Architecture: arch.Amd64, RequestedVersion: "1.0.0", OutputDir: dir2, MetadataPath: metadata2, MetadataOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if outcome.Status != StatusReady || outcome.Metadata.Sha256 != digest || outcome.Metadata.Size != int64(size) || outcome.Metadata.Path != nil {
+	if outcome.Status != StatusReady || outcome.Metadata.SHA256 != digest || outcome.Metadata.Size != int64(size) || outcome.Metadata.Path != nil {
 		t.Errorf("outcome = %+v", outcome)
 	}
 }
@@ -225,7 +225,7 @@ func TestParseUpdateYML(t *testing.T) {
 		"releaseDate: '2026-09-12T00:00:00.000Z'",
 	}, "\n") + "\n"
 	parsed, err := ParseUpdateYML(body, "0.0.109", "Freebuff-0.0.109-linux-x86_64.AppImage")
-	if err != nil || parsed.Sha512 != sha512 || parsed.Size != 1234567 {
+	if err != nil || parsed.SHA512 != sha512 || parsed.Size != 1234567 {
 		t.Errorf("parsed = (%+v, %v)", parsed, err)
 	}
 	if _, err := ParseUpdateYML(body, "0.0.110", "Freebuff-0.0.109-linux-x86_64.AppImage"); err == nil || !strings.Contains(err.Error(), "does not match tag version") {

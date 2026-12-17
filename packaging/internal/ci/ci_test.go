@@ -118,7 +118,7 @@ func metadataFor(version, sha string) metadata.Metadata {
 		Version:        version,
 		Architecture:   arch.Amd64,
 		RepositoryPath: "zed-" + version + ".tar.gz",
-		Sha256:         sha,
+		SHA256:         sha,
 		Size:           10,
 		Repository:     "https://github.com/zed-industries/zed/releases/download/v" + version,
 		Path:           nil,
@@ -157,7 +157,7 @@ func TestDetectBuild(t *testing.T) {
 	if result.Action != string(gate.ActionBuild) || result.Skipped || result.RepairCask || result.NotReady {
 		t.Errorf("gate = %+v", result)
 	}
-	if result.UpstreamSha256Amd64 != sha || result.UpstreamURLAmd64 != "https://github.com/zed-industries/zed/releases/download/v1.33.1/zed-1.33.1.tar.gz" {
+	if result.UpstreamSHA256Amd64 != sha || result.UpstreamURLAmd64 != "https://github.com/zed-industries/zed/releases/download/v1.33.1/zed-1.33.1.tar.gz" {
 		t.Errorf("upstream = %+v", result)
 	}
 	output, err := result.OutputLines()

@@ -192,7 +192,7 @@ const (
 
 var (
 	verifyPinned = verifyName + ":" + verifyVersion + "@" + verifyDigest
-	verifyShaRef = verifyName + ":sha-" + verifyCommit[:7]
+	verifySHARef = verifyName + ":sha-" + verifyCommit[:7]
 )
 
 const fakeDocker = `#!/usr/bin/env bash
@@ -260,7 +260,7 @@ func TestBuilderWorkflowUsesTapbuildCommands(t *testing.T) {
 
 func TestVerifyBuilderImageAcceptsMatchingImage(t *testing.T) {
 	docker := verifyFixture(t)
-	res := runVerify(t, docker, verifyPinned, verifyShaRef, verifyCommit, verifySource)
+	res := runVerify(t, docker, verifyPinned, verifySHARef, verifyCommit, verifySource)
 	if res.status != 0 {
 		t.Fatalf("status = %d, stderr = %s", res.status, res.stderr)
 	}
@@ -283,30 +283,30 @@ func TestVerifyBuilderImageRejectsMismatches(t *testing.T) {
 		{
 			name:   "other commit",
 			pinned: verifyPinned,
-			shaRef: verifyShaRef,
+			shaRef: verifySHARef,
 			extra:  []string{"FAKE_REVISION=" + otherCommit},
 			want:   "was built from " + otherCommit + ", not 0123",
 		},
 		{
 			name:   "other version",
 			pinned: verifyPinned,
-			shaRef: verifyShaRef,
+			shaRef: verifySHARef,
 			extra:  []string{"FAKE_VERSION=2026.11.30.7"},
 			want:   "declares version 2026.11.30.7, and this tag is 2026.12.07.108",
 		},
 		{
 			name:   "other source",
 			pinned: verifyPinned,
-			shaRef: verifyShaRef,
+			shaRef: verifySHARef,
 			extra:  []string{"FAKE_SOURCE=https://github.com/edgarcnp/other"},
 			want:   "declares source https://github.com/edgarcnp/other",
 		},
 		{
 			name:   "digest mismatch",
 			pinned: verifyPinned,
-			shaRef: verifyShaRef,
+			shaRef: verifySHARef,
 			extra:  []string{"FAKE_REPO_DIGEST=" + verifyName + "@" + otherDigest},
-			want:   verifyShaRef + " resolves to " + verifyName + "@" + otherDigest + ", not " + verifyName + "@" + verifyDigest,
+			want:   verifySHARef + " resolves to " + verifyName + "@" + otherDigest + ", not " + verifyName + "@" + verifyDigest,
 		},
 		{
 			name:   "sha tag from another image",
@@ -317,7 +317,7 @@ func TestVerifyBuilderImageRejectsMismatches(t *testing.T) {
 		{
 			name:   "not pinned",
 			pinned: verifyName + ":latest",
-			shaRef: verifyShaRef,
+			shaRef: verifySHARef,
 			want:   "not a pinned image reference",
 		},
 	}

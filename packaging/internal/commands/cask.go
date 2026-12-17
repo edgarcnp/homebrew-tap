@@ -169,7 +169,7 @@ func caskSetVersion(flags *cli.Flags, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if err := cask.WriteCask(file, cask.State{Kind: "font", Version: version, FontSha256: hash}); err != nil {
+		if err := cask.WriteCask(file, cask.State{Kind: "font", Version: version, FontSHA256: hash}); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "%s\n", file)
@@ -195,7 +195,7 @@ func caskSetVersion(flags *cli.Flags, stdout io.Writer) error {
 			return &cli.UsageError{Message: "--" + entry.flag + " is unexpected for single-arch (" + strings.Join(appImage.Architectures, ",") + ") " + appImage.ID}
 		}
 	}
-	if err := cask.WriteCask(file, cask.State{Kind: "appimage", Version: version, Sha256: sha256}); err != nil {
+	if err := cask.WriteCask(file, cask.State{Kind: "appimage", Version: version, SHA256: sha256}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "%s\n", file)

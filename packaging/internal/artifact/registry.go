@@ -13,7 +13,7 @@ func ResolveWith(client *Client, artifact descriptor.Artifact, request ResolveRe
 		if artifact.GitHubRelease == nil {
 			return ResolveOutcome{}, fmt.Errorf("github-release artifact is missing")
 		}
-		return ResolveWithGithubRelease(client, artifact.GitHubRelease, request)
+		return ResolveWithGitHubRelease(client, artifact.GitHubRelease, request)
 	case "json-asset":
 		if artifact.JSONAsset == nil {
 			return ResolveOutcome{}, fmt.Errorf("json-asset artifact is missing")
