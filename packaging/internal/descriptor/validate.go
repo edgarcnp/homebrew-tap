@@ -61,11 +61,10 @@ func jsValueString(value any) string {
 }
 
 func requireKind(value any, label, key string, allowed []string) error {
-	object, ok := value.(map[string]any)
-	if !ok {
+	if _, ok := objectKeys(value); !ok {
 		return failf("%s.%s must be an object", label, key)
 	}
-	rawKind, present := object["kind"]
+	rawKind, present := objectGet(value, "kind")
 	if !present {
 		return failf("Unknown %s kind: undefined", key)
 	}
@@ -295,20 +294,16 @@ func validatePayload(payload *Payload, label string) error {
 	return nil
 }
 
-func validateEnvMap(env *map[string]string, label string) error {
+func validateEnvMap(env *EnvMap, label string) error {
 	if env == nil {
 		return nil
 	}
-	keys := make([]string, 0, len(*env))
-	for key := range *env {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
+	for _, key := range env.Keys() {
 		if !envKeyPattern.MatchString(key) {
 			return failf("%s.env key is not a valid name: %s", label, key)
 		}
-		if err := assertSingleLine((*env)[key], label+".env."+key); err != nil {
+		value, _ := env.Get(key)
+		if err := assertSingleLine(value, label+".env."+key); err != nil {
 			return err
 		}
 	}

@@ -253,8 +253,17 @@ func ValidateDescriptor(raw any, expectedID, root string) (*Descriptor, error) {
 		root = "apps"
 	}
 	label := root + "/" + expectedID + "/app.json"
-	object, ok := raw.(map[string]any)
-	if !ok {
+	var object map[string]any
+	switch typed := raw.(type) {
+	case map[string]any:
+		object = typed
+	case *core.OrderedMap:
+		object = make(map[string]any, len(typed.Keys())+1)
+		for _, key := range typed.Keys() {
+			value, _ := typed.Get(key)
+			object[key] = value
+		}
+	default:
 		return nil, failf("%s must be an object", label)
 	}
 	shaped := make(map[string]any, len(object)+1)

@@ -441,3 +441,19 @@ func TestSchemaBranches(t *testing.T) {
 		t.Error("font branch has buildCommand")
 	}
 }
+
+func TestDescriptorPreservesRecordOrder(t *testing.T) {
+	repo := testRepo(t)
+	loaded, err := descriptor.LoadDescriptor(repo, "firefox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantUpdater := []string{"MOZ_LEGACY_PROFILES", "MOZ_APP_LAUNCHER", "SHARUN_FALLBACK_LIBRARY_PATH"}
+	if got := loaded.AppImage.Updater.Env.Keys(); !reflect.DeepEqual(got, wantUpdater) {
+		t.Errorf("updater env keys = %v, want %v", got, wantUpdater)
+	}
+	wantSharun := []string{"DEPLOY_OPENGL", "DEPLOY_VULKAN", "URUNTIME_PRELOAD", "CROSS_LIBC_DLOPEN"}
+	if got := loaded.AppImage.QuickSharun.Env.Keys(); !reflect.DeepEqual(got, wantSharun) {
+		t.Errorf("quickSharun env keys = %v, want %v", got, wantSharun)
+	}
+}

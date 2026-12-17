@@ -384,20 +384,20 @@ type ResidualScan struct {
 
 // UpdaterConfig is updater neutralization configuration.
 type UpdaterConfig struct {
-	RemoveJSONKeys *JSONKeyRemoval    `json:"removeJsonKeys,omitempty"`
-	PatchEndpoint  *EndpointPatch     `json:"patchEndpoint,omitempty"`
-	RemoveFeed     *FeedRemoval       `json:"removeFeed,omitempty"`
-	Env            *map[string]string `json:"env,omitempty"`
-	Hook           string             `json:"hook,omitempty"`
-	ResidualScan   *ResidualScan      `json:"residualScan,omitempty"`
+	RemoveJSONKeys *JSONKeyRemoval `json:"removeJsonKeys,omitempty"`
+	PatchEndpoint  *EndpointPatch  `json:"patchEndpoint,omitempty"`
+	RemoveFeed     *FeedRemoval    `json:"removeFeed,omitempty"`
+	Env            *EnvMap         `json:"env,omitempty"`
+	Hook           string          `json:"hook,omitempty"`
+	ResidualScan   *ResidualScan   `json:"residualScan,omitempty"`
 }
 
 // QuickSharunConfig is quick-sharun configuration.
 type QuickSharunConfig struct {
-	Hooks     *[]string          `json:"hooks,omitempty"`
-	Libraries *[]string          `json:"libraries,omitempty"`
-	Targets   *[]string          `json:"targets,omitempty"`
-	Env       *map[string]string `json:"env,omitempty"`
+	Hooks     *[]string `json:"hooks,omitempty"`
+	Libraries *[]string `json:"libraries,omitempty"`
+	Targets   *[]string `json:"targets,omitempty"`
+	Env       *EnvMap   `json:"env,omitempty"`
 }
 
 // AppImageDescriptor is a validated AppImage descriptor.

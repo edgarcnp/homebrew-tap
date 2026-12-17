@@ -7,52 +7,43 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 )
 
 // orderedMap preserves insertion order for normalized objects and JSON Schema.
-type orderedMap struct {
-	keys   []string
-	values map[string]any
-}
+type orderedMap = core.OrderedMap
 
 func newOrderedMap() *orderedMap {
-	return &orderedMap{values: map[string]any{}}
+	return core.NewOrderedMap()
 }
 
-func (m *orderedMap) Set(key string, value any) {
-	if _, exists := m.values[key]; !exists {
-		m.keys = append(m.keys, key)
+func objectKeys(value any) ([]string, bool) {
+	switch typed := value.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(typed))
+		for key := range typed {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		return keys, true
+	case *orderedMap:
+		return typed.Keys(), true
+	default:
+		return nil, false
 	}
-	m.values[key] = value
 }
 
-func (m *orderedMap) Get(key string) (any, bool) {
-	value, ok := m.values[key]
-	return value, ok
-}
-
-// MarshalJSON renders keys in insertion order.
-func (m *orderedMap) MarshalJSON() ([]byte, error) {
-	var buffer strings.Builder
-	buffer.WriteByte('{')
-	for index, key := range m.keys {
-		if index > 0 {
-			buffer.WriteByte(',')
-		}
-		encodedKey, err := json.Marshal(key)
-		if err != nil {
-			return nil, err
-		}
-		buffer.Write(encodedKey)
-		buffer.WriteByte(':')
-		encodedValue, err := json.Marshal(m.values[key])
-		if err != nil {
-			return nil, err
-		}
-		buffer.Write(encodedValue)
+func objectGet(value any, key string) (any, bool) {
+	switch typed := value.(type) {
+	case map[string]any:
+		item, ok := typed[key]
+		return item, ok
+	case *orderedMap:
+		return typed.Get(key)
+	default:
+		return nil, false
 	}
-	buffer.WriteByte('}')
-	return []byte(buffer.String()), nil
 }
 
 // Issue is one schema validation failure.
@@ -205,18 +196,14 @@ func validateSchema(schema *Schema, value any, path []string) (any, *Issue) {
 		}
 		return out, nil
 	case schemaRecord:
-		object, ok := value.(map[string]any)
+		keys, ok := objectKeys(value)
 		if !ok {
 			return nil, invalidType("record", value, path)
 		}
-		keys := make([]string, 0, len(object))
-		for key := range object {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
 		out := newOrderedMap()
 		for _, key := range keys {
-			normalized, issue := validateSchema(schema.Value, object[key], appendPath(path, key))
+			raw, _ := objectGet(value, key)
+			normalized, issue := validateSchema(schema.Value, raw, appendPath(path, key))
 			if issue != nil {
 				return nil, issue
 			}
@@ -224,7 +211,7 @@ func validateSchema(schema *Schema, value any, path []string) (any, *Issue) {
 		}
 		return out, nil
 	case schemaObject:
-		object, ok := value.(map[string]any)
+		keys, ok := objectKeys(value)
 		if !ok {
 			return nil, invalidType("object", value, path)
 		}
@@ -232,7 +219,7 @@ func validateSchema(schema *Schema, value any, path []string) (any, *Issue) {
 		out := newOrderedMap()
 		for _, field := range schema.Fields {
 			known[field.Name] = true
-			raw, present := object[field.Name]
+			raw, present := objectGet(value, field.Name)
 			if !present {
 				if field.Schema.HasDefault {
 					out.Set(field.Name, field.Schema.Default)
@@ -255,12 +242,11 @@ func validateSchema(schema *Schema, value any, path []string) (any, *Issue) {
 			out.Set(field.Name, normalized)
 		}
 		var unknown []string
-		for key := range object {
+		for _, key := range keys {
 			if !known[key] {
 				unknown = append(unknown, key)
 			}
 		}
-		sort.Strings(unknown)
 		if len(unknown) > 0 {
 			return nil, &Issue{Path: path, Code: "unrecognized_keys", Keys: unknown}
 		}
@@ -281,11 +267,10 @@ func validateSchema(schema *Schema, value any, path []string) (any, *Issue) {
 		}
 		return nil, &Issue{Path: path, Code: "invalid_union", Message: "Invalid input"}
 	case schemaOneOf:
-		object, ok := value.(map[string]any)
-		if !ok {
+		if _, ok := objectKeys(value); !ok {
 			return nil, invalidType("object", value, path)
 		}
-		rawKind, _ := object[schema.Discriminator]
+		rawKind, _ := objectGet(value, schema.Discriminator)
 		kind, _ := rawKind.(string)
 		var branch *Schema
 		options := make([]string, 0, len(schema.Branches))
