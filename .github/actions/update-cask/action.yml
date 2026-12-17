@@ -30,9 +30,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Install packaging dependencies
-      shell: bash
-      run: bun install --frozen-lockfile --ignore-scripts --production
     - name: Update cask version and checksums
       id: update
       shell: bash -xeuo pipefail {0}
@@ -48,9 +45,9 @@ runs:
         [[ "$PACKAGE_VERSION" =~ ^[0-9A-Za-z._+-]+$ ]] || { echo "invalid version: $PACKAGE_VERSION" >&2; exit 1; }
         # fbr validates the prefixes and checksum shapes, failing rather than
         # half-updating the file.
-        cask="$(bun packaging/bin/fbr.ts descriptor --app "${APP}" --field cask)"
-        tag_prefix="$(bun packaging/bin/fbr.ts descriptor --app "${APP}" --field tagPrefix)"
-        asset_prefix="$(bun packaging/bin/fbr.ts descriptor --app "${APP}" --field assetPrefix)"
+        cask="$(fbr descriptor --app "${APP}" --field cask)"
+        tag_prefix="$(fbr descriptor --app "${APP}" --field tagPrefix)"
+        asset_prefix="$(fbr descriptor --app "${APP}" --field assetPrefix)"
         [[ "$tag_prefix" == "$TAG_PREFIX" && "$asset_prefix" == "$ASSET_PREFIX" ]] \
           || { echo "descriptor prefixes disagree with the workflow inputs" >&2; exit 1; }
         echo "cask=${cask}" >> "$GITHUB_OUTPUT"
@@ -68,7 +65,7 @@ runs:
         fi
         # Hash the released assets (not the run artifacts) so the cask matches
         # the release. Single-arch apps publish one AppImage.
-        arches="$(bun packaging/bin/fbr.ts descriptor --app "${APP}" --field architectures)"
+        arches="$(fbr descriptor --app "${APP}" --field architectures)"
         patterns=()
         [[ "${arches}" == *amd64* ]] && patterns+=(--pattern "${ASSET_PREFIX}-*-x86_64.AppImage")
         [[ "${arches}" == *arm64* ]] && patterns+=(--pattern "${ASSET_PREFIX}-*-aarch64.AppImage")
@@ -86,24 +83,12 @@ runs:
           arm64_sha="$(sha256sum assets/"${ASSET_PREFIX}"-*-aarch64.AppImage | awk '{print $1}')"
           set_args+=(--sha256-arm-64 "${arm64_sha}")
         fi
-        bun packaging/bin/fbr.ts cask "${set_args[@]}"
+        fbr cask "${set_args[@]}"
     - name: Import GPG signing key
       id: import-gpg
-      shell: bash -xeuo pipefail {0}
-      env:
-        GPG_PRIVATE_KEY: ${{ inputs.gpg_private_key }}
-      run: |
-        set +x
-        echo "${GPG_PRIVATE_KEY}" | gpg --batch --import
-        uid="$(gpg --list-secret-keys --keyid-format=long | awk '/^uid/ {print; exit}')"
-        key_id="$(gpg --list-secret-keys --keyid-format=long | awk '/^sec/ {print $2; exit}' | cut -d/ -f2)"
-        name="$(sed -E 's/^uid\s+\[[^]]*\]\s+//; s/\s*<[^>]+>\s*$//' <<<"${uid}")"
-        email="$(sed -E 's/.*<([^>]+)>.*/\1/' <<<"${uid}")"
-        {
-          echo "gpg_key_id=${key_id}"
-          echo "gpg_name=${name}"
-          echo "gpg_email=${email}"
-        } >> "$GITHUB_OUTPUT"
+      uses: ./.github/actions/import-gpg
+      with:
+        gpg_private_key: ${{ inputs.gpg_private_key }}
     - name: Commit and push cask update
       shell: bash -xeuo pipefail {0}
       env:

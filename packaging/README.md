@@ -6,60 +6,75 @@ descriptor is one of two kinds: `appimage` (the default, an upstream package
 this tap repacks into an AppImage) or `font` (a cask that installs an upstream
 font archive itself, with no build at all).
 
-The TypeScript runs directly on Bun — no build step. The descriptor schema is
-plain **Zod**, so `bun install` is required and the CLI runs directly as
-`packaging/bin/fbr.ts`. `zod` is the runtime dependency; `typescript` and
-`@types/bun` are dev-only.
+The packaging engine is a Go binary, `fbr`, built from `packaging/cmd/fbr` by
+`packaging/scripts/setup-fbr.sh` (which downloads the pinned toolchain through
+`packaging/scripts/install-go.sh` when Go is not already on `PATH`). The
+descriptor schema is Go types in `packaging/internal/descriptor`, and the JSON
+Schema is generated from them. Workflows and the app `build.sh` shims call the
+Go binary. The legacy TypeScript stack (`packaging/bin/fbr.ts`,
+`packaging/lib/`) stays runnable while the rewrite finishes.
 
 ## Layout
 
 ```
 packaging/
   apps/<app>/app.json      descriptor: the single source of truth for one app
-  apps/<app>/build.sh      shim -> FBR_BIN build, else lib/shell/build-appimage.sh <app>
+  apps/<app>/build.sh      shim -> FBR_BIN build --app <app>
   apps/<app>/templates/    desktop entry (+ runtime hook)
   apps/<app>/assets/       pinned signing key material
   fonts/<app>/app.json     descriptor for a font app: no build, no AppDir
-  bin/fbr.ts               the CLI entry point
+  bin/fbr.ts               legacy TypeScript CLI entry point (until Phase 5)
+  bin/fbr                  built Go binary (gitignored)
+  cmd/fbr/main.go          Go CLI entry point
+  internal/cli/            command registry and typed flag parser
+  internal/commands/       command wiring and failure classification
+  internal/core/           primitives: paths, guards, patterns, version,
+                           architecture, template, metadata, atomic IO
+  internal/descriptor/     app.json types, validation, loading, JSON Schema,
+                           CI projection
+  internal/artifact/       resolver interface, HTTP client, verification,
+                           one module per artifact kind
+  internal/build/          the Go AppImage build pipeline
+  internal/cask/           cask parse, read, update and check
+  internal/gate/           cask gate decision
+  internal/report/         failure registry, run records, fragments, redaction
+  internal/retry/          retry-plan construction
+  internal/release/        release notes, prune and cleanup plans
+  internal/ci/             workflow-facing plan, matrix, source, detect,
+                           report and rollback logic
+  lib/                     legacy TypeScript library (until Phase 5)
+  lib/shell/               legacy bash pipeline (until Phase 5)
   builder/Dockerfile       the pinned Arch builder image
   builder/pins.json        the image refs the build workflow reads
-  lib/cli.ts               CLI composition root
-  lib/core/                primitives: paths, guards, patterns, version,
-                           architecture, template, http, metadata
-  lib/descriptor/          app.json Zod schemas (and inferred types),
-                           validation, loading and the CI projection
-  lib/pipeline/            descriptor-driven steps: cask, gate, release,
-                           neutralize, render, report, retry
-  lib/advisories/          one module per artifact kind; custom/ holds
-                           provider-specific artifacts (e.g. avakot)
-  lib/shell/               the bash pipeline
-  tests/                   unit suite, mirrors lib/  (bun test)
-  scripts/                 repo tooling (tool installer, local style gate)
+  tests/                   legacy TypeScript contract suite (bun test)
+  scripts/                 repo tooling: install-go.sh, setup-fbr.sh,
+                           check-tools.sh, check-style.sh, style.sh,
+                           install-anylinux-tools.sh, pin-builder-image.sh
 ```
 
-`lib/` is a library: no import-time side effects, and the CLI is the only
-process entry point. The folders group by role, not file kind — `core/` knows
-nothing about a cask, `descriptor/` owns the app.json schema and its
-invariants, `pipeline/` implements the descriptor-driven steps, `advisories/`
-resolves upstream sources. Tests live in `tests/`, mirroring those groups.
+`internal/` is a library with no import-time side effects; `internal/commands`
+composes the CLI. The folders group by role, not file kind — `core/` knows
+nothing about a cask, `descriptor/` owns the `app.json` types and invariants,
+`build/` implements the descriptor-driven build steps, `artifact/` resolves
+upstream sources. Go tests live beside each package as `*_test.go`; the legacy
+TypeScript suite stays in `tests/`, mirroring `lib/`.
 
-`packaging/lib/descriptor/app.ts` is the single source of truth for the
-descriptor: its Zod schema **is** both the validator and the source of the
-`AppDescriptorInput` type. `validate.ts` runs `appDescriptorSchema.safeParse`
-for the shape (including unknown-field rejection) and then a semantic pass for
-path containment, cross-field identity, artifact/payload compatibility and the
-single-line rules. `fbr descriptor-schema` renders that same schema as JSON
+`packaging/internal/descriptor/` is the single source of truth for the
+descriptor: its Go types are both the validator and the source of the JSON
+Schema. Validation checks the shape (including unknown-field rejection) and
+then a semantic pass for path containment, cross-field identity,
+artifact/payload compatibility and the single-line rules. `fbr descriptor-schema` renders that schema as JSON
 Schema for editors.
 
-The artifact resolvers share one download path (`advisories/download.ts`) and
-one GitHub API client (`advisories/github-api.ts`), so a resolver only supplies
-its URL, expected content and hosts. Shared regexes, the arch table and name
-templating live in `core/`. `watch` lives only in the descriptor: the API reads
-it for the version, and the tap never resolves "the newest".
+The artifact resolvers share one download path (`internal/artifact/`) and one
+GitHub API client, so a resolver only supplies its URL, expected content and
+hosts. Shared regexes, the arch table and name templating live in `internal/core/`.
+`watch` lives only in the descriptor: the API reads it for the version, and the
+tap never resolves "the newest".
 
 ## Pipeline stages
 
-`lib/shell/build-appimage.sh <app>` runs:
+The Go pipeline (`fbr build --app <app>`, invoked by the `apps/<app>/build.sh` shim) runs:
 
 1. **init** — load and validate the descriptor, resolve the architecture
    (`TARGET_ARCH` → `amd64`/`arm64` + the AppImage arch), set up the scratch and
@@ -132,7 +147,7 @@ record whose `app` does not — `fbr report` refuses such a record first.
 | `extraFiles` | Optional `{source, target}` pairs copied verbatim from the app directory into the AppDir after quick-sharun, e.g. Firefox's default prefs under `bin/defaults/pref/`. `target` is AppDir-relative and unique; an existing target whose bytes differ fails the build instead of overwriting the payload. |
 | `appDirLinks` | Optional `{link, target}` pairs creating relative symlinks in the finished AppDir before packing, for an app that resolves its own files beside the launcher at the extracted AppImage root: a self-extracting launcher that asks for `resources/bin/<launcher>` there needs the staged tree linked into that shape, e.g. `resources -> bin/resources`. Both paths are AppDir-relative, link paths are unique, and a missing target or an existing link path fails the build. No app in the tap sets it today. |
 | `smoke` | Optional post-build smoke-gate exceptions. `ignoreDefunct` names the `/proc/<pid>/comm` values a defunct descendant may carry without failing the gate (an app whose own watcher leaves a `sh` zombie, say); a known upstream leak only, never a stuck launcher. Loader errors and every other defunct child still fail. No app in the tap sets it today. |
-| `waylandOnly` | Boolean, `true` by default: the finished AppImage refuses to start without a Wayland session, and refuses one whose socket is not there (a name resolves against `XDG_RUNTIME_DIR`, a path stands as it is, `WAYLAND_SOCKET` needs no path) — the case a toolkit otherwise answers by drawing on Xwayland. The guard is one repo-owned hook (`lib/shell/wayland-only.hook`, installed by `fbr finalize` as `bin/00-wayland-only.hook`), so it is a field rather than a per-app file. An app whose runtime pins itself to X11, which cannot be talked out of it from outside the process, sets it to `false`; no app in the tap does today. |
+| `waylandOnly` | Boolean, `true` by default: the finished AppImage refuses to start without a Wayland session, and refuses one whose socket is not there (a name resolves against `XDG_RUNTIME_DIR`, a path stands as it is, `WAYLAND_SOCKET` needs no path) — the case a toolkit otherwise answers by drawing on Xwayland. The guard is one repo-owned hook (`internal/build/assets/wayland-only.hook`, embedded in the Go binary and installed by `fbr finalize` as `bin/00-wayland-only.hook`), so it is a field rather than a per-app file. An app whose runtime pins itself to X11, which cannot be talked out of it from outside the process, sets it to `false`; no app in the tap does today. |
 | `waylandBackend` | Optional, one of `auto`, `gdk`, `electron` or `moz`: the toolkit switch `fbr finalize` appends to that guard, so the window is the toolkit's native Wayland one whatever the host environment says. `gdk` exports `GDK_BACKEND=wayland` (GTK and WebKit payloads); `moz` exports `MOZ_ENABLE_WAYLAND=1` and `GDK_BACKEND=wayland`, because Firefox with the first alone logs "fallback to X11" and starts on Xwayland when the compositor is unreachable, while the second makes GTK refuse the X11 backend; `electron` exports `XDG_SESSION_TYPE=wayland` and `ELECTRON_OZONE_PLATFORM_HINT=wayland`, because Electron 38 made `--ozone-platform=auto` the default and removed the hint variable while 20-37 only read the hint. With `WAYLAND_DISPLAY` set, a 41 build opens a Wayland connection whatever the session type says, so the first line states the session rather than deciding the backend — but a build container exports neither. `auto` exports nothing, for a toolkit that already follows `WAYLAND_DISPLAY` (GPUI's Zed and GitComet, winit's ArtCraft); `check-tools` warns when a descriptor that has not opted out declares neither, so a new app states its answer instead of inheriting silence. |
 | `watch` | Optional release-watch block (`feedUrl`, `format`, `versionPattern`, optional `skipPattern`, `repo`, and `versionField` for `"json"`). `format` — `"atom"`, `"json"` or `"github-release"` — must be declared: the API's reader still defaults an absent one to atom, but this validator does not, so a forgotten format fails here instead of silently watching the wrong reader. The pattern matches the feed entry *title* and capture group 1 is the version: the atom entry title, the release `name` for `"github-release"` (falling back to `tag_name` when GitHub left the name empty), or the `versionField` value (a dotted path, e.g. `version`) for `"json"`, which reads a single version string from a JSON document for upstreams like avakot that publish no feed. A `"github-release"` feed must be the pinned `https://api.github.com/repos/<owner>/<repo>/releases/latest` URL, and so must a `"json"` watch that reads a field of the release object behind it; that reader may name only `tag_name` or `name`. Where the source is a choice, the order is the provider's own release or update API first, the git host's Atom feed second and any other feed last: the provider's API answers the version its own updater would install, and a GitHub-hosted app's releases are also published at `https://github.com/<owner>/<repo>/releases.atom`, which needs no token. An Atom title is a human string, so its pattern includes whatever the title puts around the tag (`ArtCraft Launcher v…`, `GitComet v…`) and rejects the prereleases, nightlies and staging tags the feed lists; the reader scans newest-first and takes the first entry the pattern accepts, so a rejected title falls through to the next one. The pinned `"github-release"` and `"json"`/`tag_name` spellings remain where the API's single latest release is the better source, such as a watch that must read the machine-set tag: they go through the API with its token and rate limit, and because the latest-release endpoint answers only a release that is neither a draft nor a prerelease, a `skipPattern` for those titles has nothing left to drop there. A retitled release can move a title-based watch away from the tag artifact resolution matches, so the descriptor is where that is corrected. The API reads this block for the version it dispatches; the tap never fetches it, so there is no feed-versus-artifact comparison. The order is applied when a descriptor is written, not at watch time, because one source is declared and the reader takes that single `feedUrl` rather than trying the next one. |
 
@@ -164,6 +179,27 @@ fbr descriptor --app X [--field a.b]         validated descriptor (or one field)
 fbr descriptor-schema                        JSON Schema for app.json (editor validation)
 fbr descriptor-env --app X [--format env|output]
                                              KEY=VALUE lines for $GITHUB_ENV/$GITHUB_OUTPUT
+fbr build --app X [--repo D] [--failure-out F]
+                                             run the Go AppImage build pipeline
+fbr check --all [--repo D]                   validate every descriptor, CI projection,
+                                             schema export and cask
+fbr ci plan-apps --requested X|all [--repo D]
+                                             GITHUB_OUTPUT lines for the build app list
+fbr ci matrix --app X [--repo D]             pinned builder image + build matrix
+fbr ci source --source-repo R --source-owner O
+                                             choose the upstream repo (repo=...)
+fbr ci detect --app X [--tap D] [--source-dir D]
+     [--requested-version V] [--force-build] [--repository R]
+                                             resolve and gate across architectures
+fbr ci report --requested-app X --run-id N --run-attempt A
+     --output F [--public-output F] [--app X] [--fragments-dir D]
+     [--download-outcome O] [--detect-failure-code C]
+     [--detect-result S] [--build-result S] [--publish-result S]
+     [--pin-cask-result S] [--skipped] [--repair-cask] [--not-ready]
+     [--reason R] [--resolved-version V] [--cask-version V]
+     [--request-id ID]                       merge fragments into the run record
+fbr ci publish-rollback --tag T [--release-created]
+     [--release-exists] [--tag-exists]       print the rollback action; message on stderr
 fbr resolve --app X --arch A --requested-version V
      --output-dir D --metadata F
      [--metadata-only] [--failure-out F]     resolve the requested version; a missing
@@ -213,7 +249,9 @@ no failure fragment. A classified failure exits 3 (upstream unavailable), 4
 (guard violation), 5 (checksum mismatch), 6 (updater residual) or 7 (upstream
 conflict) and, when the caller passed `--failure-out`, leaves the run-record
 fragment there. Every other failure exits 1, which the record reports
-UNCLASSIFIED.
+UNCLASSIFIED. `fbr ci` is the workflow-facing layer: its commands print
+`GITHUB_OUTPUT` lines except `publish-rollback`, which prints the action
+token on stdout and its human message on stderr.
 
 ## The run record
 
@@ -271,7 +309,7 @@ what landed on disk so a fragment that goes missing cannot change a verdict
 without a trace. An absent record means the run died before
 the report job could start (runner loss, cancellation), which is
 infrastructure, not a verdict — and the one failure `retry.yml` re-runs without
-a classification. The retry budget is `MAX_ATTEMPTS` in `lib/pipeline/retry.ts`
+a classification. The retry budget is `MaxAttempts` in `internal/retry/retry.go`
 (initial run plus one re-run), and a record's `retry_after_seconds` paces the
 next attempt, capped.
 
@@ -297,7 +335,7 @@ Each check lives in one place:
   desktop entry — written from the template, or patched from the payload when
   `caskDesktopEntry` is set — the pre-rename entry's removal when `desktopId`
   renames the launcher, and zap paths).
-- **The build** — `smoke_test_appimage` runs the AppImage headless and fails on
+- **The build** — the smoke gate runs the AppImage headless and fails on
   dynamic-loader errors and on a launcher left waiting on a defunct child (a
   child still unreaped after `SMOKE_DEFUNCT_SECONDS`, default 3, means the app
   never got past it — the way a host-glibc mismatch reaches the gate, because
@@ -324,8 +362,9 @@ Each check lives in one place:
 
 1. `apps/<app>/app.json` — copy a similar descriptor and adjust the artifact,
    payload, icon and updater sections.
-2. `apps/<app>/templates/<name>.desktop`, plus a four-line `build.sh`
-   (`exec ../../lib/shell/build-appimage.sh <app>`).
+2. `apps/<app>/templates/<name>.desktop`, plus a `build.sh` shim that execs
+   `${FBR_BIN:-<tap>/packaging/bin/fbr} build --app <app>` (copy an existing
+   one).
 3. `Casks/<app>.rb` with `version "0.0.0"` and zero placeholder checksums; the
    first publish fills both. Never start the cask at the upstream head: the
    watcher dispatches only when the feed is newer than the pinned version, so
@@ -405,11 +444,12 @@ writes its version. Take the digest from the release rather than typing it —
 requested version — then hand it to `set-version`:
 
 ```sh
-bun packaging/bin/fbr.ts resolve --app <app> \
+packaging/scripts/setup-fbr.sh .
+packaging/bin/fbr resolve --app <app> \
   --requested-version 8.0-beta.4 --output-dir /tmp/font --metadata /tmp/font/m.json \
   --metadata-only
-bun packaging/bin/fbr.ts metadata --file /tmp/font/m.json --field sha256
-bun packaging/bin/fbr.ts cask --action set-version --app <app> \
+packaging/bin/fbr metadata --file /tmp/font/m.json --field sha256
+packaging/bin/fbr cask --action set-version --app <app> \
   --version 8.0-beta.4 --sha256 <digest>
 ```
 
@@ -428,7 +468,7 @@ the cask and point at theirs instead.
 
 Builds run in the pinned base builder image (`packaging/builder/Dockerfile`):
 `ghcr.io/edgarcnp/fbr-builder-base`, one Arch environment carrying the shared
-toolchain. Pack-time libraries an app needs beyond it are declared in the
+toolchain, including the Go toolchain that builds `fbr`. Pack-time libraries an app needs beyond it are declared in the
 descriptor's `buildPackages` and installed by the build job. The builder
 workflow tags one manifest with a sortable version (`YYYY.MM.DD.<run>`) and
 `sha-<short>`, and labels it with the OCI source, revision and version. It
@@ -459,10 +499,9 @@ non-FHS and old distros.
 - `quick-sharun` hardlinks `sharun` over every nested `bin/` executable whose
   basename also lands in `shared/bin`, and over `lib/` executables deployed
   via `ADD_DIR` (the webkit2gtk helpers in `lib/webkit2gtk-4.1`). Only a
-  wrapper directly under `bin/` resolves at runtime, so
-  `pipeline_reconcile_sharun_sidecars` re-points nested and `lib/` wrappers at
-  the working `bin/<name>` wrapper, then fails the build on any sharun
-  hardlink outside the legal slots.
+  wrapper directly under `bin/` resolves at runtime, so the pack stage
+  re-points nested and `lib/` wrappers at the working `bin/<name>` wrapper,
+  then fails the build on any sharun hardlink outside the legal slots.
 - Helpers the app executes outside the mount take a different path: the
   descriptor's `hostHelpers` lists `bin/`-relative files that are stashed before
   `quick-sharun` and restored after, with auto-created `bin/<name>` wrappers
@@ -487,7 +526,7 @@ non-FHS and old distros.
   bundled glibc the editor dies on a `GLIBC_PRIVATE` symbol before it can open a
   window while the CLI waits on it forever — the report is "the processes are
   there and no window appears" (Zed 1.27.0 on host glibc 2.43 against bundled
-  2.44: `__pointer_chk_guard`). `pipeline_shim_bundle_libexec` replaces every
+  2.44: `__pointer_chk_guard`). The pack stage replaces every
   `libexec/<name>` whose `bin/<name>` wrapper `quick-sharun` created with a shim
   that re-exports `APPDIR`/`SHARUN_DIR` and execs that wrapper, so the editor and
   its crash-handler re-exec always start under the bundled loader; `zed
@@ -518,20 +557,23 @@ both — including what `quick-sharun` downloads for itself at build time. Only
 ## Local run
 
 ```sh
-bun install --frozen-lockfile --ignore-scripts
+packaging/scripts/setup-fbr.sh .
 TARGET_ARCH=amd64 PACKAGE_VERSION=1.137.0 packaging/apps/vscode/build.sh
 ```
 
-`PACKAGE_VERSION` is the requested version and is required: the resolver only
-returns that version's artifact, and the build fails if the resolved version
-differs (CI always sets it from the dispatch or the cask pin). Requires an
-Arch Linux system — the builder image (`packaging/builder/Dockerfile`) is the
-supported one — plus `bun` ≥ 1.4.5, `jq`, the app's own tooling (`dpkg-deb`,
-`gpg`/`gpgv`), `quick-sharun` in `PATH`, `weston` and `xvfb-run` for the smoke
-gate (it runs a Wayland-only app on a headless Wayland compositor and an
-X11-only one on Xvfb) and `APPIMAGETOOL` pointing at the uruntime
-`appimagetool`. The build script runs `packaging/bin/fbr.ts`; Zod's
-`node_modules` must be installed first. Output lands in `<tap>/dist/`.
+`setup-fbr.sh` builds `packaging/bin/fbr` with the repository's Go version;
+when no matching `go` is on `PATH` it downloads the pinned toolchain through
+`packaging/scripts/install-go.sh`. `PACKAGE_VERSION` is the requested version
+and is required: the resolver only returns that version's artifact, and the
+build fails if the resolved version differs (CI always sets it from the
+dispatch or the cask pin). Requires an Arch Linux system — the builder image
+(`packaging/builder/Dockerfile`) is the supported one — plus Go 1.27.5 on
+`PATH` (or network access for the pinned download), the app's own tooling
+(`dpkg-deb`, `gpg`/`gpgv`), `quick-sharun` in `PATH`, `weston` and
+`xvfb-run` for the smoke gate (it runs a Wayland-only app on a headless
+Wayland compositor and an X11-only one on Xvfb) and `APPIMAGETOOL` pointing
+at the uruntime `appimagetool`. The shim runs the Go binary; output lands in
+`<tap>/dist/`.
 
 ## Dependency pinning
 
@@ -540,25 +582,26 @@ grouped rules in `renovate.json` for routine bumps:
 
 | Dependency | Declared in | Manager |
 | --- | --- | --- |
-| `zod`, `typescript`, `@types/bun` | `package.json` | npm (exact pins, no `^`) |
+| Go toolchain | `packaging/scripts/install-go.sh` (`GO_VERSION`; checksums beside it) | regex custom manager (`golang-version`) |
+| `zod`, `typescript`, `@types/bun` | `package.json` | npm (disabled during the rewrite; legacy TS stack) |
 | GitHub Actions | workflow `uses:` | github-actions (SHA re-pinned) |
 | `Homebrew/actions` | workflow `uses:` (SHA plus CalVer comment) | regex custom manager (the built-in manager truncates the four-part CalVer tag) |
 | Container images | workflow `container:`, including the nested matrix image, and the builder Dockerfile's `FROM` | docker (regex for the matrix) |
 | Builder image (`fbr-builder-base`) | `packaging/builder/pins.json` | pinned by the builder workflow's `pin` job, not Renovate |
-| Runner labels | `runs-on:`, and the labels the build matrix bakes in | github-runners (regex for the matrix) |
-| Bun version | `packageManager`, `bun-version:`, the builder Dockerfile | npm, regex custom managers |
+| Runner labels | `runs-on:`, and the labels the build matrix bakes in | github-runners (regex for `packaging/internal/ci/matrix.go`) |
+| Bun version | `packageManager`, `bun-version:` | pinned by hand during the rewrite (legacy TS tests until Phase 5) |
 | actionlint, pkgforge `appimagetool` | workflow (actionlint), builder Dockerfile (appimagetool) | regex custom managers |
 | `quick-sharun`, `get-debloated-pkgs` | `install-anylinux-tools.sh` | git-refs custom manager |
 
 The inputs baked into the builder image — the `pkgforge-dev/archlinux` base,
-the Bun runtime, pkgforge `appimagetool`, and the `Anylinux-AppImages` commit
-behind `quick-sharun`/`get-debloated-pkgs` — are one Renovate group
-(`builder image`), matched by the two files that trigger the rebuild (plus
-Bun, which is also pinned in `packageManager` and each workflow), so a tool
-added to either file joins the group without a rule change. A merge touching
-`packaging/builder/Dockerfile` or `install-anylinux-tools.sh` rebuilds and
-re-pins the image, so a grouped PR produces one rebuild and one digest
-instead of one per dependency. `groupSingleUpdates` keeps a lone member's
+the Go toolchain from `install-go.sh`, pkgforge `appimagetool`, and the
+`Anylinux-AppImages` commit behind `quick-sharun`/`get-debloated-pkgs` — are
+one Renovate group (`builder image`), matched by the files that trigger the
+rebuild (`packaging/builder/Dockerfile`, `packaging/scripts/install-anylinux-tools.sh`
+and `packaging/scripts/install-go.sh`), so a tool added to one joins the group
+without a rule change. A merge touching any of them rebuilds and re-pins the
+image, so a grouped PR produces one rebuild and one digest instead of one per
+dependency. `groupSingleUpdates` keeps a lone member's
 update on the same group branch, so a later update joins that open PR rather
 than opening a second one. A major version still gets its own
 `major-builder-image` PR (Renovate's `separateMajorMinor`), and vulnerability
@@ -569,13 +612,14 @@ triggers one rebuild: the workflow file is itself a path trigger.
 Casks are not Renovate's: versions and checksums are produced by this pipeline
 through `fbr cask`.
 
-No tool carries a local SHA-256 for Renovate to trip over: `actionlint` and
-pkgforge `appimagetool` are downloaded from a URL addressed by the version
-Renovate bumps, so a version PR needs no hand-edited pin — both trust whatever
-GitHub serves over HTTPS (pkgforge publishes only b3sum sidecars, served from
-the same release as the binary, so they would add no trust). `typescript`
-stays on the stable 6.x line, and `@types/bun` on the Bun release line that
-runtime is pinned to; both are `renovate.json` rules.
+No tool carries a local SHA-256 for Renovate to trip over except Go, whose
+pinned digests live beside `GO_VERSION` in `install-go.sh` and must be
+updated in the same PR: `actionlint` and pkgforge `appimagetool` are
+downloaded from a URL addressed by the version Renovate bumps, so a version PR
+needs no hand-edited pin — both trust whatever GitHub serves over HTTPS
+(pkgforge publishes only b3sum sidecars, served from the same release as the
+binary, so they would add no trust). The legacy TypeScript pins are disabled
+in `renovate.json` while the rewrite finishes.
 
 ## Production gate
 
@@ -617,20 +661,27 @@ change is on `main`; a dry run is the default.
 
 ## Tests and gates
 
-`bun test` runs the unit suite (Bun's runner over `node:test`; no test
-dependencies). The push/PR workflow also has a `runtime-dependencies` job that
-installs with `--production` and runs `packaging/scripts/check-tools.sh`:
-every descriptor, its CI projection, the JSON Schema command and every cask,
-without a build. The suite covers dpkg ordering, HTTP timeout/cap/atomic write,
-guards and metadata validation, descriptor validation, cask read/update/consistency, the gate table,
-updater neutralization, desktop rendering, run records, retry plans, the
-artifact parsers, the JSON-asset and Mozilla-signature paths, and the detached
-signature fixture. The signature tests need `gpg`/`gpgv` (the `gnupg` package).
+The Go suite runs with `go test ./...` (from `packaging/`) and lives beside
+the packages it covers as `*_test.go`. It covers the CLI contract, descriptors
+and schema, artifact resolution and verification, the build stages, casks,
+gates, reports, retry plans, releases and the `internal/ci` workflow logic.
+`gofmt -l .` and `go vet ./...` are part of the same gate. The push/PR
+workflow's `go-engine` job installs the pinned toolchain through
+`install-go.sh` and runs all three plus `go build ./cmd/fbr`.
 
-`bun run typecheck` runs `tsc --noEmit` (strict). `bun run style` runs
-`packaging/scripts/style.sh` on its own — `brew style` over the authored Ruby,
-shell and workflow files, explicitly excluding `node_modules` — the fast subset
-to run before every commit and push.
-`scripts/check-style.sh` runs the full local gate — shellcheck, typecheck,
-tests, cask check, brew style/audit, actionlint — the same set CI runs per PR
-and main push.
+`packaging/scripts/check-tools.sh` builds `packaging/bin/fbr` on demand and
+runs `fbr check --all`: every descriptor, its CI projection, the JSON Schema
+export and every cask, without a build. The legacy TypeScript suite stays in
+`packaging/tests/` during the rewrite and runs under `bun test` (Bun's runner
+over `node:test`; no test dependencies); it covers the remaining contract
+tests and workflow projections, and `bun run parity:go` compares the Go CLI
+against the TypeScript CLI on the parity fixtures. The signature tests need
+`gpg`/`gpgv` (the `gnupg` package).
+
+`bun run typecheck` runs `tsc --noEmit` (strict) over the legacy TypeScript.
+`bun run style` runs `packaging/scripts/style.sh` on its own — `brew style`
+over the authored Ruby, shell and workflow files, explicitly excluding
+`node_modules` — the fast subset to run before every commit and push.
+`scripts/check-style.sh` runs the full local gate — shellcheck, the legacy
+TypeScript checks, the Go gates when `go` is on `PATH`, `check-tools.sh`,
+brew style/audit and actionlint — the same set CI runs per PR and main push.

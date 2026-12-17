@@ -116,9 +116,9 @@ jobs:
         run: |
           # Every descriptor validates, its env/output projections for every
           # AppImage app, the JSON Schema command, and every cask against its
-          # app.json. No AppImage build.
+          # app.json. No AppImage build; the Go fbr binary is built on demand.
           cd "$(brew --repository "$TAP_REPO")"
-          bun run check:tools
+          packaging/scripts/check-tools.sh
 
       - name: Shellcheck packaging scripts
         env:
@@ -174,28 +174,10 @@ jobs:
 
       - run: brew test-bot --only-tap-syntax
 
-  # The build jobs install with --production. This job proves that dependency
-  # set is complete before a 60-minute build fails on a missing runtime module.
-  runtime-dependencies:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
-      - uses: ./.github/actions/setup-packaging
-      - name: Check the packaging tools with production dependencies only
-        run: packaging/scripts/check-tools.sh
-
-  # The Go packaging engine is built alongside the TypeScript stack during the
-  # rewrite. This job proves gofmt, go vet, go test and the build stay green
-  # before the binary replaces any workflow call. Go is pinned by version and
-  # checksum here; Phase 4 wires it into the builder image and Renovate.
+  # The Go packaging engine is the runtime the workflows call; the legacy
+  # TypeScript stack stays tested alongside it until Phase 5. This job proves
+  # gofmt, go vet, go test and the build stay green with the pinned toolchain
+  # from install-go.sh (version and checksums owned by Renovate).
   go-engine:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -206,17 +188,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Go
-        env:
-          GO_VERSION: "1.27.5"
-          GO_SHA256: "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
         run: |
-          toolchain="${RUNNER_TEMP}/go-${GO_VERSION}"
-          mkdir -p "${toolchain}"
-          archive="${RUNNER_TEMP}/go${GO_VERSION}.linux-amd64.tar.gz"
-          curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
-            -o "${archive}" "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz"
-          echo "${GO_SHA256}  ${archive}" | sha256sum -c -
-          tar -C "${toolchain}" -xzf "${archive}"
+          toolchain="${RUNNER_TEMP}/go-toolchain"
+          bash packaging/scripts/install-go.sh "${toolchain}"
           echo "${toolchain}/go/bin" >> "${GITHUB_PATH}"
       - name: Test the Go packaging engine
         run: |

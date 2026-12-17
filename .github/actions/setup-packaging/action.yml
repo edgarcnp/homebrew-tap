@@ -1,22 +1,23 @@
-name: Set up packaging dependencies
+name: Set up the packaging CLI
 
 description: >-
-  Install the tap's pinned Bun dependencies. The packaging CLI imports Zod, so
-  node_modules must exist before any `fbr` command runs.
+  Build the Go fbr binary for the tap and put it on PATH. Every later workflow
+  step calls fbr directly; FBR_REPO_ROOT points at the tap checkout so commands
+  work from a source/ working directory too.
 
 inputs:
   dir:
-    description: Directory containing package.json and bun.lock
+    description: Directory containing packaging/go.mod and the Go sources
     required: false
     default: "."
 
 runs:
   using: composite
   steps:
-    - name: Install packaging dependencies
+    - name: Build the packaging CLI
       shell: bash
       working-directory: ${{ inputs.dir }}
-      # Every caller of this action only runs fbr. Production mode proves the
-      # runtime packages are declared as dependencies, and keeps type-only
-      # packages out of the build container.
-      run: bun install --frozen-lockfile --ignore-scripts --production
+      run: |
+        bash packaging/scripts/setup-fbr.sh .
+        echo "FBR_REPO_ROOT=${PWD}" >> "${GITHUB_ENV}"
+        echo "${PWD}/packaging/bin" >> "${GITHUB_PATH}"

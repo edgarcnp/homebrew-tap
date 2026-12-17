@@ -40,7 +40,19 @@ then
   exit 2
 fi
 
-descriptor="$(bun packaging/bin/fbr.ts descriptor --app "${app}")"
+fbr="${FBR_BIN:-}"
+if [[ -z "${fbr}" ]]
+then
+  if command -v fbr >/dev/null 2>&1
+  then
+    fbr="fbr"
+  else
+    bash packaging/scripts/setup-fbr.sh .
+    fbr="packaging/bin/fbr"
+  fi
+fi
+
+descriptor="$("${fbr}" descriptor --app "${app}")"
 asset_prefix="$(jq -r '.assetPrefix' <<<"${descriptor}")"
 launcher_entry="$(jq -r '(.desktopId // .cask) + ".desktop"' <<<"${descriptor}")"
 # An app whose cask installs the payload's own entry (caskDesktopEntry) names it

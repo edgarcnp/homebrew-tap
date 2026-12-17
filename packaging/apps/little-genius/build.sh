@@ -1,11 +1,12 @@
 #!/bin/bash
 set -Eeuo pipefail
 
-# Thin shim: route to the Go pipeline when FBR_BIN names the binary; otherwise
-# run the legacy shell pipeline. Per-app configuration lives in app.json.
-if [[ -n "${FBR_BIN:-}" ]]
+# Thin shim: run the Go pipeline. Per-app configuration lives in app.json.
+repo_root="$(cd "$(dirname -- "${BASH_SOURCE[0]:-$0}")/../../.." && pwd)"
+fbr="${FBR_BIN:-${repo_root}/packaging/bin/fbr}"
+if [[ ! -x "${fbr}" ]]
 then
-  exec "${FBR_BIN}" build --app little-genius
+  echo "fbr binary not found at ${fbr}; run packaging/scripts/setup-fbr.sh" >&2
+  exit 1
 fi
-# shellcheck source=lib/shell/build-appimage.sh
-exec "$(cd "$(dirname -- "${BASH_SOURCE[0]:-$0}")/../../lib/shell" && pwd)/build-appimage.sh" little-genius
+exec "${fbr}" build --app little-genius

@@ -425,6 +425,10 @@ describe("build workflow contract", () => {
     path.join(REPO_ROOT, ".github", "workflows", "build.yml"),
     "utf8",
   );
+  const setup = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "actions", "setup-packaging", "action.yml"),
+    "utf8",
+  );
 
   // A workflow step's body: from `- name:` to the next less-indented line.
   function stepBody(name: string): string {
@@ -440,53 +444,52 @@ describe("build workflow contract", () => {
     return body.join("\n");
   }
 
-  it("reaches the tap checkout from the source working directory", () => {
-    // The resolve step changes into source/ to write upstream metadata there,
-    // so a bare tap/... resolves under source/ and dies as a missing module
-    // before the cask is read (the firefox dispatch did exactly that). Every
-    // tap reference is workspace-absolute instead.
+  it("builds the Go fbr binary once in the tap checkout", () => {
+    assert.match(setup, /bash packaging\/scripts\/setup-fbr\.sh \./);
+    assert.ok(setup.includes("FBR_REPO_ROOT=${PWD}"));
+    assert.ok(setup.includes('echo "${PWD}/packaging/bin" >> "${GITHUB_PATH}"'));
+    assert.ok(workflow.includes("uses: ./tap/.github/actions/setup-packaging"));
+    assert.doesNotMatch(workflow, /bun /);
+    assert.doesNotMatch(entry, /bun /);
+  });
+
+  it("keeps tap and source paths workspace-absolute in the resolve step", () => {
+    // The resolve step runs from the workspace root while the tap and source
+    // clones live in sibling directories; a relative tap/... would not resolve.
     const resolve = stepBody("Resolve the requested version and gate");
-    assert.match(resolve, /^\s*cd source$/m, "the resolve step no longer runs in source/");
+    assert.ok(resolve.includes('--tap "${GITHUB_WORKSPACE}/tap"'));
+    assert.ok(resolve.includes('--source-dir "${GITHUB_WORKSPACE}/source"'));
     const relative = resolve
       .replaceAll("${GITHUB_WORKSPACE}/tap", "")
+      .replaceAll("${GITHUB_WORKSPACE}/source", "")
       .split("\n")
-      .filter((line) => /(^|[\s"'(=])tap\//.test(line) || /\bgit -C tap\b/.test(line))
+      .filter((line) => /(^|[ \s"'(=])tap\//.test(line) || /\bgit -C tap\b/.test(line))
       .map((line) => line.trim());
-    assert.deepEqual(relative, [], `tap paths relative to source/: ${relative.join(" | ")}`);
+    assert.deepEqual(relative, [], "relative tap paths: " + relative.join(" | "));
   });
 
-  it("runs every resolve-step fbr call from the tap checkout", () => {
-    // The tap is the dispatched ref; the source/ clone is the app source and
-    // may lag it. Mixing the two put an older CLI (or none at all) in the
-    // detect job, so every fbr call in the step comes from the tap.
+  it("delegates detection and gating to fbr ci detect", () => {
     const resolve = stepBody("Resolve the requested version and gate");
-    const calls = resolve
-      .split("\n")
-      .filter((line) => line.includes("packaging/bin/fbr"))
-      .map((line) => line.trim());
-    assert.ok(calls.length >= 4, "the resolve step lost its fbr calls");
-    for (const line of calls) {
-      assert.ok(
-        line.includes("${GITHUB_WORKSPACE}/tap/packaging/bin/fbr"),
-        `fbr call outside the tap checkout: ${line}`,
-      );
-    }
+    assert.ok(resolve.includes('args=(detect --app "${APP_ID}"'));
+    assert.ok(resolve.includes('--requested-version "${REQUESTED_VERSION}"'));
+    assert.ok(resolve.includes("args+=(--force-build)"));
+    assert.ok(resolve.includes('fbr ci "${args[@]}" >> "${GITHUB_OUTPUT}"'));
+    assert.ok(workflow.includes("NOT_READY: ${{ needs.detect.outputs.not_ready }}"));
+    assert.ok(entry.includes("requested_version: ${{ inputs.requested_version }}"));
+    assert.ok(entry.includes("force_build: ${{ inputs.force_build }}"));
   });
 
-  it("resolves and gates the single requested version", () => {
-    assert.match(workflow, /--requested-version "\$\{requested\}"/);
-    assert.match(workflow, /"\$\{resolve_rc\}" -eq 8/);
-    assert.match(workflow, /gate_args=\(--app .* --requested-version "\$\{requested\}"\)/);
-    assert.match(workflow, /--artifact-version "\$\{version\}"/);
-    assert.match(workflow, /NOT_READY: \$\{\{ needs\.detect\.outputs\.not_ready \}\}/);
-    assert.match(entry, /requested_version: \$\{\{ inputs\.requested_version \}\}/);
+  it("runs the build shim through the Go binary from the tap checkout", () => {
+    const build = stepBody("Build AppImage");
+    assert.ok(build.includes("FBR_BIN: ${{ github.workspace }}/tap/packaging/bin/fbr"));
+    assert.ok(build.includes("FBR_FAILURE_OUT: ${{ github.workspace }}/report-code.json"));
   });
 
   it("authenticates the build job's resolver", () => {
     // The build step resolves the payload again. Without a token the release
     // list shares the runner IP's rate limit and 403s (issue #168); the
     // pipeline drops it after resolve, so upstream code never inherits it.
-    assert.match(stepBody("Build AppImage"), /GH_TOKEN: \$\{\{ github\.token \}\}/);
+    assert.ok(stepBody("Build AppImage").includes("GH_TOKEN: ${{ github.token }}"));
   });
 });
 

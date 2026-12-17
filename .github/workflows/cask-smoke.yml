@@ -40,20 +40,15 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
-
       - name: Install all casks and verify declared binaries, fonts and one desktop entry
         env:
           TAP_REPO: ${{ github.repository }}
         run: |
           tap_dir="$(brew --repository "$TAP_REPO")"
           cd "$tap_dir"
-          # fbr imports Zod, so the pinned dependency has to exist before the
-          # first descriptor read.
-          bun install --frozen-lockfile --ignore-scripts --production
+          bash packaging/scripts/setup-fbr.sh .
+          export PATH="$tap_dir/packaging/bin:$PATH"
+          export FBR_REPO_ROOT="$tap_dir"
           # Homebrew loads casks by name only: a path or a Ruby source file is
           # refused, and a bare token would resolve against homebrew/cask
           # first, so every lookup here names this tap as well.
@@ -62,13 +57,13 @@ jobs:
           tap="${owner}/${repo#homebrew-}"
           # Iterate descriptors rather than cask filenames: the descriptor is
           # the source of truth, and its cask token (== app id) names the file.
-          for app in $(bun packaging/bin/fbr.ts list-apps); do
-            name="$(bun packaging/bin/fbr.ts descriptor --app "$app" --field cask)"
+          for app in $(fbr list-apps); do
+            name="$(fbr descriptor --app "$app" --field cask)"
             cask="${tap}/${name}"
             # Casks with a placeholder sha256 can't be installed until their
             # first release is published; skip them unless the asset exists.
             # The cask is read through the shared parser rather than grep.
-            cask_json="$(bun packaging/bin/fbr.ts cask --action read --app "$app")"
+            cask_json="$(fbr cask --action read --app "$app")"
             if [[ "$(jq -r '.kind' <<<"$cask_json")" = "font" ]]; then
               # A font cask installs archive entries with `font` stanzas: no
               # AppImage to smoke-test, no PATH binary and no desktop entry. The
@@ -77,7 +72,7 @@ jobs:
               # there is nothing to find.
               brew install --cask "$cask"
               fonts_dir="${HOMEBREW_XDG_DATA_HOME:-$HOME/.local/share}/fonts"
-              for file in $(bun packaging/bin/fbr.ts descriptor --app "$app" --field payload.files | jq -r '.[]'); do
+              for file in $(fbr descriptor --app "$app" --field payload.files | jq -r '.[]'); do
                 test -f "${fonts_dir}/${file}"
               done
               continue

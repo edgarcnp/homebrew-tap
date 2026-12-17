@@ -51,7 +51,7 @@ jobs:
       app_cask: ${{ steps.app.outputs.cask }}
       asset_prefix: ${{ steps.app.outputs.asset_prefix }}
       tag_prefix: ${{ steps.app.outputs.tag_prefix }}
-      builder_image: ${{ steps.builder.outputs.builder_image }}
+      builder_image: ${{ steps.matrix.outputs.builder_image }}
       architectures: ${{ steps.app.outputs.architectures }}
       build_matrix: ${{ steps.matrix.outputs.matrix }}
       version: ${{ steps.resolve.outputs.version }}
@@ -74,9 +74,6 @@ jobs:
         with:
           path: tap
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
       - uses: ./tap/.github/actions/setup-packaging
         with:
           dir: tap
@@ -86,56 +83,29 @@ jobs:
           APP: ${{ inputs.app }}
         run: |
           # descriptor-env emits the pipeline's variables: uppercase to
-          # $GITHUB_ENV, lowercase to $GITHUB_OUTPUT (which cannot read env).
-          bun tap/packaging/bin/fbr.ts descriptor-env --app "${APP}" \
+          # GITHUB_ENV, lowercase to GITHUB_OUTPUT (which cannot read env).
+          fbr descriptor-env --app "${APP}" \
             --failure-out "${GITHUB_WORKSPACE}/report-code.json" >> "${GITHUB_ENV}"
-          bun tap/packaging/bin/fbr.ts descriptor-env --app "${APP}" --format output \
+          fbr descriptor-env --app "${APP}" --format output \
             --failure-out "${GITHUB_WORKSPACE}/report-code.json" >> "${GITHUB_OUTPUT}"
-      - name: Select the builder image
-        id: builder
-        run: |
-          # The pin lives in packaging/builder/pins.json, kept in step by the
-          # builder workflow's pin job; the build job's container reads this
-          # output. A malformed file is a config error, not a retry.
-          image="$(jq -r '.image' tap/packaging/builder/pins.json 2>/dev/null || true)"
-          if [[ ! "${image}" =~ ^ghcr\.io/edgarcnp/fbr-builder-base:[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+@sha256:[0-9a-f]{64}$ ]]
-          then
-            echo "::error::pins.json has no usable builder image ref" >&2
-            printf '{"code":"DESCRIPTOR_INVALID","message":"builder image pins are missing or malformed"}\n' > "${GITHUB_WORKSPACE}/report-code.json"
-            exit 1
-          fi
-          echo "builder_image=${image}" >> "${GITHUB_OUTPUT}"
-      - name: Plan the build matrix
+      - name: Plan the builder and build matrix
         id: matrix
+        env:
+          APP: ${{ inputs.app }}
         run: |
-          # The pinned builder image is amd64-only; an app that declares
-          # arm64 must fail here instead of starting a container that cannot
-          # run, until a multi-arch builder image exists.
-          if jq -e 'index("arm64")' <<<"${APP_ARCHITECTURES}" >/dev/null; then
-            echo "::error::${APP_ID} declares arm64, but the builder image is amd64-only" >&2
-            printf '{"code":"DESCRIPTOR_INVALID","message":"descriptor declares arm64 but the builder image is amd64-only"}\n' > "${GITHUB_WORKSPACE}/report-code.json"
-            exit 1
-          fi
-          # Single-arch apps build one AppImage, dual-arch both; the matrix
-          # comes from the descriptor, so no workflow edit is needed.
-          matrix="$(jq -c '{include: [.[] | select(. == "amd64" or . == "arm64") | if . == "amd64" then {architecture: ., runner: "ubuntu-latest", appimage_arch: "x86_64"} else {architecture: ., runner: "ubuntu-26.04-arm", appimage_arch: "aarch64"} end]}' <<<"${APP_ARCHITECTURES}")"
-          [ "$(jq '.include | length' <<<"${matrix}")" -gt 0 ] || {
-            echo "::error::no supported architectures in ${APP_ARCHITECTURES}" >&2
-            printf '{"code":"DESCRIPTOR_INVALID","message":"descriptor declares no supported architectures"}\n' > "${GITHUB_WORKSPACE}/report-code.json"
-            exit 1
-          }
-          echo "matrix=${matrix}" >> "${GITHUB_OUTPUT}"
+          # The pinned builder image is amd64-only; an app that declares arm64
+          # fails here instead of starting a container that cannot run, until a
+          # multi-arch builder image exists. The matrix comes from the descriptor,
+          # so no workflow edit is needed.
+          fbr ci matrix --app "${APP}" \
+            --failure-out "${GITHUB_WORKSPACE}/report-code.json" >> "${GITHUB_OUTPUT}"
       - name: Select source repository
         id: source
         run: |
           # Build from the upstream repository when it is reachable; otherwise
           # fall back to this owner's fork of it.
-          upstream="${SOURCE_REPO}"
-          if git ls-remote --exit-code "https://github.com/${upstream}.git" HEAD >/dev/null 2>&1; then
-            echo "repo=${upstream}" >> "${GITHUB_OUTPUT}"
-          else
-            echo "repo=${SOURCE_OWNER}/${upstream#*/}" >> "${GITHUB_OUTPUT}"
-          fi
+          fbr ci source --source-repo "${SOURCE_REPO}" \
+            --source-owner "${SOURCE_OWNER}" >> "${GITHUB_OUTPUT}"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.source.outputs.repo }}
@@ -149,160 +119,18 @@ jobs:
           FORCE_BUILD: ${{ inputs.force_build }}
         run: |
           # A Mozilla release tarball is verified with gpgv against a pinned key.
-          if [[ "$(bun "${GITHUB_WORKSPACE}/tap/packaging/bin/fbr.ts" descriptor --app "${APP_ID}" --field artifact.kind)" == "mozilla-release" ]]; then
+          if [[ "$(fbr descriptor --app "${APP_ID}" --field artifact.kind)" == "mozilla-release" ]]; then
             sudo apt-get update
             sudo apt-get install -y gnupg
           fi
-          cd source
-
-          # The API dispatches the version its watch decided to build. A manual
-          # run with no requested version rebuilds the version the cask pins;
-          # there is no second version source.
-          cask_json="$(bun "${GITHUB_WORKSPACE}/tap/packaging/bin/fbr.ts" cask --action read --app "${APP_ID}" --tap "${GITHUB_WORKSPACE}/tap")"
-          cask_version="$(jq -r '.version' <<<"${cask_json}")"
-          requested="${REQUESTED_VERSION:-${cask_version}}"
-          [ -n "${requested}" ] || { echo "::error::no requested version and no cask pin" >&2; exit 1; }
-
-          version=""
-          not_ready=false
-          upstream_sha256_amd64=""
-          upstream_sha256_arm64=""
-          upstream_url_amd64=""
-          upstream_url_arm64=""
-          while IFS= read -r arch; do
-            [ -n "${arch}" ] || continue
-            file="upstream/metadata-${arch}.json"
-            resolve_rc=0
-            # --failure-out: fbr classifies its own failure (a transient upstream
-            # outage, a guard violation, a checksum mismatch, a republish race)
-            # and writes the fragment, so this loop never has to guess from an
-            # exit code.
-            bun "${GITHUB_WORKSPACE}/tap/packaging/bin/fbr.ts" resolve \
-              --app "${APP_ID}" --arch "${arch}" \
-              --requested-version "${requested}" --metadata-only \
-              --output-dir upstream --metadata "${file}" \
-              --failure-out "${GITHUB_WORKSPACE}/report-code.json" || resolve_rc=$?
-            if [ "${resolve_rc}" -eq 8 ]; then
-              # Typed not-ready: the vendor has not published this version yet.
-              # Never build another one; the gate writes the skipped record.
-              not_ready=true
-              break
-            elif [ "${resolve_rc}" -eq 2 ]; then
-              # A usage error is our own bug: classify it so it is never retried.
-              printf '{"code":"USAGE","message":"fbr resolve rejected its inputs"}\n' > "${GITHUB_WORKSPACE}/report-code.json"
-              exit 2
-            elif [ "${resolve_rc}" -ne 0 ]; then
-              # 3-7 came back with a fragment already written; anything else has
-              # no classification, and the caller's bounded budget covers it.
-              exit "${resolve_rc}"
-            fi
-            arch_version="$(jq -r '.version' "${file}")"
-            if [ "${arch_version}" != "${requested}" ]; then
-              echo "resolved ${arch_version} != requested ${requested}" >&2
-              printf '{"code":"UPSTREAM_CONFLICT","message":"resolved version does not match the requested version"}\n' > "${GITHUB_WORKSPACE}/report-code.json"
-              exit 1
-            fi
-            if [ -z "${version}" ]; then
-              version="${arch_version}"
-            elif [ "${version}" != "${arch_version}" ]; then
-              echo "upstream version mismatch: ${version} vs ${arch_version} (${arch})" >&2
-              printf '{"code":"UPSTREAM_CONFLICT","message":"upstream serves a different version per architecture"}\n' > "${GITHUB_WORKSPACE}/report-code.json"
-              exit 1
-            fi
-            sha="$(jq -r '.sha256' "${file}")"
-            url="$(jq -r '.repository + "/" + .repositoryPath' "${file}")"
-            case "${arch}" in
-              amd64)
-                upstream_sha256_amd64="${sha}"
-                upstream_url_amd64="${url}"
-                ;;
-              arm64)
-                upstream_sha256_arm64="${sha}"
-                upstream_url_arm64="${url}"
-                ;;
-              *)
-                echo "unsupported architecture: ${arch}" >&2
-                printf '{"code":"DESCRIPTOR_INVALID","message":"descriptor declares an unsupported architecture"}\n' > "${GITHUB_WORKSPACE}/report-code.json"
-                exit 1
-                ;;
-            esac
-          done < <(jq -r '.[]' <<<"${APP_ARCHITECTURES}")
-
-          if [ "${not_ready}" = "true" ]; then
-            version=""
+          args=(detect --app "${APP_ID}" --tap "${GITHUB_WORKSPACE}/tap" \
+            --source-dir "${GITHUB_WORKSPACE}/source" \
+            --requested-version "${REQUESTED_VERSION}" \
+            --failure-out "${GITHUB_WORKSPACE}/report-code.json")
+          if [[ "${FORCE_BUILD}" == "true" ]]; then
+            args+=(--force-build)
           fi
-          if [ -n "${version}" ]; then
-            # Tags and asset names are single path segments. '+' is legal in a
-            # git ref and the toolchain allows it; '~' is not representable in
-            # a ref, and whitespace/separators are never valid. A version this
-            # guard rejects is permanent, not retryable.
-            if [[ ! "${version}" =~ ^[0-9A-Za-z.+-]+$ ]]
-            then
-              echo "::error::requested version is not tag-safe: ${version}" >&2
-              printf '{"code":"GUARD_VIOLATION","message":"requested version is not tag-safe"}\n' > "${GITHUB_WORKSPACE}/report-code.json"
-              exit 1
-            fi
-          fi
-
-          # The tap's own release for this version (not the vendor's artifact).
-          # Distinguish "no such release" (404) from a failed lookup: reading a
-          # transient gh/API error as absence would rebuild an already
-          # published version, and the publish job's cleanup would then delete
-          # that release.
-          release_exists=false
-          if [ -n "${version}" ]; then
-            release_status="$(gh api --include \
-              "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_PREFIX}${version}" 2>/dev/null \
-              | head -n 1 || true)"
-            case "${release_status}" in
-              *" 200 "*)
-                release_exists=true
-                ;;
-              *" 404 "*)
-                ;;
-              *)
-                echo "::error::could not determine whether release ${TAG_PREFIX}${version} exists" >&2
-                printf '{"code":"UPSTREAM_UNAVAILABLE","message":"could not determine whether release %s%s exists"}\n' \
-                  "${TAG_PREFIX}" "${version}" > "${GITHUB_WORKSPACE}/report-code.json"
-                exit 1
-                ;;
-            esac
-          fi
-
-          if [[ "${release_exists}" = "true" && -n "${version}" && "${cask_version}" != "${version}" ]]; then
-            # A queued duplicate run may have been queued against a stale
-            # branch; re-read the cask from origin/main before deciding.
-            if git -C "${GITHUB_WORKSPACE}/tap" fetch --quiet origin main; then
-              git -C "${GITHUB_WORKSPACE}/tap" reset --hard --quiet FETCH_HEAD
-              cask_version="$(bun "${GITHUB_WORKSPACE}/tap/packaging/bin/fbr.ts" cask --action read --app "${APP_ID}" --tap "${GITHUB_WORKSPACE}/tap" | jq -r '.version')"
-            fi
-          fi
-
-          {
-            echo "upstream_sha256_amd64=${upstream_sha256_amd64}"
-            echo "upstream_sha256_arm64=${upstream_sha256_arm64}"
-            echo "upstream_url_amd64=${upstream_url_amd64}"
-            echo "upstream_url_arm64=${upstream_url_arm64}"
-            echo "version=${version}"
-            echo "requested_version=${requested}"
-          } >> "${GITHUB_OUTPUT}"
-
-          # The gate decision is a unit-tested pure function; the rest of this
-          # step gathers its inputs (cask pin, release existence). A not-ready
-          # resolve omits --artifact-version and the gate answers skipped.
-          gate_args=(--app "${APP_ID}" --tap "${GITHUB_WORKSPACE}/tap" --requested-version "${requested}")
-          if [[ -n "${version}" ]]; then
-            gate_args+=(--artifact-version "${version}")
-          fi
-          if [[ "${release_exists}" = "true" ]]; then
-            gate_args+=(--release-exists)
-          fi
-          # A smoke run rebuilds the pinned version even though the release
-          # already exists; publishing is disabled by the caller.
-          if [[ "${FORCE_BUILD}" = "true" ]]; then
-            gate_args+=(--force)
-          fi
-          bun "${GITHUB_WORKSPACE}/tap/packaging/bin/fbr.ts" gate "${gate_args[@]}" | tee -a "${GITHUB_OUTPUT}"
+          fbr ci "${args[@]}" >> "${GITHUB_OUTPUT}"
 
       # A step above classified its own failure in report-code.json; publish it
       # so the report job can prefer the precise verdict over the stage fallback.
@@ -314,9 +142,9 @@ jobs:
         with:
           name: report-code-${{ inputs.app }}-detect
           path: report-code.json
-          # `error`, not `ignore`: the step's outcome is what tells the report
-          # job whether a fragment was uploaded at all, and `ignore` reports
-          # success for a failure site that wrote none.
+          # error, not ignore: the step's outcome is what tells the report job
+          # whether a fragment was uploaded at all, and ignore reports success
+          # for a failure site that wrote none.
           if-no-files-found: error
           retention-days: 7
           overwrite: true
@@ -354,7 +182,7 @@ jobs:
           APP: ${{ inputs.app }}
         run: |
           # The tap is the source of truth for the build flags.
-          bun "${GITHUB_WORKSPACE}/tap/packaging/bin/fbr.ts" descriptor-env --app "${APP}" \
+          fbr descriptor-env --app "${APP}" \
             --failure-out "${GITHUB_WORKSPACE}/report-code.json" >> "${GITHUB_ENV}"
       - name: Upgrade the container
         run: |
@@ -408,6 +236,9 @@ jobs:
           # brew owns updates: UPINFO="" keeps an update-info section out of the
           # artifact (quick-sharun would otherwise guess one from the repo).
           UPINFO: ""
+          # The shims and scripts inside the build route to the Go binary built
+          # from the tap checkout, even though the build command runs in source/.
+          FBR_BIN: ${{ github.workspace }}/tap/packaging/bin/fbr
           # Scripts running inside this step classify themselves through the CLI
           # (--failure-out); only a failure nobody claimed gets BUILD_FAILED.
           FBR_FAILURE_OUT: ${{ github.workspace }}/report-code.json
@@ -476,9 +307,6 @@ jobs:
         with:
           path: tap
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
       - uses: ./tap/.github/actions/setup-packaging
         with:
           dir: tap
@@ -501,7 +329,7 @@ jobs:
           if [ -n "${UPSTREAM_SHA_ARM64}" ]; then
             upstream_args+=(--upstream "arm64=${UPSTREAM_SHA_ARM64}=${UPSTREAM_URL_ARM64}")
           fi
-          bun tap/packaging/bin/fbr.ts release-notes \
+          fbr release-notes \
             --app "${APP_ID}" \
             --asset-dir assets \
             "${upstream_args[@]}" \
@@ -541,14 +369,14 @@ jobs:
           TAG_PREFIX: ${{ needs.detect.outputs.tag_prefix }}
         run: |
           # release-prune picks the stale versions by dpkg ordering (never
-          # `sort -V`, which disagrees) and prints them oldest first, or nothing
+          # sort -V, which disagrees) and prints them oldest first, or nothing
           # when all are within the window. A failing gh call or unparseable tag
           # fails the step instead of pruning a short list.
           tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName \
             --jq '.[].tagName')"
           mapfile -t tag_list <<< "${tags}"
 
-          stale="$(bun tap/packaging/bin/fbr.ts release-prune \
+          stale="$(fbr release-prune \
             --prefix "${TAG_PREFIX}" --keep 3 "${tag_list[@]}")"
           if [ -z "${stale}" ]; then
             echo "retaining all releases; nothing stale"
@@ -573,24 +401,31 @@ jobs:
           PACKAGE_VERSION: ${{ needs.detect.outputs.version }}
         run: |
           TAG="${TAG_PREFIX}${PACKAGE_VERSION}"
-          REF="repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
-          if [ ! -f "${RUNNER_TEMP}/release-created" ]; then
-            # Never touch a release or tag this run did not create: an earlier
-            # published release must survive a failed rebuild.
-            echo "this run did not create release ${TAG}; leaving any existing release and tag alone"
-            exit 0
+          args=(--tag "$TAG")
+          if [[ -f "${RUNNER_TEMP}/release-created" ]]; then
+            args+=(--release-created)
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              args+=(--release-exists)
+            fi
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              args+=(--tag-exists)
+            fi
           fi
-          # This run created the release; a failure after create leaves it
-          # half-published, so remove it and its tag. If it is already gone,
-          # remove a leftover tag ref so the next create is not blocked.
-          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            gh release delete "${TAG}" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag
-            exit 0
-          fi
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
-            echo "removing tag ${TAG}, which has no release"
-            gh api --method DELETE "${REF}"
-          fi
+          action="$(fbr ci publish-rollback "${args[@]}")"
+          case "${action}" in
+            none)
+              ;;
+            delete-release)
+              gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+              ;;
+            delete-tag)
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"
+              ;;
+            *)
+              echo "::error::unknown publish rollback action: ${action}" >&2
+              exit 1
+              ;;
+          esac
 
   # Covers both gate outcomes: a fresh build (after publish) and a cask-only
   # repair (publish skipped). always() runs it when publish was skipped; the
@@ -612,9 +447,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
       - uses: ./.github/actions/setup-packaging
       - name: Pin cask to published release
         uses: ./.github/actions/update-cask
@@ -647,9 +479,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
       - uses: ./.github/actions/setup-packaging
       # Failure sites that classified themselves upload report-code.json under a
       # per-job name. continue-on-error covers the normal case: nothing to
@@ -661,36 +490,6 @@ jobs:
           pattern: report-code-${{ inputs.app }}-*
           path: report-codes
         continue-on-error: true
-      # continue-on-error hides a failed download from the API, and a fragment
-      # that goes missing turns a site's terminal verdict into this job's
-      # UNCLASSIFIED fallback. Report what landed, and flag the cases that would
-      # otherwise pass in silence: a verdict the detect job uploaded, and a
-      # build job that failed with nothing to read at all.
-      - name: Inspect the failure codes
-        env:
-          DOWNLOAD_OUTCOME: ${{ steps.failure_codes.outcome }}
-          DETECT_FAILURE_CODE: ${{ needs.detect.outputs.failure_code_uploaded }}
-          BUILD_RESULT: ${{ needs.build.result }}
-        run: |
-          landed=0
-          if [[ -d report-codes ]]
-          then
-            while IFS= read -r file
-            do
-              echo "${file}"
-              landed=$((landed + 1))
-            done < <(find report-codes -type f)
-          fi
-          echo "failure-code download outcome: ${DOWNLOAD_OUTCOME}; files found: ${landed}"
-          if [[ "${DETECT_FAILURE_CODE}" == "success" && "${landed}" -eq 0 ]]
-          then
-            echo "::error::the detect job uploaded a failure code, but none arrived: this record falls back to its stage heuristic" >&2
-          elif [[ "${BUILD_RESULT}" == "failure" && "${landed}" -eq 0 ]]
-          then
-            # The build step writes a fragment whenever its command fails, so a
-            # build job that failed with nothing to read lost it in transit.
-            echo "::error::the build job failed, but no failure code arrived: this record falls back to its stage heuristic" >&2
-          fi
       - name: Write the run record
         id: write_report
         env:
@@ -709,117 +508,31 @@ jobs:
           REQUEST_ID: ${{ inputs.request_id }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
+          DOWNLOAD_OUTCOME: ${{ steps.failure_codes.outcome }}
+          DETECT_FAILURE_CODE: ${{ needs.detect.outputs.failure_code_uploaded }}
         run: |
           # The step carries the API's correlation id; never trace it.
           set +x
-          # The first unsuccessful job in pipeline order names the stage; a
-          # cancelled job counts too, so a partially cancelled run still
-          # answers instead of leaving the API to guess from silence.
-          job_stage=""
-          job_result=""
-          for pair in "detect:${DETECT_RESULT}" "build:${BUILD_RESULT}" \
-                     "publish:${PUBLISH_RESULT}" "pin-cask:${PIN_CASK_RESULT}"; do
-            result="${pair#*:}"
-            if [[ "${result}" == "failure" || "${result}" == "cancelled" ]]; then
-              job_stage="${pair%%:*}"
-              job_result="${result}"
-              break
-            fi
-          done
-
-          # detect may have failed before loading the descriptor.
-          app="${APP_ID:-${REQUESTED_APP}}"
-
-          # Prefer the verdict the failing site wrote for itself over the stage
-          # fallback: code, message, the stage it knows it failed in, and any
-          # transport-level evidence.
-          #
-          # The artifact action decides the extraction depth — one directory per
-          # artifact, or flat when the download merges them — so find either
-          # rather than assuming one, and sort so parallel failures (a two-arch
-          # build that lost both races) resolve deterministically.
-          mapfile -t fragments < <(find report-codes -type f -name report-code.json 2>/dev/null | sort)
-          fragment_code=""
-          fragment_message=""
-          fragment_stage=""
-          fragment_evidence=()
-          if (( ${#fragments[@]} > 0 )); then
-            fragment_code="$(jq -r '.code // empty' "${fragments[0]}" 2>/dev/null || true)"
-            fragment_message="$(jq -r '.message // empty' "${fragments[0]}" 2>/dev/null || true)"
-            fragment_stage="$(jq -r '.stage // empty' "${fragments[0]}" 2>/dev/null || true)"
-            while IFS= read -r pair; do
-              [ -n "${pair}" ] && fragment_evidence+=(--evidence "${pair}")
-            done < <(jq -r '.evidence // {} | to_entries[] | "\(.key)=\(.value)"' \
-              "${fragments[0]}" 2>/dev/null || true)
+          args=(report --requested-app "${REQUESTED_APP}" --app "${APP_ID}" \
+            --detect-result "${DETECT_RESULT}" --build-result "${BUILD_RESULT}" \
+            --publish-result "${PUBLISH_RESULT}" --pin-cask-result "${PIN_CASK_RESULT}" \
+            --reason "${REASON}" --resolved-version "${RESOLVED_VERSION}" \
+            --cask-version "${CASK_VERSION}" --request-id "${REQUEST_ID}" \
+            --run-id "${RUN_ID}" --run-attempt "${RUN_ATTEMPT}" \
+            --fragments-dir report-codes --download-outcome "${DOWNLOAD_OUTCOME}" \
+            --detect-failure-code "${DETECT_FAILURE_CODE}" \
+            --output "${RUNNER_TEMP}/run-report.json" \
+            --public-output "${RUNNER_TEMP}/run-report-public.json")
+          if [[ "${SKIPPED}" == "true" ]]; then
+            args+=(--skipped)
           fi
-
-          stage=""
-          code=""
-          skip_reason=""
-          if [[ -n "${job_stage}" ]]; then
-            phase="failed"
-            stage="${fragment_stage:-${job_stage}}"
-            if [[ -n "${fragment_code}" ]]; then
-              code="${fragment_code}"
-              message="${fragment_message:-${job_stage} job ${job_result}; see the run log}"
-            else
-              # No classified site: publish and pin failures are still precise
-              # at job granularity, and everything else is UNCLASSIFIED, which
-              # the retry workflow re-runs within its attempt cap rather than
-              # being dropped.
-              case "${job_stage}" in
-                publish) code="PUBLISH_FAILED" ;;
-                pin-cask) code="PIN_CASK_FAILED" ;;
-                *) code="UNCLASSIFIED" ;;
-              esac
-              message="${job_stage} job ${job_result}; see the run log"
-            fi
-          elif [[ "${SKIPPED}" == "true" ]]; then
-            phase="skipped"
-            stage="detect"
-            message="${REASON:-already at upstream}"
-            # The typed reason is what the API waits on; the message stays the
-            # human-readable explanation.
-            if [[ "${NOT_READY}" == "true" ]]; then
-              skip_reason="not-ready"
-            fi
-          elif [[ "${REPAIR_CASK}" == "true" ]]; then
-            # A cask-only repair is a success: the pin is the API's truth.
-            phase="succeeded"
-            stage="pin-cask"
-            message="${REASON:-cask pin caught up to the published release}"
-          else
-            phase="succeeded"
-            stage="publish"
-            message="${REASON:-run completed}"
+          if [[ "${REPAIR_CASK}" == "true" ]]; then
+            args+=(--repair-cask)
           fi
-
-          args=(
-            report
-            --app "${app}"
-            --phase "${phase}"
-            --stage "${stage}"
-            --message "${message}"
-            --run-id "${RUN_ID}"
-            --run-attempt "${RUN_ATTEMPT}"
-            --request-id "${REQUEST_ID}"
-            --resolved-version "${RESOLVED_VERSION}"
-            --cask-version "${CASK_VERSION}"
-            --public-output "${RUNNER_TEMP}/run-report-public.json"
-            --output "${RUNNER_TEMP}/run-report.json"
-          )
-          if [[ -n "${code}" ]]; then
-            args+=(--code "${code}")
+          if [[ "${NOT_READY}" == "true" ]]; then
+            args+=(--not-ready)
           fi
-          if [[ -n "${skip_reason}" ]]; then
-            args+=(--reason "${skip_reason}")
-          fi
-          # Only a classified failure carries evidence; the CLI rejects it on
-          # any other phase.
-          if [[ -n "${code}" && ${#fragment_evidence[@]} -gt 0 ]]; then
-            args+=("${fragment_evidence[@]}")
-          fi
-          bun packaging/bin/fbr.ts "${args[@]}"
+          fbr ci "${args[@]}"
       - name: Upload the run record
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

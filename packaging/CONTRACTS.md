@@ -47,6 +47,8 @@ Invocation: `fbr <command> [flags]`.
 | `arch` | `--arch` | Map `amd64\|x86_64` to `amd64` and `arm64\|aarch64` to `arm64`; print `<deb-arch> <appimage-arch>` (e.g. `amd64 x86_64`, `arm64 aarch64`). |
 | `version-compare` | [`--sort`] versions... | Without `--sort` compare exactly two Debian versions and print `-1`, `0` or `1`; with `--sort` print all arguments in ascending dpkg order, one per line. |
 | `build` | `--app` [`--repo`] [`--failure-out`] | Run the Go build pipeline for one AppImage app: resolve, extract, stage, neutralize, render desktop, install icon, pack/finalize/desktop gate/smoke gate. Classified failures write the fragment to `--failure-out` (or `FBR_FAILURE_OUT` when the flag is absent); typed not-ready exits 8 with no fragment. |
+| `ci` | `plan-apps --requested NAME|all`, `matrix --app`, `source --source-repo --source-owner`, `detect --app [--tap] [--source-dir] [--requested-version] [--force-build] [--repository]`, `report --requested-app [--app] --run-id --run-attempt --output ...`, `publish-rollback --tag [--release-created] [--release-exists] [--tag-exists]` | Workflow-facing logic moved out of YAML: plan the build app list, select the pinned builder image and matrix, choose the source repository, resolve/gate across architectures, merge failure fragments into the run record, and decide publish rollback. Outputs `GITHUB_OUTPUT` lines except `publish-rollback` (prints the action; message on stderr). |
+| `check` | `--all` [`--repo`] | Validate every descriptor, exercise the AppImage CI projection, export the JSON Schema and check every cask against its descriptor. Prints `checked <app>`; warnings on stderr; problems exit 1. |
 
 ### Domain invariants (not just CLI details)
 
@@ -67,8 +69,8 @@ Invocation: `fbr <command> [flags]`.
 | Exit | Meaning | Fragment on `--failure-out`? |
 | --- | --- | --- |
 | 0 | success | no |
-| 1 | generic failure, or `DESCRIPTOR_INVALID` | only for `DescriptorError` |
-| 2 | usage error (parse/validation/caller bug) | no |
+| 1 | generic failure, or `DESCRIPTOR_INVALID` | only for `DescriptorError` / classified `ci.Failure` |
+| 2 | usage error (parse/validation/caller bug) | no, except `ci detect` maps a resolver usage error to a `USAGE` fragment |
 | 3 | `UPSTREAM_UNAVAILABLE` | yes |
 | 4 | `GUARD_VIOLATION` | yes |
 | 5 | `CHECKSUM_MISMATCH` | yes |
@@ -82,10 +84,10 @@ fallback.
 
 ### Failure-code table
 
-The single policy table (currently `packaging/lib/pipeline/report.ts`) is
-copied onto each record by `report`: code, `class`, `retryable`, and
-`retry_after_seconds` (null unless set). The API ignores these CI verdict
-fields; `retry-plan` reads them.
+The single policy table (`packaging/internal/report`; `packaging/lib/pipeline/report.ts`
+mirrors it during the rewrite) is copied onto each record by `report`: code,
+`class`, `retryable`, and `retry_after_seconds` (null unless set). The API
+ignores these CI verdict fields; `retry-plan` reads them.
 
 | Code | Class | Retryable | `@retry_after_seconds` |
 | --- | --- | --- | --- |
@@ -201,12 +203,13 @@ exception. Golden fixture: `packaging/testdata/contract/failure-fragment.json`
 Entry points and shell stage contract currently in
 `packaging/lib/shell/`:
 
-- Manual/local: `packaging/apps/<app>/build.sh` (shim) executes
-  `"$FBR_BIN" build --app <app-id>` when `FBR_BIN` is set; otherwise it
-  keeps the legacy shell pipeline `packaging/lib/shell/build-appimage.sh
-  <app-id>`. Descriptor `sourceDir` is `packaging/apps/<app>` and
-  `buildCommand` is `./build.sh`. CI runs `bash -c "$BUILD_COMMAND"`
-  from `sourceDir`.
+- Manual/local: `packaging/apps/<app>/build.sh` (shim) executes the Go
+  binary `${FBR_BIN:-<tap>/packaging/bin/fbr} build --app <app-id>` and
+  fails clearly when that binary is missing; the legacy shell pipeline
+  `packaging/lib/shell/build-appimage.sh <app-id>` stays directly runnable
+  until Phase 5. Build the binary with `packaging/scripts/setup-fbr.sh`.
+  Descriptor `sourceDir` is `packaging/apps/<app>` and `buildCommand` is
+  `./build.sh`. CI runs `bash -c "$BUILD_COMMAND"` from `sourceDir`.
 - Go pipeline command: `fbr build --app <app-id> [--repo <root>]
   [--failure-out <path>]`. It runs the same stage order as the shell
   pipeline, embeds the Wayland-only hook from
@@ -234,8 +237,9 @@ Environment contract consumed by the pipeline/workflows:
 | `REQUESTED_VERSION` | Dispatch-requested version (fallback when `PACKAGE_VERSION` unset); if both are set they must match. |
 | `GH_TOKEN` / `GITHUB_TOKEN` | GitHub API token; only resolve needs it, and it must be unset before extracting/running untrusted payloads. |
 | `FBR_FAILURE_OUT` | Fragment path forwarded through resolve/neutralize/build failures; `fbr build` uses it when `--failure-out` is absent. |
-| `FBR_BIN` | Go `fbr` binary path; when set, app `build.sh` shims exec `"$FBR_BIN" build --app <app>`. |
-| `FBR_ENTRY` | Legacy path to the fbr CLI entry point (TS today). |
+| `FBR_BIN` | Go `fbr` binary path for the app `build.sh` shims; defaults to `<tap>/packaging/bin/fbr`. |
+| `FBR_REPO_ROOT` | Tap checkout root; workflows set it in `setup-packaging` so `fbr` resolves descriptors from a `source/` working directory too. |
+| `FBR_ENTRY` | Legacy path to the fbr CLI entry point (TS until Phase 5). |
 | `WORK_DIR_OVERRIDE`, `DIST_DIR_OVERRIDE`, `APPIMAGE_APPDIR_OVERRIDE` | Absolute path overrides validated by the shell pipeline. |
 | `APPIMAGETOOL` | Path to pkgforge uruntime appimagetool. |
 | `SMOKE_TIMEOUT` (default 20 s), `SMOKE_DEFUNCT_SECONDS` (default 3 s), `SMOKE_IGNORE_DEFUNCT` | Smoke-gate timeouts and ignored defunct process names (descriptor `smoke.ignoreDefunct`). |

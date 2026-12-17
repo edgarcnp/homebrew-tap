@@ -33,6 +33,20 @@ echo "=== unit tests ==="
 bun run test
 echo "unit tests: OK"
 
+echo "=== Go packaging engine ==="
+if command -v go >/dev/null 2>&1
+then
+  (
+    cd packaging
+    test -z "$(gofmt -l .)"
+    go vet ./...
+    go test ./...
+  )
+  echo "Go packaging engine: OK"
+else
+  echo "go: not installed; skipping Go gates (CI still runs them)"
+fi
+
 echo "=== packaging tools ==="
 packaging/scripts/check-tools.sh
 echo "packaging tools: OK"

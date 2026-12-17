@@ -40,25 +40,17 @@ jobs:
         id: git_setup
         uses: Homebrew/actions/git-user-config@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
 
+      # Local composite actions resolve from the workspace checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Import GPG signing key
         id: import-gpg
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-        run: |
-          set +x
-          echo "${GPG_PRIVATE_KEY}" | gpg --batch --import
-          uid="$(gpg --list-secret-keys --keyid-format=long | awk '/^uid/ {print; exit}')"
-          key_id="$(gpg --list-secret-keys --keyid-format=long | awk '/^sec/ {print $2; exit}' | cut -d/ -f2)"
-          name="$(sed -E 's/^uid\s+\[[^]]*\]\s+//; s/\s*<[^>]+>\s*$//' <<<"${uid}")"
-          email="$(sed -E 's/.*<([^>]+)>.*/\1/' <<<"${uid}")"
-          git config --global gpg.format openpgp
-          git config --global user.signingkey "${key_id}"
-          git config --global commit.gpgsign true
-          {
-            echo "gpg_key_id=${key_id}"
-            echo "gpg_name=${name}"
-            echo "gpg_email=${email}"
-          } >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/import-gpg
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          configure_global_git: "true"
 
       - name: Pull bottles
         env:

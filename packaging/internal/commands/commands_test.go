@@ -49,7 +49,7 @@ func TestTableListsPureCommandsInOrder(t *testing.T) {
 		"descriptor-env", "resolve", "metadata", "gate", "report",
 		"retry-plan", "release-prune", "release-cleanup", "release-notes",
 		"cask", "neutralize", "finalize", "render-desktop", "arch",
-		"version-compare", "build",
+		"version-compare", "build", "ci", "check",
 	}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("commands = %v, want %v", names, want)
@@ -352,5 +352,107 @@ func TestVersionCompareCommand(t *testing.T) {
 	code, stdout, stderr = runCommand(t, "version-compare", "v1.0.0", "1.0.0")
 	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "ERROR: ") {
 		t.Errorf("invalid version = (%d, %q, %q)", code, stdout, stderr)
+	}
+}
+
+func TestCICommands(t *testing.T) {
+	code, stdout, stderr := runCommand(t, "ci", "plan-apps", "--requested", "zed")
+	if code != 0 || stdout != "apps=[\"zed\"]\n" || stderr != "" {
+		t.Errorf("plan-apps zed = (%d, %q, %q)", code, stdout, stderr)
+	}
+	code, stdout, stderr = runCommand(t, "ci", "plan-apps", "--requested", "all")
+	if code != 0 || !strings.HasPrefix(stdout, "apps=[") || !strings.Contains(stderr, "building all apps:") {
+		t.Errorf("plan-apps all = (%d, %q, %q)", code, stdout, stderr)
+	}
+	dir := t.TempDir()
+	fragment := filepath.Join(dir, "report-code.json")
+	code, stdout, stderr = runCommand(t, "ci", "plan-apps", "--requested", "no-such-app", "--failure-out", fragment)
+	if code != 1 || stdout != "" {
+		t.Errorf("plan-apps unknown = (%d, %q, %q)", code, stdout, stderr)
+	}
+	parsed := readFragment(t, fragment)
+	if parsed["code"] != "UNKNOWN_APP" || !strings.Contains(parsed["message"].(string), "no app matches no-such-app") {
+		t.Errorf("unknown fragment = %v", parsed)
+	}
+	fontFragment := filepath.Join(dir, "font.json")
+	code, _, _ = runCommand(t, "ci", "plan-apps", "--requested", "font-maple-mono-normal-nl-nf-mono", "--failure-out", fontFragment)
+	if code != 1 || readFragment(t, fontFragment)["code"] != "DESCRIPTOR_INVALID" {
+		t.Errorf("plan-apps font = %d", code)
+	}
+
+	code, stdout, stderr = runCommand(t, "ci", "matrix", "--app", "zed")
+	if code != 0 || !strings.Contains(stdout, "builder_image=ghcr.io/edgarcnp/fbr-builder-base:") || !strings.Contains(stdout, "matrix={\"include\":[{\"architecture\":\"amd64\"") {
+		t.Errorf("matrix = (%d, %q, %q)", code, stdout, stderr)
+	}
+	code, _, stderr = runCommand(t, "ci")
+	if code != 2 || !strings.Contains(stderr, "ci needs an action") {
+		t.Errorf("ci no action = (%d, %q)", code, stderr)
+	}
+	code, _, stderr = runCommand(t, "ci", "bogus")
+	if code != 2 || !strings.Contains(stderr, "Unknown ci action: bogus") {
+		t.Errorf("ci bogus = (%d, %q)", code, stderr)
+	}
+
+	code, stdout, stderr = runCommand(t, "ci", "publish-rollback", "--tag", "zed-v1.0.0")
+	if code != 0 || stdout != "none\n" || !strings.Contains(stderr, "did not create release") {
+		t.Errorf("rollback none = (%d, %q, %q)", code, stdout, stderr)
+	}
+	code, stdout, stderr = runCommand(t, "ci", "publish-rollback", "--tag", "zed-v1.0.0", "--release-created", "--release-exists")
+	if code != 0 || stdout != "delete-release\n" || !strings.Contains(stderr, "removing partial release") {
+		t.Errorf("rollback delete = (%d, %q, %q)", code, stdout, stderr)
+	}
+}
+
+func TestCIReportCommand(t *testing.T) {
+	dir := t.TempDir()
+	fragments := filepath.Join(dir, "report-codes")
+	writeCommandFile(t, fragments, "report-code-zed-build-amd64/report-code.json", "{\"code\":\"BUILD_FAILED\",\"message\":\"boom\",\"stage\":\"build\"}\n")
+	output := filepath.Join(dir, "run-report.json")
+	public := filepath.Join(dir, "run-report-public.json")
+	code, stdout, stderr := runCommand(t, "ci", "report",
+		"--requested-app", "zed", "--app", "zed",
+		"--run-id", "42", "--run-attempt", "1",
+		"--build-result", "failure", "--publish-result", "skipped", "--pin-cask-result", "skipped",
+		"--fragments-dir", fragments, "--download-outcome", "success",
+		"--request-id", "req-1",
+		"--output", output, "--public-output", public)
+	if code != 0 || stdout != output+"\n" || !strings.Contains(stderr, "failure-code download outcome: success; files found: 1") {
+		t.Fatalf("ci report = (%d, %q, %q)", code, stdout, stderr)
+	}
+	data, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	if record["phase"] != "failed" || record["code"] != "BUILD_FAILED" || record["stage"] != "build" || record["message"] != "boom" || record["request_id"] != "req-1" {
+		t.Errorf("record = %v", record)
+	}
+	publicData, err := os.ReadFile(public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(publicData, &record); err != nil {
+		t.Fatal(err)
+	}
+	if record["request_id"] != nil {
+		t.Errorf("public record = %v", record)
+	}
+	code, _, stderr = runCommand(t, "ci", "report", "--requested-app", "zed", "--run-id", "0", "--run-attempt", "1", "--output", output)
+	if code != 2 || !strings.Contains(stderr, "--run-id must be a positive run number") {
+		t.Errorf("report bad run id = (%d, %q)", code, stderr)
+	}
+}
+
+func TestCheckCommand(t *testing.T) {
+	code, stdout, stderr := runCommand(t, "check", "--all")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "checked zed\n") || !strings.Contains(stdout, "checked font-maple-mono-normal-nl-nf-mono\n") {
+		t.Errorf("check --all = (%d, %q, %q)", code, stdout, stderr)
+	}
+	code, stdout, stderr = runCommand(t, "check")
+	if code != 2 || stdout != "" || stderr != "ERROR: check needs --all\n" {
+		t.Errorf("check = (%d, %q, %q)", code, stdout, stderr)
 	}
 }

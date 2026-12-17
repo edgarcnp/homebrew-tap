@@ -62,40 +62,19 @@
       "depNameTemplate": "pkgforge-dev/appimagetool"
     },
     {
-      "description": "Bun version baked into the builder Dockerfile, kept in step with the runtime pin",
+      "description": "Go toolchain version pinned in install-go.sh; checksum digests live beside it and need updating in the same PR",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^packaging\\/builder\\/Dockerfile$/"
+        "/^packaging\\/scripts\\/install-go\\.sh$/"
       ],
       "matchStrings": [
-        "ARG BUN_VERSION=(?<currentValue>[0-9.]+)"
+        "GO_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
       ],
-      "datasourceTemplate": "npm",
-      "depNameTemplate": "bun"
-    },
-    {
-      "description": "Bun version pinned in packageManager, which the npm manager does not extract",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/package[.]json$/"
-      ],
-      "matchStrings": [
-        "packageManager.{0,6}bun@(?<currentValue>[0-9.]+)"
-      ],
-      "datasourceTemplate": "npm",
-      "depNameTemplate": "bun"
-    },
-    {
-      "description": "Bun version wired into each workflow's setup-bun step, which the github-actions manager reads only for the action digest",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/[.]github/workflows/.+[.]ya?ml$/"
-      ],
-      "matchStrings": [
-        "bun-version: (?<currentValue>[0-9.]+)"
-      ],
-      "datasourceTemplate": "npm",
-      "depNameTemplate": "bun"
+      "datasourceTemplate": "golang-version",
+      "depNameTemplate": "go",
+      "prBodyNotes": [
+        "Go is downloaded with the SHA-256 digests in packaging/scripts/install-go.sh and packaging/go.mod must agree with GO_VERSION; update both files for the new release before merging."
+      ]
     },
     {
       "description": "quick-sharun and get-debloated-pkgs, pinned to a commit of Anylinux-AppImages",
@@ -124,13 +103,13 @@
       "datasourceTemplate": "docker"
     },
     {
-      "description": "Versioned runner labels assembled into the AppImage build matrix by jq, where runs-on: reads an expression the github-actions manager ignores",
+      "description": "Versioned runner labels assembled into the AppImage build matrix in internal/ci/matrix.go, where runs-on: reads an expression the github-actions manager ignores",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^\\.github/workflows/build-appimage\\.yml$/"
+        "/^packaging\\/internal\\/ci\\/matrix\\.go$/"
       ],
       "matchStrings": [
-        "runner: \"ubuntu-(?<currentValue>[0-9]+(?:\\.[0-9]+)+(?:-arm)?)\""
+        "Runner:\\s+\"ubuntu-(?<currentValue>[0-9]+(?:\\.[0-9]+)+(?:-arm)?)\""
       ],
       "datasourceTemplate": "github-runners",
       "depNameTemplate": "ubuntu runner",
@@ -153,24 +132,17 @@
   ],
   "packageRules": [
     {
-      "description": "TypeScript stays on the 6.x line until this toolchain is ready for 7",
-      "matchDatasources": [
+      "description": "The TypeScript stack is retired in Phase 5; stop updating its pins while the tests still run",
+      "matchManagers": [
         "npm"
       ],
       "matchPackageNames": [
-        "typescript"
-      ],
-      "allowedVersions": ">=6.0.3 <7"
-    },
-    {
-      "description": "@types/bun ships Bun's own typings, so it stays on the Bun release line the runtime is pinned to",
-      "matchDatasources": [
-        "npm"
-      ],
-      "matchPackageNames": [
+        "bun",
+        "zod",
+        "typescript",
         "@types/bun"
       ],
-      "allowedVersions": ">=1.4 <1.5"
+      "enabled": false
     },
     {
       "description": "Actions are SHA-pinned; one grouped PR keeps the review small",
@@ -229,18 +201,11 @@
       ]
     },
     {
-      "description": "Bun is pinned in packageManager, every workflow, and the builder Dockerfile; all pins move in the builder-image PR so the runtime and the image stay in step",
-      "matchPackageNames": [
-        "bun"
-      ],
-      "groupName": "builder image",
-      "groupSingleUpdates": true
-    },
-    {
-      "description": "Every dependency declared in the builder Dockerfile or its tool install script shares one PR: a merge that changes either file rebuilds fbr-builder-base, so one PR means one rebuild and one image digest",
+      "description": "Every dependency declared in the builder Dockerfile or its tool install scripts shares one PR: a merge that changes either file rebuilds fbr-builder-base, so one PR means one rebuild and one image digest",
       "matchFileNames": [
         "packaging/builder/Dockerfile",
-        "packaging/scripts/install-anylinux-tools.sh"
+        "packaging/scripts/install-anylinux-tools.sh",
+        "packaging/scripts/install-go.sh"
       ],
       "groupName": "builder image",
       "groupSingleUpdates": true

@@ -45,10 +45,6 @@ jobs:
           echo "::error::run this workflow from main; the checkout must match the published cask state"
           exit 1
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
-
       - uses: ./tap/.github/actions/setup-packaging
         with:
           dir: tap
@@ -67,7 +63,7 @@ jobs:
           # The live prefixes come from the descriptors, never from a hand-kept
           # list: a cask whose descriptor is gone or whose tagPrefix changed no
           # longer protects its old releases.
-          bun packaging/bin/fbr.ts list-apps --kind appimage > "${work}/apps"
+          fbr list-apps --kind appimage > "${work}/apps"
           mapfile -t apps < "${work}/apps"
           if [[ "${#apps[@]}" -eq 0 ]]
           then
@@ -77,7 +73,7 @@ jobs:
           prefix_args=()
           for app in "${apps[@]}"
           do
-            prefix="$(bun packaging/bin/fbr.ts descriptor --app "${app}" | jq -r '.tagPrefix')"
+            prefix="$(fbr descriptor --app "${app}" | jq -r '.tagPrefix')"
             if [[ -z "${prefix}" || "${prefix}" == "null" ]]
             then
               echo "::error::${app} has no tagPrefix"
@@ -96,7 +92,7 @@ jobs:
             exit 0
           fi
 
-          bun packaging/bin/fbr.ts release-cleanup \
+          fbr release-cleanup \
             "${prefix_args[@]}" "${tags[@]}" > "${work}/stale"
           if [[ ! -s "${work}/stale" ]]
           then

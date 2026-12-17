@@ -54,6 +54,15 @@ describe("pin-builder-image.sh", () => {
     assert.equal(fs.readFileSync(file, "utf8"), once);
   });
 
+  it("lowercases GITHUB_REPOSITORY_OWNER to match the GHCR path", () => {
+    const result = spawnSync("bash", [SCRIPT, file, IMAGE], {
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_REPOSITORY_OWNER: "Edgarcnp" },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { image: IMAGE });
+  });
+
   it("rejects a malformed ref before writing", () => {
     const before = fs.readFileSync(file, "utf8");
     const result = run("ghcr.io/edgarcnp/fbr-builder-base:latest");

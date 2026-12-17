@@ -1,0 +1,55 @@
+name: Import GPG signing key
+
+description: >-
+  Import the maintainer's GPG private key and extract the signing identity from
+  its first secret key. Shared by update-cask, builder pinning and pr-pull so
+  the UID parsing lives in one place.
+
+inputs:
+  gpg_private_key:
+    description: GPG private key used to sign commits
+    required: true
+  configure_global_git:
+    description: Set the global git signing config to the imported key
+    required: false
+    default: "false"
+
+outputs:
+  gpg_key_id:
+    description: Long key id of the imported signing key
+    value: ${{ steps.import.outputs.gpg_key_id }}
+  gpg_name:
+    description: Name from the key's first UID
+    value: ${{ steps.import.outputs.gpg_name }}
+  gpg_email:
+    description: Email from the key's first UID
+    value: ${{ steps.import.outputs.gpg_email }}
+
+runs:
+  using: composite
+  steps:
+    - name: Import GPG signing key
+      id: import
+      shell: bash
+      env:
+        GPG_PRIVATE_KEY: ${{ inputs.gpg_private_key }}
+        CONFIGURE_GLOBAL_GIT: ${{ inputs.configure_global_git }}
+      run: |
+        set -euo pipefail
+        set +x
+        echo "${GPG_PRIVATE_KEY}" | gpg --batch --import
+        uid="$(gpg --list-secret-keys --keyid-format=long | awk '/^uid/ {print; exit}')"
+        key_id="$(gpg --list-secret-keys --keyid-format=long | awk '/^sec/ {print $2; exit}' | cut -d/ -f2)"
+        name="$(sed -E 's/^uid\s+\[[^]]*\]\s+//; s/\s*<[^>]+>\s*$//' <<<"${uid}")"
+        email="$(sed -E 's/.*<([^>]+)>.*/\1/' <<<"${uid}")"
+        if [[ "${CONFIGURE_GLOBAL_GIT}" == "true" ]]
+        then
+          git config --global gpg.format openpgp
+          git config --global user.signingkey "${key_id}"
+          git config --global commit.gpgsign true
+        fi
+        {
+          echo "gpg_key_id=${key_id}"
+          echo "gpg_name=${name}"
+          echo "gpg_email=${email}"
+        } >> "$GITHUB_OUTPUT"

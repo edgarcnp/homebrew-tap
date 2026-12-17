@@ -993,25 +993,28 @@ describe("failure fragments", () => {
 
 describe("workflow failure sites", () => {
   // Every file that can emit a verdict: the workflows (fragment literals,
-  // --code flags, the report job's fallback arms), the CLI's classification of
-  // typed failures, and the shell pipeline's classify_failure calls. The
-  // contract module itself and the tests are excluded: they name codes without
+  // --code flags), the CLI's classification of typed failures, the Go ci
+  // commands and the shell pipeline's classify_failure calls. The contract
+  // module itself and the tests are excluded: they name codes without
   // emitting anything.
   function emittingSources(): Array<{ file: string; text: string }> {
     const roots = [
       path.join(REPO_ROOT, ".github"),
       path.join(REPO_ROOT, "packaging", "lib"),
       path.join(REPO_ROOT, "packaging", "bin"),
+      path.join(REPO_ROOT, "packaging", "internal"),
     ];
     const files: string[] = [];
     const visit = (dir: string): void => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
+          if (full === path.join(REPO_ROOT, "packaging", "internal", "report")) continue;
           visit(full);
           continue;
         }
-        if (!/\.(yml|ts|sh)$/.test(entry.name)) continue;
+        if (!/\.(yml|ts|sh|go)$/.test(entry.name)) continue;
+        if (entry.name.endsWith("_test.go")) continue;
         if (full.endsWith(path.join("pipeline", "report.ts"))) continue;
         files.push(full);
       }
@@ -1045,6 +1048,8 @@ describe("workflow failure sites", () => {
       ...captured(/--code\s+([A-Z_]+)(?![A-Za-z0-9_])/g),
       ...captured(/\bcode="([A-Z_]+)"/g),
       ...captured(/\bclassify_failure\s+([A-Z_]+)(?![A-Za-z0-9_])/g),
+      ...captured(/\bfailure\("([A-Z_]+)"/g),
+      ...captured(/report\.FailureCode\("([A-Z_]+)"\)/g),
     ];
     assert.ok(codes.length > 0, "expected classified failure sites");
     for (const code of codes) {
@@ -1208,13 +1213,58 @@ describe("record delivery", () => {
   });
 
   it("classifies only requests the API could record as app ids", () => {
-    // The plan job's fragment gate decides whether a bogus app name gets
+    // The plan command's fragment gate decides whether a bogus app name gets
     // UNKNOWN_APP; it must agree with the record guard, or it writes a code
     // that can never become a record.
-    const plan = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "build.yml"), "utf8");
-    assert.ok(
-      plan.includes(APP_ID.source),
-      `the plan job's fragment gate must use the API's app-id shape (${APP_ID.source})`,
+    const plan = fs.readFileSync(
+      path.join(REPO_ROOT, "packaging", "internal", "ci", "plan.go"),
+      "utf8",
     );
+    assert.ok(
+      plan.includes("core.AppID.MatchString(requested)"),
+      "the plan command's fragment gate must use core.AppID",
+    );
+    const patterns = fs.readFileSync(
+      path.join(REPO_ROOT, "packaging", "internal", "core", "patterns.go"),
+      "utf8",
+    );
+    assert.ok(
+      patterns.includes(APP_ID.source),
+      `core.AppID must match the API's app-id shape (${APP_ID.source})`,
+    );
+  });
+});
+
+describe("GPG signing identity", () => {
+  const action = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "actions", "import-gpg", "action.yml"),
+    "utf8",
+  );
+
+  it("imports the key from env with xtrace disabled", () => {
+    assert.match(action, /GPG_PRIVATE_KEY: \$\{\{ inputs\.gpg_private_key \}\}/);
+    const traceOff = action.indexOf("set +x");
+    const importLine = action.indexOf('echo "${GPG_PRIVATE_KEY}" | gpg --batch --import');
+    assert.ok(traceOff >= 0, "import-gpg never disables xtrace");
+    assert.ok(importLine > traceOff, "import-gpg traces the private key before disabling xtrace");
+    const run = action.slice(action.indexOf("run: |"));
+    assert.doesNotMatch(run, /\$\{\{/, "the run script must not interpolate action inputs");
+    assert.doesNotMatch(run, /gpg[^\n]*--passphrase/, "the key must not be passed on the command line");
+  });
+
+  it("is the only GPG import path used by the signing callers", () => {
+    for (const [file, key] of [
+      [".github/actions/update-cask/action.yml", "gpg_private_key: ${{ inputs.gpg_private_key }}"],
+      [".github/workflows/builder.yml", "gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}"],
+      [".github/workflows/publish.yml", "gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}"],
+    ] as const) {
+      const text = fs.readFileSync(path.join(REPO_ROOT, file), "utf8");
+      assert.ok(
+        text.includes("uses: ./.github/actions/import-gpg"),
+        file + " does not use import-gpg",
+      );
+      assert.ok(text.includes(key), file + " does not pass the signing key");
+      assert.doesNotMatch(text, /gpg --batch --import/, file + " still imports the key inline");
+    }
   });
 });

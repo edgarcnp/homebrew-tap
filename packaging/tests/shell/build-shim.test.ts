@@ -1,5 +1,6 @@
-// The app build.sh shims route to the Go binary when FBR_BIN is set and keep
-// the legacy shell pipeline as the default until the Phase 4 workflow cutover.
+// The app build.sh shims always route to the Go binary: FBR_BIN when set,
+// otherwise packaging/bin/fbr beside the repository. A missing binary is a
+// hard failure rather than a silent fall back to the legacy shell pipeline.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -23,6 +24,22 @@ test("build.sh routes to the Go build command when FBR_BIN is set", () => {
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.readFileSync(log, "utf8"), "build --app zed\n");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("build.sh fails clearly when the Go binary is missing", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fbr-shim-"));
+  try {
+    const shim = path.join(REPO_ROOT, "packaging", "apps", "zed", "build.sh");
+    const result = spawnSync("bash", [shim], {
+      encoding: "utf8",
+      env: { ...process.env, FBR_BIN: path.join(dir, "missing-fbr") },
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /fbr binary not found at/);
+    assert.doesNotMatch(result.stderr, /build-appimage\.sh/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

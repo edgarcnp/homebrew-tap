@@ -45,14 +45,19 @@ main()
   fi
   [[ -f "${file}" ]] || error "no such pins file: ${file}"
 
-  local suffix='[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+@sha256:[0-9a-f]{64}'
-  [[ "${image_ref}" =~ ^ghcr\.io/edgarcnp/fbr-builder-base:${suffix}$ ]] ||
-    error "image ref is not a pinned fbr-builder-base reference: ${image_ref}"
-
   local count
   count="$(count_refs "${file}")"
   [[ "${count}" == "1" ]] ||
     error "expected exactly one image reference in ${file}, found ${count}"
+
+  local suffix='[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+@sha256:[0-9a-f]{64}'
+  local existing_owner owner
+  existing_owner="$(sed -nE 's/^.*"image": "ghcr\.io\/([^\/]+)\/fbr-builder-base:.*$/\1/p' "${file}" | head -n 1)"
+  owner="${GITHUB_REPOSITORY_OWNER:-${existing_owner}}"
+  owner="${owner,,}"
+  [[ -n "${owner}" ]] || error "cannot determine the builder image owner from ${file}"
+  [[ "${image_ref}" =~ ^ghcr\.io/${owner}/fbr-builder-base:${suffix}$ ]] ||
+    error "image ref is not a pinned fbr-builder-base reference: ${image_ref}"
 
   replace_ref "${file}" "${image_ref}"
   info "pinned image to ${image_ref}"

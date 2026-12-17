@@ -1,7 +1,7 @@
 name: Builder image
 
 # Builds the pinned Arch image every AppImage build job runs in: the shared
-# base toolchain (pacman packages, quick-sharun, appimagetool, Bun) baked once
+# base toolchain (pacman packages, quick-sharun, appimagetool, Go) baked once
 # instead of reinstalled per run. Per-app pack-time packages stay in the
 # descriptor's buildPackages.
 #
@@ -19,6 +19,7 @@ on:
       # Only the Dockerfile changes the image; pins.json is written back by the
       # pin job below and must not retrigger this workflow.
       - packaging/builder/Dockerfile
+      - packaging/scripts/install-go.sh
       - packaging/scripts/install-anylinux-tools.sh
       - .github/workflows/builder.yml
   schedule:
@@ -89,10 +90,10 @@ jobs:
         run: |
           # Single-quoted on purpose: the script runs inside the container.
           docker run --rm "${IMAGE_REF}" bash -euc '
-            for tool in quick-sharun get-debloated-pkgs appimagetool bun; do
+            for tool in quick-sharun get-debloated-pkgs appimagetool go; do
               command -v "${tool}"
             done
-            bun --version
+            go version
             pacman -Qq dpkg gnupg jq patchelf >/dev/null
           '
       - name: Log in to GHCR
@@ -178,20 +179,9 @@ jobs:
             "$(cat image-refs/image-ref.txt)"
       - name: Import GPG signing key
         id: import-gpg
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-        run: |
-          set +x
-          echo "${GPG_PRIVATE_KEY}" | gpg --batch --import
-          uid="$(gpg --list-secret-keys --keyid-format=long | awk '/^uid/ {print; exit}')"
-          key_id="$(gpg --list-secret-keys --keyid-format=long | awk '/^sec/ {print $2; exit}' | cut -d/ -f2)"
-          name="$(sed -E 's/^uid\s+\[[^]]*\]\s+//; s/\s*<[^>]+>\s*$//' <<<"${uid}")"
-          email="$(sed -E 's/.*<([^>]+)>.*/\1/' <<<"${uid}")"
-          {
-            echo "gpg_key_id=${key_id}"
-            echo "gpg_name=${name}"
-            echo "gpg_email=${email}"
-          } >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/import-gpg
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
       - name: Commit and push the pin
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_PAT }}

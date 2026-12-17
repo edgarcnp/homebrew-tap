@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/build"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/ci"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
@@ -103,6 +104,10 @@ func copyEvidence(evidence map[string]string) map[string]string {
 
 // ClassifyFailure maps typed pipeline errors to failure verdicts.
 func ClassifyFailure(err error) *cli.FailureVerdict {
+	var ciFailure *ci.Failure
+	if errors.As(err, &ciFailure) {
+		return &cli.FailureVerdict{Code: ciFailure.Code, ExitCode: ciFailure.ExitCode, Evidence: copyEvidence(ciFailure.Evidence)}
+	}
 	var descriptorErr *core.DescriptorError
 	if errors.As(err, &descriptorErr) {
 		return &cli.FailureVerdict{Code: report.FailureCode("DESCRIPTOR_INVALID"), ExitCode: 1}
@@ -165,5 +170,7 @@ func Table(stdout, stderr io.Writer) []cli.Command {
 		archCommand(stdout),
 		versionCompareCommand(stdout),
 		buildCommand(stdout, stderr),
+		ciCommand(stdout, stderr),
+		checkCommand(stdout, stderr),
 	}
 }
