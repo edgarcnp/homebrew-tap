@@ -32,10 +32,10 @@ func buildCommand(stdout, stderr io.Writer) cli.Command {
 			if runErr == nil {
 				return nil
 			}
-			// CI sets FBR_FAILURE_OUT and invokes the app's build.sh shim; honor
+			// CI sets TAPBUILD_FAILURE_OUT and invokes the app's build.sh shim; honor
 			// the environment fragment path unless --failure-out overrides it.
 			if _, explicit := flags.OptStr("failure-out"); !explicit {
-				if envPath := os.Getenv("FBR_FAILURE_OUT"); envPath != "" {
+				if envPath := os.Getenv("TAPBUILD_FAILURE_OUT"); envPath != "" {
 					if verdict := ClassifyFailure(runErr); verdict != nil && verdict.Code != "" {
 						if writeErr := writeFailureFragment(envPath, runErr, verdict); writeErr != nil {
 							fmt.Fprintf(stderr, "ERROR: %s\n", writeErr.Error())

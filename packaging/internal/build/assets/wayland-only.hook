@@ -14,7 +14,7 @@
 #   - GTK payloads export `GDK_BACKEND=wayland` for the same reason.
 #
 # What each app exports on top of this guard is its own: the descriptor's
-# `waylandBackend` names those switches, and `fbr finalize` appends them here,
+# `waylandBackend` names those switches, and `tapbuild finalize` appends them here,
 # so an app that needs none carries no variable it ignores.
 #
 # `${VAR:-}` rather than `${VAR}`: AppRun sources this file into its own shell,

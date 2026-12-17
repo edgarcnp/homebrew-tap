@@ -12,7 +12,7 @@ import (
 )
 
 // BuilderImageName is the pinned builder image repository name.
-const BuilderImageName = "fbr-builder-base"
+const BuilderImageName = "tapbuild-base"
 
 var builderImagePattern = regexp.MustCompile(`^ghcr\.io/([a-z0-9][a-z0-9-]*)/` + BuilderImageName + `:([0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+)@sha256:([0-9a-f]{64})$`)
 

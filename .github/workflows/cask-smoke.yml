@@ -46,9 +46,9 @@ jobs:
         run: |
           tap_dir="$(brew --repository "$TAP_REPO")"
           cd "$tap_dir"
-          bash packaging/scripts/setup-fbr.sh .
+          bash packaging/scripts/setup-tapbuild.sh .
           export PATH="$tap_dir/packaging/bin:$PATH"
-          export FBR_REPO_ROOT="$tap_dir"
+          export TAPBUILD_REPO_ROOT="$tap_dir"
           # Homebrew loads casks by name only: a path or a Ruby source file is
           # refused, and a bare token would resolve against homebrew/cask
           # first, so every lookup here names this tap as well.
@@ -57,15 +57,15 @@ jobs:
           tap="${owner}/${repo#homebrew-}"
           # Iterate descriptors rather than cask filenames: the descriptor is
           # the source of truth, and its cask token (== app id) names the file.
-          apps="$(fbr list-apps)"
+          apps="$(tapbuild list-apps)"
           while IFS= read -r app; do
             [[ -n "$app" ]] || continue
-            name="$(fbr descriptor --app "$app" --field cask)"
+            name="$(tapbuild descriptor --app "$app" --field cask)"
             cask="${tap}/${name}"
             # Casks with a placeholder sha256 can't be installed until their
             # first release is published; skip them unless the asset exists.
             # The cask is read through the shared parser rather than grep.
-            cask_json="$(fbr cask --action read --app "$app")"
+            cask_json="$(tapbuild cask --action read --app "$app")"
             if [[ "$(jq -r '.kind' <<<"$cask_json")" = "font" ]]; then
               # A font cask installs archive entries with `font` stanzas: no
               # AppImage to smoke-test, no PATH binary and no desktop entry. The
@@ -74,7 +74,7 @@ jobs:
               # there is nothing to find.
               brew install --cask "$cask"
               fonts_dir="${HOMEBREW_XDG_DATA_HOME:-$HOME/.local/share}/fonts"
-              fonts_files="$(fbr descriptor --app "$app" --field payload.files | jq -r '.[]')"
+              fonts_files="$(tapbuild descriptor --app "$app" --field payload.files | jq -r '.[]')"
               while IFS= read -r file; do
                 [[ -n "$file" ]] || continue
                 test -f "${fonts_dir}/${file}"
@@ -83,8 +83,8 @@ jobs:
             fi
             if [[ "$(jq -r '.sha256.amd64' <<<"$cask_json")" = "$(printf '0%.0s' {1..64})" ]]; then
               version="$(jq -r '.version' <<<"$cask_json")"
-              tag_prefix="$(fbr descriptor --app "$app" --field tagPrefix)"
-              asset_prefix="$(fbr descriptor --app "$app" --field assetPrefix)"
+              tag_prefix="$(tapbuild descriptor --app "$app" --field tagPrefix)"
+              asset_prefix="$(tapbuild descriptor --app "$app" --field assetPrefix)"
               case "$(uname -m)" in
                 aarch64|arm64) arch="aarch64" ;;
                 *) arch="x86_64" ;;
@@ -104,5 +104,5 @@ jobs:
             # One launcher per app: Homebrew's app_image artifact installs the
             # desktop entry packed into the AppImage, and the cask's postflight
             # writes its own. A name mismatch leaves two icons that each parse.
-            fbr check-desktop-entries --app "$app"
+            tapbuild check-desktop-entries --app "$app"
           done <<<"${apps}"

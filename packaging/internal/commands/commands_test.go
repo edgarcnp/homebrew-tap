@@ -19,7 +19,7 @@ func repoRoot(t *testing.T) string {
 
 func runCommand(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
-	t.Setenv("FBR_REPO_ROOT", repoRoot(t))
+	t.Setenv("TAPBUILD_REPO_ROOT", repoRoot(t))
 	var stdout, stderr bytes.Buffer
 	runner := cli.New(Table(&stdout, &stderr), &stdout, &stderr)
 	runner.SetFailurePolicy(NewFailurePolicy())
@@ -93,16 +93,16 @@ func TestListApps(t *testing.T) {
 
 func TestRepoResolutionFromFlagAndEnv(t *testing.T) {
 	root := repoRoot(t)
-	t.Setenv("FBR_REPO_ROOT", "")
+	t.Setenv("TAPBUILD_REPO_ROOT", "")
 	code, stdout, stderr := runCommand(t, "list-apps", "--repo", root, "--kind", "font")
 	if code != 0 || stderr != "" || !strings.Contains(stdout, "font-maple-mono-normal-nl-nf-mono\n") {
 		t.Errorf("--repo = (%d, %q, %q)", code, stdout, stderr)
 	}
 
-	t.Setenv("FBR_REPO_ROOT", root)
+	t.Setenv("TAPBUILD_REPO_ROOT", root)
 	code, stdout, stderr = runCommand(t, "descriptor", "--app", "zed", "--field", "id")
 	if code != 0 || stderr != "" || stdout != "zed\n" {
-		t.Errorf("FBR_REPO_ROOT = (%d, %q, %q)", code, stdout, stderr)
+		t.Errorf("TAPBUILD_REPO_ROOT = (%d, %q, %q)", code, stdout, stderr)
 	}
 }
 
@@ -374,8 +374,10 @@ func TestCICommands(t *testing.T) {
 		t.Errorf("plan-apps font = %d", code)
 	}
 
-	code, stdout, stderr = runCommand(t, "ci", "matrix", "--app", "zed")
-	if code != 0 || !strings.Contains(stdout, "builder_image=ghcr.io/edgarcnp/fbr-builder-base:") || !strings.Contains(stdout, "matrix={\"include\":[{\"architecture\":\"amd64\"") {
+	image := "ghcr.io/edgarcnp/tapbuild-base:2026.12.17.117@sha256:" + strings.Repeat("a", 64)
+	matrixRepo := testutil.RepoWithBuilderPin(t, image)
+	code, stdout, stderr = runCommand(t, "ci", "matrix", "--app", "zed", "--repo", matrixRepo)
+	if code != 0 || !strings.Contains(stdout, "builder_image="+image+"\n") || !strings.Contains(stdout, "matrix={\"include\":[{\"architecture\":\"amd64\"") {
 		t.Errorf("matrix = (%d, %q, %q)", code, stdout, stderr)
 	}
 	code, _, stderr = runCommand(t, "ci")

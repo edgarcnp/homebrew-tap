@@ -2,12 +2,12 @@
 
 ## Pipeline stages
 
-The Go pipeline (`fbr build --app <app>`, invoked by the `apps/<app>/build.sh` shim) runs:
+The Go pipeline (`tapbuild build --app <app>`, invoked by the `apps/<app>/build.sh` shim) runs:
 
 1. **init** — load and validate the descriptor, resolve the architecture
    (`TARGET_ARCH` → `amd64`/`arm64` + the AppImage arch), set up the scratch and
    AppDir directories with path guards.
-2. **resolve** — `fbr resolve` asks the app's artifact for the **requested
+2. **resolve** — `tapbuild resolve` asks the app's artifact for the **requested
    version's** payload URL, size and SHA-256, and writes `metadata.json`. The
    requested version is the API's dispatched version, or the cask pin for a
    manual run; a missing artifact is a typed not-ready (CLI exit 8), not a
@@ -18,9 +18,9 @@ The Go pipeline (`fbr build --app <app>`, invoked by the `apps/<app>/build.sh` s
 4. **stage** — descriptor-driven staging into `AppDir/bin` (a payload tree, a
    list of binaries, an AppImage tree with renames/excludes, or a tarball's
    `root`/`target`).
-5. **neutralize** — `fbr neutralize` disables the app's own updater, then
+5. **neutralize** — `tapbuild neutralize` disables the app's own updater, then
    asserts no updater endpoint survived.
-6. **render + icon** — `fbr render-desktop` (literal substitution, no `sed`)
+6. **render + icon** — `tapbuild render-desktop` (literal substitution, no `sed`)
    writes the entry at the AppDir root under the launcher name (`desktopId`,
    else the cask token) and the pipeline copies it to
    `share/applications/<launcher>.desktop`; the descriptor's icon goes into the
@@ -29,7 +29,7 @@ The Go pipeline (`fbr build --app <app>`, invoked by the `apps/<app>/build.sh` s
    is a second launcher.
 7. **pack** — `quick-sharun` (generates AppRun, bundles the runtime closure
    including glibc and ld-linux), sidecar reconciliation, the bundled-loader
-   shim for a bundle's `libexec/` binaries, `fbr finalize` (AppDir `.env` +
+   shim for a bundle's `libexec/` binaries, `tapbuild finalize` (AppDir `.env` +
    runtime hook), the descriptor's `appDirLinks`, pkgforge `appimagetool`, the
    desktop-entry gate (the packed image's root must carry
    `<launcher>.desktop` and nothing else), then the smoke test. A closure that
@@ -39,8 +39,8 @@ The Go pipeline (`fbr build --app <app>`, invoked by the `apps/<app>/build.sh` s
 ## Build model
 
 Builds run in the pinned base builder image (`packaging/builder/Dockerfile`):
-`ghcr.io/edgarcnp/fbr-builder-base`, one Arch environment carrying the shared
-toolchain, including the Go toolchain that builds `fbr`. Pack-time libraries an app needs beyond it are declared in the
+`ghcr.io/edgarcnp/tapbuild-base`, one Arch environment carrying the shared
+toolchain, including the Go toolchain that builds `tapbuild`. Pack-time libraries an app needs beyond it are declared in the
 descriptor's `buildPackages` and installed by the build job. The builder
 workflow tags one manifest with a sortable version (`YYYY.MM.DD.<run>`) and
 `sha-<short>`, and labels it with the OCI source, revision and version. It
@@ -143,7 +143,7 @@ Each check lives in one place:
 - **Updaters** — descriptor-declared, then verified: a survivor declared
   `severity: error` fails the build, while a `warning` scan records it instead
   (opencode-desktop and wfhelper intentionally leave inert copies behind).
-- **Casks** — one parser reads `Casks/*.rb`; `fbr cask --action check` asserts
+- **Casks** — one parser reads `Casks/*.rb`; `tapbuild cask --action check` asserts
   the cask agrees with its descriptor (URL, asset name, binaries, icon size,
   desktop entry — written from the template, or patched from the payload when
   `caskDesktopEntry` is set — the pre-rename entry's removal when `desktopId`
@@ -166,7 +166,7 @@ Each check lives in one place:
   native bundle rejects the flag and exits before it starts, which would make
   the gate vacuous. The release pins the AppImage SHA-256 back into the cask.
 - **The installed launcher** — `cask-smoke.yml` installs every cask and runs
-  `fbr check-desktop-entries`, which requires exactly one
+  `tapbuild check-desktop-entries`, which requires exactly one
   entry in the applications directory for that app: the artifact's entry and
   the cask's postflight entry must be the same file. The build gate asserts
   the root name; this one asserts what a user's desktop actually received.
@@ -174,11 +174,11 @@ Each check lives in one place:
 ## Local run
 
 ```sh
-packaging/scripts/setup-fbr.sh .
+packaging/scripts/setup-tapbuild.sh .
 TARGET_ARCH=amd64 PACKAGE_VERSION=1.137.0 packaging/apps/vscode/build.sh
 ```
 
-`setup-fbr.sh` builds `packaging/bin/fbr` with the repository's Go version;
+`setup-tapbuild.sh` builds `packaging/bin/tapbuild` with the repository's Go version;
 when no matching `go` is on `PATH` it downloads the pinned toolchain through
 `packaging/scripts/install-go.sh`. `PACKAGE_VERSION` is the requested version
 and is required: the resolver only returns that version's artifact, and the

@@ -94,7 +94,7 @@ jobs:
         run: |
           # The step carries the API's correlation id; never trace it.
           set +x
-          fbr report \
+          tapbuild report \
             --app "${REQUESTED_APP}" \
             --phase accepted \
             --stage plan \
@@ -116,11 +116,11 @@ jobs:
         run: |
           # Font apps are casks without a build, so the matrix is the AppImage
           # apps only; a request naming a font app is refused by the command.
-          fbr ci plan-apps --requested "${REQUESTED}" \
+          tapbuild ci plan-apps --requested "${REQUESTED}" \
             --failure-out report-code.json >> "${GITHUB_OUTPUT}"
       # A planning failure is a caller-side config error, not infrastructure, so
       # it answers with the same run record the build jobs write. The record is
-      # best-effort: an unsafe token cannot be named in a record, and fbr
+      # best-effort: an unsafe token cannot be named in a record, and tapbuild
       # refuses rather than writing one the API could not attribute.
       - name: Write the run record
         id: plan_report
@@ -136,7 +136,7 @@ jobs:
           set +x
           code="$(jq -r '.code // empty' report-code.json 2>/dev/null || true)"
           message="$(jq -r '.message // empty' report-code.json 2>/dev/null || true)"
-          if fbr report \
+          if tapbuild report \
             --app "${REQUESTED}" \
             --phase failed \
             --stage plan \

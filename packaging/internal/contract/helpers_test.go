@@ -11,7 +11,7 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/testutil"
 )
 
-var fbrBin string
+var tapbuildBin string
 
 func repoRoot(t *testing.T) string {
 	t.Helper()
@@ -19,22 +19,22 @@ func repoRoot(t *testing.T) string {
 }
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "fbr-scripts-")
+	dir, err := os.MkdirTemp("", "tapbuild-scripts-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	module, err := filepath.Abs("../..")
 	if err == nil {
-		cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "fbr"), "./cmd/fbr")
+		cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "tapbuild"), "./cmd/tapbuild")
 		cmd.Dir = module
 		out, buildErr := cmd.CombinedOutput()
 		if buildErr != nil {
-			fmt.Fprintf(os.Stderr, "build fbr: %v\n%s\n", buildErr, out)
+			fmt.Fprintf(os.Stderr, "build tapbuild: %v\n%s\n", buildErr, out)
 			os.RemoveAll(dir)
 			os.Exit(1)
 		}
-		fbrBin = filepath.Join(dir, "fbr")
+		tapbuildBin = filepath.Join(dir, "tapbuild")
 	} else {
 		fmt.Fprintln(os.Stderr, err)
 		os.RemoveAll(dir)
@@ -77,9 +77,9 @@ func runScript(t *testing.T, script string, args []string, env []string) result 
 	return runCommand(t, "bash", append([]string{script}, args...), env)
 }
 
-func runFBR(t *testing.T, args []string, env []string) result {
+func runTapbuild(t *testing.T, args []string, env []string) result {
 	t.Helper()
-	return runCommand(t, fbrBin, args, env)
+	return runCommand(t, tapbuildBin, args, env)
 }
 
 func withEnv(env []string, pairs ...string) []string {

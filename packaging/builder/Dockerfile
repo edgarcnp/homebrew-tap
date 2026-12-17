@@ -22,7 +22,7 @@
 #   - xorg-server-xvfb: the same gate gives an app that opted out of the Wayland
 #     rule (waylandOnly: false) an X11 display instead
 #   - the rest is download, extract, verify and packing tooling, plus the Go
-#     toolchain that builds the fbr CLI from the tap checkout.
+#     toolchain that builds the tapbuild CLI from the tap checkout.
 #
 # Renovate owns the pins: the FROM digest (docker manager), the appimagetool
 # version in the URL below (regex manager), the Go version/checksums in
@@ -70,10 +70,10 @@ RUN curl -fL -o /usr/local/bin/appimagetool \
 
 # Go, the CLI's build toolchain. install-go.sh holds the pinned version and
 # SHA-256 digests and verifies the download; the same script runs on CI runners.
-COPY packaging/go.mod /tmp/fbr-build/packaging/go.mod
-COPY packaging/scripts/install-go.sh /tmp/fbr-build/packaging/scripts/install-go.sh
-RUN bash /tmp/fbr-build/packaging/scripts/install-go.sh /usr/local \
+COPY packaging/go.mod /tmp/tapbuild-build/packaging/go.mod
+COPY packaging/scripts/install-go.sh /tmp/tapbuild-build/packaging/scripts/install-go.sh
+RUN bash /tmp/tapbuild-build/packaging/scripts/install-go.sh /usr/local \
  && ln -sf /usr/local/go/bin/go /usr/local/bin/go \
  && ln -sf /usr/local/go/bin/gofmt /usr/local/bin/gofmt \
- && rm -rf /tmp/fbr-build \
+ && rm -rf /tmp/tapbuild-build \
  && go version

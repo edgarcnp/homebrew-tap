@@ -14,7 +14,7 @@ import (
 
 var (
 	builderPinRefPattern    = regexp.MustCompile("\"image\": \"[^\"]+\"")
-	builderPinOwnerPattern  = regexp.MustCompile("\"image\": \"ghcr\\.io/([^/]+)/fbr-builder-base:")
+	builderPinOwnerPattern  = regexp.MustCompile("\"image\": \"ghcr\\.io/([^/\"]+)/[a-z0-9][a-z0-9-]*:")
 	builderPinnedRefPattern = regexp.MustCompile("^(.+):([^:@]+)@sha256:([0-9a-f]{64})$")
 )
 
@@ -44,7 +44,7 @@ func PinBuilderImage(pinsFile, imageRef, owner string) error {
 	}
 	match := builderImagePattern.FindStringSubmatch(imageRef)
 	if match == nil || match[1] != owner {
-		return fmt.Errorf("image ref is not a pinned fbr-builder-base reference: %s", imageRef)
+		return fmt.Errorf("image ref is not a pinned tapbuild-base reference: %s", imageRef)
 	}
 	replacement := []byte("\"image\": \"" + imageRef + "\"")
 	updated := make([]byte, 0, len(data)+len(replacement))

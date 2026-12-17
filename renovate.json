@@ -174,7 +174,7 @@
         "docker"
       ],
       "matchPackageNames": [
-        "ghcr.io/edgarcnp/fbr-builder-base"
+        "ghcr.io/edgarcnp/tapbuild-base"
       ],
       "enabled": false
     },
@@ -188,7 +188,7 @@
       ]
     },
     {
-      "description": "Every dependency declared in the builder Dockerfile or its tool install scripts shares one PR: a merge that changes either file rebuilds fbr-builder-base, so one PR means one rebuild and one image digest",
+      "description": "Every dependency declared in the builder Dockerfile or its tool install scripts shares one PR: a merge that changes either file rebuilds tapbuild-base, so one PR means one rebuild and one image digest",
       "matchFileNames": [
         "packaging/builder/Dockerfile",
         "packaging/scripts/install-anylinux-tools.sh",

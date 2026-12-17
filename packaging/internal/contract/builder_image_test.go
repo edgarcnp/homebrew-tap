@@ -10,13 +10,13 @@ import (
 
 const testImageDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-var testBuilderImage = "ghcr.io/edgarcnp/fbr-builder-base:2026.10.01.7@" + testImageDigest
+var testBuilderImage = "ghcr.io/edgarcnp/tapbuild-base:2026.10.01.7@" + testImageDigest
 
 func withoutRefs(text string) []string {
 	lines := strings.Split(text, "\n")
 	out := []string{}
 	for _, line := range lines {
-		if !strings.Contains(line, "ghcr.io/edgarcnp/fbr-builder-base:") {
+		if !strings.Contains(line, "\"image\":") {
 			out = append(out, line)
 		}
 	}
@@ -55,7 +55,7 @@ func runPin(t *testing.T, file, ref string, env ...string) result {
 	if len(env) > 0 {
 		base = withEnv(base, env...)
 	}
-	return runFBR(t, []string{"pin-builder-image", "--pins-file", file, "--image-ref", ref}, base)
+	return runTapbuild(t, []string{"pin-builder-image", "--pins-file", file, "--image-ref", ref}, base)
 }
 
 func TestPinBuilderImageRewritesOnlyTheRef(t *testing.T) {
@@ -130,11 +130,11 @@ func TestPinBuilderImageRejectsMalformedRefBeforeWriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := runPin(t, file, "ghcr.io/edgarcnp/fbr-builder-base:latest")
+	res := runPin(t, file, "ghcr.io/edgarcnp/tapbuild-base:latest")
 	if res.status == 0 {
 		t.Fatal("expected failure")
 	}
-	if !strings.Contains(res.stderr, "not a pinned fbr-builder-base reference") {
+	if !strings.Contains(res.stderr, "not a pinned tapbuild-base reference") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
 	after, err := os.ReadFile(file)
@@ -177,7 +177,7 @@ func TestBuilderImageRefLivesInPinsFileOnly(t *testing.T) {
 	if !strings.Contains(workflow, "needs.detect.outputs.builder_image") {
 		t.Error("build job should read its container image from the detect output")
 	}
-	if strings.Contains(workflow, "ghcr.io/edgarcnp/fbr-builder-base") {
+	if strings.Contains(workflow, "ghcr.io/edgarcnp/tapbuild-base") {
 		t.Error("image refs belong in packaging/builder/pins.json, not the workflow")
 	}
 }
@@ -185,7 +185,7 @@ func TestBuilderImageRefLivesInPinsFileOnly(t *testing.T) {
 const (
 	verifyCommit  = "0123456789abcdef0123456789abcdef01234567"
 	verifySource  = "https://github.com/edgarcnp/homebrew-tap"
-	verifyName    = "ghcr.io/edgarcnp/fbr-builder-base"
+	verifyName    = "ghcr.io/edgarcnp/tapbuild-base"
 	verifyVersion = "2026.12.07.108"
 	verifyDigest  = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
@@ -237,15 +237,15 @@ func runVerify(t *testing.T, docker, pinned, shaRef, commit, source string, extr
 		"--commit", commit,
 		"--source-url", source,
 	}
-	return runFBR(t, args, env)
+	return runTapbuild(t, args, env)
 }
 
-func TestBuilderWorkflowUsesFBRCommands(t *testing.T) {
+func TestBuilderWorkflowUsesTapbuildCommands(t *testing.T) {
 	workflow := readContractFile(t, repoRoot(t), ".github/workflows/builder.yml")
 	for _, want := range []string{
 		"uses: ./.github/actions/setup-packaging",
-		"fbr verify-builder-image",
-		"fbr pin-builder-image",
+		"tapbuild verify-builder-image",
+		"tapbuild pin-builder-image",
 	} {
 		if !strings.Contains(workflow, want) {
 			t.Errorf("builder.yml missing %q", want)
@@ -312,7 +312,7 @@ func TestVerifyBuilderImageRejectsMismatches(t *testing.T) {
 			name:   "sha tag from another image",
 			pinned: verifyPinned,
 			shaRef: "ghcr.io/edgarcnp/other:sha-0123456",
-			want:   "sha tag does not belong to ghcr.io/edgarcnp/fbr-builder-base",
+			want:   "sha tag does not belong to ghcr.io/edgarcnp/tapbuild-base",
 		},
 		{
 			name:   "not pinned",

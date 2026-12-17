@@ -20,7 +20,7 @@ func isRepoRoot(dir string) bool {
 	return err == nil && casks.IsDir()
 }
 
-// ResolveRepo implements --repo > FBR_REPO_ROOT > walk up from cwd.
+// ResolveRepo implements --repo > TAPBUILD_REPO_ROOT > walk up from cwd.
 func ResolveRepo(explicit, envRoot, cwd string) (Repo, error) {
 	requested := explicit
 	if requested == "" {
@@ -56,7 +56,7 @@ func DiscoverRepo(explicit string) (Repo, error) {
 	if err != nil {
 		return Repo{}, err
 	}
-	return ResolveRepo(explicit, os.Getenv("FBR_REPO_ROOT"), cwd)
+	return ResolveRepo(explicit, os.Getenv("TAPBUILD_REPO_ROOT"), cwd)
 }
 
 func (r Repo) PackagingDir() string { return filepath.Join(r.Root, "packaging") }

@@ -41,7 +41,7 @@ func TestBuildCommandValidationAndFragment(t *testing.T) {
 	}
 
 	envFragment := filepath.Join(dir, "env-fragment.json")
-	t.Setenv("FBR_FAILURE_OUT", envFragment)
+	t.Setenv("TAPBUILD_FAILURE_OUT", envFragment)
 	code, _, _ = runCommand(t, "build", "--app", "nope")
 	if code != 1 {
 		t.Errorf("env fragment exit = %d", code)

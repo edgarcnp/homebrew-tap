@@ -10,7 +10,7 @@ wins and this file is stale — say so instead of following it.
 
 [`packaging/README.md`](packaging/README.md) is the map; the deep references
 live in [`packaging/docs/`](packaging/docs/): the descriptor fields and
-artifact kinds, the `fbr` CLI and run record, the build and verification
+artifact kinds, the `tapbuild` CLI and run record, the build and verification
 models, and the steps for adding an app. Read the section you are about to
 change rather than guessing at it.
 
@@ -29,11 +29,11 @@ for a font), never a forked script.
   `depends_on arch: :x86_64` refuses the install on arm64 up front. A font cask
   is the exception by design: one archive serves every architecture, so it pins
   one `sha256` and no arch.
-- The packaging engine is a Go binary, `fbr`, built from `packaging/cmd/fbr` by
-  `packaging/scripts/setup-fbr.sh` (which downloads the pinned Go toolchain
+- The packaging engine is a Go binary, `tapbuild`, built from `packaging/cmd/tapbuild` by
+  `packaging/scripts/setup-tapbuild.sh` (which downloads the pinned Go toolchain
   through `install-go.sh` when no matching `go` is on `PATH`). Workflows and
   the app `build.sh` shims call that binary. Go types are the descriptor source
-  of truth, and `fbr descriptor-schema` generates the JSON Schema from them.
+  of truth, and `tapbuild descriptor-schema` generates the JSON Schema from them.
   Adding a Go dependency is a decision, not a convenience.
 - `packaging/internal/` is a library with no import-time side effects;
   `internal/commands/` holds thin CLI adapters, domain logic lives in the
@@ -46,7 +46,7 @@ for a font), never a forked script.
   `appimage` (the default, so a descriptor that omits `kind` keeps loading) and
   `font` (no build, no AppDir). The descriptor's directory **is** its kind —
   `apps/` holds `appimage`, `fonts/` holds `font`, and a mismatch fails
-  validation. `fbr list-apps --kind appimage` is what the build matrix and the
+  validation. `tapbuild list-apps --kind appimage` is what the build matrix and the
   dispatch plan read, and the API's discovery scans `packaging/apps/` only, so
   a font is not something it can dispatch.
 - The packaging engine is Go end to end; repository shell scripts are limited
@@ -61,10 +61,10 @@ for a font), never a forked script.
 | `Casks/<app>.rb` | the cask: version and `sha256` pinned |
 | `packaging/apps/<app>/` | `app.json` descriptor, plus a `build.sh` shim, templates and key material for an AppImage app |
 | `packaging/fonts/<app>/` | `app.json` descriptor for a font app: no shim, no templates, nothing to build |
-| `packaging/cmd/fbr/`, `packaging/internal/` | Go CLI entry point and library: `cli`, `commands`, `arch`, `debversion`, `metadata`, `guard`, `jsonx`, `fsutil`, `repo`, `template`, `descriptor`, `artifact`, `build`, `cask`, `desktop`, `gate`, `report`, `retry`, `release`, `ci`, `contract`, `testutil` |
-| `packaging/bin/fbr` | built Go binary (gitignored; `packaging/scripts/setup-fbr.sh` writes it) |
+| `packaging/cmd/tapbuild/`, `packaging/internal/` | Go CLI entry point and library: `cli`, `commands`, `arch`, `debversion`, `metadata`, `guard`, `jsonx`, `fsutil`, `repo`, `template`, `descriptor`, `artifact`, `build`, `cask`, `desktop`, `gate`, `report`, `retry`, `release`, `ci`, `contract`, `testutil` |
+| `packaging/bin/tapbuild` | built Go binary (gitignored; `packaging/scripts/setup-tapbuild.sh` writes it) |
 | `packaging/builder/` | the pinned builder image: `Dockerfile`, `pins.json` (the ref the build job reads) |
-| `packaging/scripts/` | repo tooling: `setup-fbr.sh`, `install-go.sh`, `check-tools.sh`, `check-style.sh`, `style.sh`, `install-anylinux-tools.sh` |
+| `packaging/scripts/` | repo tooling: `setup-tapbuild.sh`, `install-go.sh`, `check-tools.sh`, `check-style.sh`, `style.sh`, `install-anylinux-tools.sh` |
 | `.github/workflows/`, `.github/actions/` | build, publish, dispatch, tests, cask pinning (`setup-packaging`, `import-gpg`, `update-cask`, `deliver-report`) |
 | `dist/` | build output, gitignored |
 
@@ -72,9 +72,9 @@ for a font), never a forked script.
 
 - `shellcheck`, `gnupg` (`gpg`/`gpgv` for the Mozilla detached-signature
   tests), and a Homebrew install for `brew style` and `brew audit`.
-- Go 1.27.5 (pinned by `packaging/scripts/install-go.sh`; `setup-fbr.sh`
+- Go 1.27.5 (pinned by `packaging/scripts/install-go.sh`; `setup-tapbuild.sh`
   downloads it when no matching `go` is on `PATH`). Build the CLI with
-  `packaging/scripts/setup-fbr.sh .` — it writes `packaging/bin/fbr`, which
+  `packaging/scripts/setup-tapbuild.sh .` — it writes `packaging/bin/tapbuild`, which
   workflows and the app `build.sh` shims call.
 - A *local AppImage build* additionally needs an Arch Linux system or the
   pkgforge container, plus `dpkg-deb`, `gpg`/`gpgv`, `quick-sharun` on
@@ -89,14 +89,14 @@ push (`.github/workflows/tests.yml`), so skipping them locally only moves the
 failure to CI.
 
 ```sh
-packaging/scripts/setup-fbr.sh .                # build Go fbr (downloads pinned Go if needed)
+packaging/scripts/setup-tapbuild.sh .            # build Go tapbuild (downloads pinned Go if needed)
 (cd packaging && test -z "$(gofmt -l .)" && go vet ./... && go test ./...)
-packaging/scripts/check-tools.sh                # fbr check --all: descriptors, schema and casks
+packaging/scripts/check-tools.sh                # tapbuild check --all: descriptors, schema and casks
 packaging/scripts/style.sh                      # brew style over authored files
 packaging/scripts/check-style.sh                # everything above plus brew audit per cask
 ```
 
-The Go gates use the pinned Go 1.27.5; when `setup-fbr.sh` had to download it,
+The Go gates use the pinned Go 1.27.5; when `setup-tapbuild.sh` had to download it,
 put that toolchain's `bin` on `PATH` for the `go` commands (or install Go
 1.27.5 yourself).
 
@@ -142,7 +142,7 @@ Take commands from this file or the workflows — not from memory or habit.
 - Smallest diff that does the job: no drive-by refactors, reformatting, renames
   or dependency bumps inside a change that does not need them.
 - Adding an app needs three things — descriptor, desktop template plus a
-  `build.sh` shim (copy an existing one; it execs the Go `fbr build --app
+  `build.sh` shim (copy an existing one; it execs the Go `tapbuild build --app
   <app>`), and a cask with placeholder checksums. The build matrix
   and dispatch route read the descriptor directory, so no workflow edit. A font
   app needs two: `packaging/fonts/<app>/app.json` and a cask with a real pin,
@@ -169,10 +169,10 @@ Take commands from this file or the workflows — not from memory or habit.
 ## Automation you should not fight
 
 - **Cask versions and checksums** — written by the pipeline
-  (`.github/actions/update-cask` → `fbr cask --action set-version`), never
+  (`.github/actions/update-cask` → `tapbuild cask --action set-version`), never
   hand-edited, and not Renovate's to bump. A font cask has no build, so it is
-  re-pinned by hand from `fbr resolve --metadata-only` (the release's own
-  digest) and `fbr cask --action set-version --sha256`; it never types a digest
+  re-pinned by hand from `tapbuild resolve --metadata-only` (the release's own
+  digest) and `tapbuild cask --action set-version --sha256`; it never types a digest
   from a release page.
 - **CI pins** — workflow `uses:` SHAs, container digests, the actionlint and
   `appimagetool` versions, the Go version and checksums in `install-go.sh`,
@@ -203,13 +203,13 @@ Take commands from this file or the workflows — not from memory or habit.
 
 | Workflow | What it does |
 | --- | --- |
-| `tests.yml` (`brew test-bot`) | push/PR gate: Go gates (`gofmt`, `go vet`, `go test`, `go build`), `fbr check --all`, shellcheck, actionlint, `brew style`/`audit`, tap syntax |
+| `tests.yml` (`brew test-bot`) | push/PR gate: Go gates (`gofmt`, `go vet`, `go test`, `go build`), `tapbuild check --all`, shellcheck, actionlint, `brew style`/`audit`, tap syntax |
 | `pipeline-smoke.yml` | manual build-only gate: one app per artifact/payload family, no release or cask changes |
 | `cleanup.yml` | manual, dry-run-first deletion of releases outside every current AppImage tag prefix, with their assets and tags |
-| `build.yml` | build one app or all of them; the app list comes from the AppImage descriptors (`fbr ci plan-apps`) |
-| `build-appimage.yml` | the reusable per-app build (pinned container with the Go toolchain, `fbr ci` detection/gating, Go build pipeline, pack, smoke test) |
+| `build.yml` | build one app or all of them; the app list comes from the AppImage descriptors (`tapbuild ci plan-apps`) |
+| `build-appimage.yml` | the reusable per-app build (pinned container with the Go toolchain, `tapbuild ci` detection/gating, Go build pipeline, pack, smoke test) |
 | `retry.yml` | on completion of a build run, re-runs it when the run record says a failure is retryable; opens an issue otherwise |
-| `builder.yml` | rebuilds the `fbr-builder-base` image (Go toolchain included) on Dockerfile/tool-script changes and weekly, then pins it and prunes older versions, keeping the newest three |
+| `builder.yml` | rebuilds the `tapbuild-base` image (Go toolchain included) on Dockerfile/tool-script changes and weekly, then pins it and prunes older versions, keeping the newest three |
 | `dispatch.yml` | entry point for API-dispatched builds (`request_id`, `app`, `version`); the run posts its own `accepted` report |
 | `cask-smoke.yml` | installs and smoke-tests the casks on push to `main` and weekly, checks each app left exactly one desktop entry, and checks a font cask installed its files |
 | `publish.yml` (`brew pr-pull`) | pulls and publishes a named PR |

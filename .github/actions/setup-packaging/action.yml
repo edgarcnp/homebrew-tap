@@ -1,9 +1,9 @@
 name: Set up the packaging CLI
 
 description: >-
-  Build the Go fbr binary for the tap and put it on PATH. Every later workflow
-  step calls fbr directly; FBR_REPO_ROOT points at the tap checkout so commands
-  work from a source/ working directory too.
+  Build the Go tapbuild binary for the tap and put it on PATH. Every later
+  workflow step calls tapbuild directly; TAPBUILD_REPO_ROOT points at the tap
+  checkout so commands work from a source/ working directory too.
 
 inputs:
   dir:
@@ -18,6 +18,6 @@ runs:
       shell: bash
       working-directory: ${{ inputs.dir }}
       run: |
-        bash packaging/scripts/setup-fbr.sh .
-        echo "FBR_REPO_ROOT=${PWD}" >> "${GITHUB_ENV}"
+        bash packaging/scripts/setup-tapbuild.sh .
+        echo "TAPBUILD_REPO_ROOT=${PWD}" >> "${GITHUB_ENV}"
         echo "${PWD}/packaging/bin" >> "${GITHUB_PATH}"

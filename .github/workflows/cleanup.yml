@@ -63,7 +63,7 @@ jobs:
           # The live prefixes come from the descriptors, never from a hand-kept
           # list: a cask whose descriptor is gone or whose tagPrefix changed no
           # longer protects its old releases.
-          fbr list-apps --kind appimage > "${work}/apps"
+          tapbuild list-apps --kind appimage > "${work}/apps"
           mapfile -t apps < "${work}/apps"
           if [[ "${#apps[@]}" -eq 0 ]]
           then
@@ -73,7 +73,7 @@ jobs:
           prefix_args=()
           for app in "${apps[@]}"
           do
-            prefix="$(fbr descriptor --app "${app}" | jq -r '.tagPrefix')"
+            prefix="$(tapbuild descriptor --app "${app}" | jq -r '.tagPrefix')"
             if [[ -z "${prefix}" || "${prefix}" == "null" ]]
             then
               echo "::error::${app} has no tagPrefix"
@@ -92,7 +92,7 @@ jobs:
             exit 0
           fi
 
-          fbr release-cleanup \
+          tapbuild release-cleanup \
             "${prefix_args[@]}" "${tags[@]}" > "${work}/stale"
           if [[ ! -s "${work}/stale" ]]
           then

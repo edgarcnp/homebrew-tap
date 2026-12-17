@@ -32,9 +32,9 @@ func TestBuildShimRoutesToGoBinary(t *testing.T) {
 		t.Run(entry.Name(), func(t *testing.T) {
 			dir := t.TempDir()
 			log := filepath.Join(dir, "args")
-			bin := filepath.Join(dir, "fbr")
-			writeExecutable(t, bin, "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$FBR_SHIM_LOG\"\n")
-			res := runScript(t, shim, nil, withEnv(os.Environ(), "FBR_BIN="+bin, "FBR_SHIM_LOG="+log))
+			bin := filepath.Join(dir, "tapbuild")
+			writeExecutable(t, bin, "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$TAPBUILD_SHIM_LOG\"\n")
+			res := runScript(t, shim, nil, withEnv(os.Environ(), "TAPBUILD_BIN="+bin, "TAPBUILD_SHIM_LOG="+log))
 			if res.status != 0 {
 				t.Fatalf("status = %d, stderr = %s", res.status, res.stderr)
 			}
@@ -52,12 +52,12 @@ func TestBuildShimRoutesToGoBinary(t *testing.T) {
 func TestBuildShimFailsWhenBinaryMissing(t *testing.T) {
 	root := repoRoot(t)
 	shim := filepath.Join(root, "packaging", "apps", "zed", "build.sh")
-	missing := filepath.Join(t.TempDir(), "missing-fbr")
-	res := runScript(t, shim, nil, withEnv(os.Environ(), "FBR_BIN="+missing))
+	missing := filepath.Join(t.TempDir(), "missing-tapbuild")
+	res := runScript(t, shim, nil, withEnv(os.Environ(), "TAPBUILD_BIN="+missing))
 	if res.status == 0 {
 		t.Fatal("expected failure")
 	}
-	if !strings.Contains(res.stderr, "fbr binary not found at") {
+	if !strings.Contains(res.stderr, "tapbuild binary not found at") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
 }

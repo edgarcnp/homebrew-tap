@@ -11,7 +11,7 @@ grouped rules in `renovate.json` for routine bumps:
 | GitHub Actions | workflow `uses:` | github-actions (SHA re-pinned) |
 | `Homebrew/actions` | workflow `uses:` (SHA plus CalVer comment) | regex custom manager (the built-in manager truncates the four-part CalVer tag) |
 | Container images | workflow `container:`, including the nested matrix image, and the builder Dockerfile's `FROM` | docker (regex for the matrix) |
-| Builder image (`fbr-builder-base`) | `packaging/builder/pins.json` | pinned by the builder workflow's `pin` job, not Renovate |
+| Builder image (`tapbuild-base`) | `packaging/builder/pins.json` | pinned by the builder workflow's `pin` job, not Renovate |
 | Runner labels | `runs-on:`, and the labels the build matrix bakes in | github-runners (regex for `packaging/internal/ci/matrix.go`) |
 | actionlint, pkgforge `appimagetool` | workflow (actionlint), builder Dockerfile (appimagetool) | regex custom managers |
 | `quick-sharun`, `get-debloated-pkgs` | `install-anylinux-tools.sh` | git-refs custom manager |
@@ -33,7 +33,7 @@ A `GitHub Actions` PR that updates an action used by `builder.yml` also
 triggers one rebuild: the workflow file is itself a path trigger.
 
 Casks are not Renovate's: versions and checksums are produced by this pipeline
-through `fbr cask`.
+through `tapbuild cask`.
 
 No tool carries a local SHA-256 for Renovate to trip over except Go, whose
 pinned digests live beside `GO_VERSION` in `install-go.sh` and must be
@@ -87,15 +87,15 @@ The Go suite runs with `go test ./...` (from `packaging/`) and lives beside
 the packages it covers as `*_test.go`. It covers the CLI contract, descriptors
 and schema, artifact resolution and verification, the build stages, casks,
 gates, reports, retry plans, releases, and the `internal/contract` workflow,
-action and shell-script contracts (those build `fbr` in `TestMain` and need
+action and shell-script contracts (those build `tapbuild` in `TestMain` and need
 `bash`). `gofmt -l .` and
 `go vet ./...` are part of the same gate. The push/PR workflow's
 `go-engine` job installs the pinned toolchain through `install-go.sh` and
-runs all three plus `go build ./cmd/fbr`. The signature tests need
+runs all three plus `go build ./cmd/tapbuild`. The signature tests need
 `gpg`/`gpgv` (the `gnupg` package).
 
-`packaging/scripts/check-tools.sh` builds `packaging/bin/fbr` (unless
-`FBR_BIN` names a binary) and runs `fbr check --all`: every descriptor, its CI
+`packaging/scripts/check-tools.sh` builds `packaging/bin/tapbuild` (unless
+`TAPBUILD_BIN` names a binary) and runs `tapbuild check --all`: every descriptor, its CI
 projection, the JSON Schema export and every cask, without a build.
 
 `packaging/scripts/style.sh` runs `brew style` over the authored Ruby, shell

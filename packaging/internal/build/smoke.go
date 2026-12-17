@@ -180,11 +180,11 @@ func startSmokeCompositor(ctx context.Context, stderr io.Writer) (*smokeComposit
 			Fragment: "smoke test: weston is missing",
 		}
 	}
-	runtimeDir, err := os.MkdirTemp("", "fbr-smoke-wayland.")
+	runtimeDir, err := os.MkdirTemp("", "tapbuild-smoke.")
 	if err != nil {
 		return nil, "", fmt.Errorf("mktemp failed for the smoke compositor: %w", err)
 	}
-	socketName := "wayland-fbr-smoke"
+	socketName := "wayland-tb-smoke"
 	displayPath := filepath.Join(runtimeDir, socketName)
 	logPath := filepath.Join(runtimeDir, "weston.log")
 	logFile, err := os.Create(logPath)
@@ -274,7 +274,7 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 	defunctSeconds := parseSmokeSeconds("SMOKE_DEFUNCT_SECONDS", 3)
 	fmt.Fprintf(stderr, "[INFO] Smoke testing: %s\n", appImage)
 
-	outputFile, err := os.CreateTemp("", "fbr-smoke.")
+	outputFile, err := os.CreateTemp("", "tapbuild-smoke.")
 	if err != nil {
 		return fmt.Errorf("mktemp failed for the smoke output: %w", err)
 	}

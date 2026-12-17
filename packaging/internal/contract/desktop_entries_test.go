@@ -18,8 +18,8 @@ func writeDesktopEntry(t *testing.T, dir, name, execLine string) {
 
 func checkDesktopEntries(t *testing.T, app string, applications string) result {
 	t.Helper()
-	env := withEnv(os.Environ(), "FBR_REPO_ROOT="+repoRoot(t))
-	return runFBR(t, []string{"check-desktop-entries", "--app", app, "--applications-dir", applications}, env)
+	env := withEnv(os.Environ(), "TAPBUILD_REPO_ROOT="+repoRoot(t))
+	return runTapbuild(t, []string{"check-desktop-entries", "--app", app, "--applications-dir", applications}, env)
 }
 
 func TestCheckDesktopEntriesAcceptsCaskEntryAlone(t *testing.T) {
@@ -70,10 +70,10 @@ func TestCheckDesktopEntriesRejectsMissingEntry(t *testing.T) {
 	}
 }
 
-func TestCaskSmokeUsesFBRDesktopCheck(t *testing.T) {
+func TestCaskSmokeUsesTapbuildDesktopCheck(t *testing.T) {
 	workflow := readContractFile(t, repoRoot(t), ".github/workflows/cask-smoke.yml")
-	if !strings.Contains(workflow, "fbr check-desktop-entries --app \"$app\"") {
-		t.Error("cask-smoke.yml does not call fbr check-desktop-entries")
+	if !strings.Contains(workflow, "tapbuild check-desktop-entries --app \"$app\"") {
+		t.Error("cask-smoke.yml does not call tapbuild check-desktop-entries")
 	}
 	if strings.Contains(workflow, "check-desktop-entries.sh") {
 		t.Error("cask-smoke.yml still calls check-desktop-entries.sh")

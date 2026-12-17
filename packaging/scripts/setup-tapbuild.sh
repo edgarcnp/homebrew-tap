@@ -1,12 +1,12 @@
 #!/bin/bash
 set -Eeuo pipefail
 
-# Builds the Go fbr binary at packaging/bin/fbr for the repository at
+# Builds the Go tapbuild binary at packaging/bin/tapbuild for the repository at
 # <repo-dir>. Uses the repository's Go version from packaging/go.mod; when no
 # matching toolchain is on PATH it downloads the pinned one through
 # install-go.sh. Workflows call this from the setup-packaging action.
 #
-# Usage: setup-fbr.sh [repo-dir]
+# Usage: setup-tapbuild.sh [repo-dir]
 
 main()
 {
@@ -32,7 +32,7 @@ main()
   if [[ -z "${go_bin}" ]] ||
     [[ "$("${go_bin}" env GOVERSION 2>/dev/null || true)" != "go${go_version}" ]]
   then
-    local toolchain_root="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/fbr-go-${go_version}"
+    local toolchain_root="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/tapbuild-go-${go_version}"
     bash "${repo_dir}/packaging/scripts/install-go.sh" "${toolchain_root}"
     go_bin="${toolchain_root}/go/bin/go"
   fi
@@ -41,9 +41,9 @@ main()
   (
     cd "${repo_dir}/packaging"
     CGO_ENABLED=0 GOFLAGS=-mod=readonly "${go_bin}" build -trimpath \
-      -o "${repo_dir}/packaging/bin/fbr" ./cmd/fbr
+      -o "${repo_dir}/packaging/bin/tapbuild" ./cmd/tapbuild
   )
-  printf '[INFO] built %s\n' "${repo_dir}/packaging/bin/fbr" >&2
+  printf '[INFO] built %s\n' "${repo_dir}/packaging/bin/tapbuild" >&2
 }
 
 main "$@"

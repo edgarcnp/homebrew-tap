@@ -63,7 +63,7 @@ jobs:
           echo "count=${count}" >> "${GITHUB_OUTPUT}"
       # The reports are untrusted input from the triggering run: extract them
       # under the runner's temp directory, never the workspace, so a poisoned
-      # artifact cannot overwrite checked-out files; fbr validates every
+      # artifact cannot overwrite checked-out files; tapbuild validates every
       # record as data before the plan acts on it.
       - name: Download the run reports
         if: steps.artifacts.outputs.count != '0'
@@ -80,7 +80,7 @@ jobs:
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: |
           mkdir -p "${RUNNER_TEMP}/run-reports"
-          fbr retry-plan \
+          tapbuild retry-plan \
             --reports-dir "${RUNNER_TEMP}/run-reports" \
             --attempt "${ATTEMPT}" --conclusion "${CONCLUSION}" \
             | tee retry-plan.json

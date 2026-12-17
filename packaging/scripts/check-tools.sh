@@ -8,12 +8,12 @@ set -euo pipefail
 
 cd "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 
-fbr="${FBR_BIN:-}"
-if [[ -z "${fbr}" ]]
+tapbuild="${TAPBUILD_BIN:-}"
+if [[ -z "${tapbuild}" ]]
 then
-  bash packaging/scripts/setup-fbr.sh .
-  fbr="packaging/bin/fbr"
+  bash packaging/scripts/setup-tapbuild.sh .
+  tapbuild="packaging/bin/tapbuild"
 fi
 
-"${fbr}" check --all
+"${tapbuild}" check --all
 echo "packaging tools: OK"

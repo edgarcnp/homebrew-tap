@@ -49,7 +49,7 @@ func TestAssertPackagedDesktopAcceptsLauncherEntry(t *testing.T) {
 	}
 	entries, _ := os.ReadDir(scratch)
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "fbr-desktop.") {
+		if strings.HasPrefix(entry.Name(), "tapbuild-desktop.") {
 			t.Errorf("scratch directory left behind: %s", entry.Name())
 		}
 	}
@@ -84,7 +84,7 @@ func TestAssertPackagedDesktopRejectsWrongOrMissingEntries(t *testing.T) {
 			}
 			entries, _ := os.ReadDir(scratch)
 			for _, entry := range entries {
-				if strings.HasPrefix(entry.Name(), "fbr-desktop.") {
+				if strings.HasPrefix(entry.Name(), "tapbuild-desktop.") {
 					t.Errorf("scratch directory left behind on failure: %s", entry.Name())
 				}
 			}

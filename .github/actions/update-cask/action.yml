@@ -2,7 +2,7 @@ name: Pin cask to published release
 description: >-
   Verify a release was published by this pipeline's bot account as a final
   release, download its AppImage assets, update the cask's version and SHA-256
-  with the fbr CLI, then commit and push (retrying on a non-fast-forward).
+  with the tapbuild CLI, then commit and push (retrying on a non-fast-forward).
   Shared by the pin-cask paths so the trust check and the push live in one place.
 inputs:
   app:
@@ -43,11 +43,11 @@ runs:
         # "+" is legal in a tag and in a Debian version; the build workflow's
         # tag-safe guard allows it, so this must too.
         [[ "$PACKAGE_VERSION" =~ ^[0-9A-Za-z._+-]+$ ]] || { echo "invalid version: $PACKAGE_VERSION" >&2; exit 1; }
-        # fbr validates the prefixes and checksum shapes, failing rather than
+        # tapbuild validates the prefixes and checksum shapes, failing rather than
         # half-updating the file.
-        cask="$(fbr descriptor --app "${APP}" --field cask)"
-        tag_prefix="$(fbr descriptor --app "${APP}" --field tagPrefix)"
-        asset_prefix="$(fbr descriptor --app "${APP}" --field assetPrefix)"
+        cask="$(tapbuild descriptor --app "${APP}" --field cask)"
+        tag_prefix="$(tapbuild descriptor --app "${APP}" --field tagPrefix)"
+        asset_prefix="$(tapbuild descriptor --app "${APP}" --field assetPrefix)"
         [[ "$tag_prefix" == "$TAG_PREFIX" && "$asset_prefix" == "$ASSET_PREFIX" ]] \
           || { echo "descriptor prefixes disagree with the workflow inputs" >&2; exit 1; }
         echo "cask=${cask}" >> "$GITHUB_OUTPUT"
@@ -68,7 +68,7 @@ runs:
         fi
         # Hash the released assets (not the run artifacts) so the cask matches
         # the release. Single-arch apps publish one AppImage.
-        arches="$(fbr descriptor --app "${APP}" --field architectures)"
+        arches="$(tapbuild descriptor --app "${APP}" --field architectures)"
         patterns=()
         [[ "${arches}" == *amd64* ]] && patterns+=(--pattern "${ASSET_PREFIX}-*-x86_64.AppImage")
         [[ "${arches}" == *arm64* ]] && patterns+=(--pattern "${ASSET_PREFIX}-*-aarch64.AppImage")
@@ -98,7 +98,7 @@ runs:
           arm64_sha="$(sha256sum assets/"${ASSET_PREFIX}"-*-aarch64.AppImage | awk '{print $1}')"
           set_args+=(--sha256-arm-64 "${arm64_sha}")
         fi
-        fbr cask "${set_args[@]}"
+        tapbuild cask "${set_args[@]}"
     - name: Import GPG signing key
       id: import-gpg
       uses: ./.github/actions/import-gpg

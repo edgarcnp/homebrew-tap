@@ -194,7 +194,7 @@ func TestFragmentPickupContract(t *testing.T) {
 	workflow := readContractFile(t, root, ".github/workflows/build-appimage.yml")
 	body := workflowStepBody(t, workflow, "Write the run record")
 	for _, want := range []string{
-		`fbr ci "${args[@]}"`,
+		`tapbuild ci "${args[@]}"`,
 		"--fragments-dir report-codes",
 		`--download-outcome "${DOWNLOAD_OUTCOME}"`,
 		`--detect-failure-code "${DETECT_FAILURE_CODE}"`,
@@ -374,11 +374,11 @@ func TestBuildWorkflowContract(t *testing.T) {
 	entry := readContractFile(t, root, ".github/workflows/build.yml")
 	setup := readContractFile(t, root, ".github/actions/setup-packaging/action.yml")
 
-	if !regexp.MustCompile(`bash packaging/scripts/setup-fbr\.sh \.`).MatchString(setup) {
-		t.Error("setup-packaging does not build fbr")
+	if !regexp.MustCompile(`bash packaging/scripts/setup-tapbuild\.sh \.`).MatchString(setup) {
+		t.Error("setup-packaging does not build tapbuild")
 	}
 	for _, want := range []string{
-		`FBR_REPO_ROOT=${PWD}`,
+		`TAPBUILD_REPO_ROOT=${PWD}`,
 		`echo "${PWD}/packaging/bin" >> "${GITHUB_PATH}"`,
 	} {
 		if !strings.Contains(setup, want) {
@@ -396,7 +396,7 @@ func TestBuildWorkflowContract(t *testing.T) {
 		`args=(detect --app "${APP_ID}"`,
 		`--requested-version "${REQUESTED_VERSION}"`,
 		"args+=(--force-build)",
-		`fbr ci "${args[@]}" >> "${GITHUB_OUTPUT}"`,
+		`tapbuild ci "${args[@]}" >> "${GITHUB_OUTPUT}"`,
 	} {
 		if !strings.Contains(resolve, want) {
 			t.Errorf("resolve step missing %q", want)
@@ -431,8 +431,8 @@ func TestBuildWorkflowContract(t *testing.T) {
 	}
 	build := workflowStepBody(t, workflow, "Build AppImage")
 	for _, want := range []string{
-		`FBR_BIN: ${{ github.workspace }}/tap/packaging/bin/fbr`,
-		`FBR_FAILURE_OUT: ${{ github.workspace }}/report-code.json`,
+		`TAPBUILD_BIN: ${{ github.workspace }}/tap/packaging/bin/tapbuild`,
+		`TAPBUILD_FAILURE_OUT: ${{ github.workspace }}/report-code.json`,
 		`GH_TOKEN: ${{ github.token }}`,
 	} {
 		if !strings.Contains(build, want) {

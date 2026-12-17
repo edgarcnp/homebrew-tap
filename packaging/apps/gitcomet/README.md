@@ -34,7 +34,7 @@ the first publish, pinning the final AppImage at install.
 - **Updater** — upstream's check is read-only: it queries the releases API and
   shows a toast with a link, it never downloads or installs anything. Setting
   `GITCOMET_NO_UPDATE_CHECK=1` — upstream's supported switch, written to the
-  AppDir `.env` by `fbr finalize` — disables it, so there is no endpoint to
+  AppDir `.env` by `tapbuild finalize` — disables it, so there is no endpoint to
   patch and no residual scan to assert one.
 - **Release watch** — `atom` over `Auto-Explore/GitComet`'s releases feed,
   whose entry titles are `GitComet v<version>`. The pattern carries the title's

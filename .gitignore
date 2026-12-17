@@ -14,5 +14,5 @@ coverage/
 *.swp
 *.swo
 
-# Go fbr binary built locally (go build -o packaging/bin/fbr ./cmd/fbr)
-/packaging/bin/fbr
+# Go tapbuild binary built locally (go build -o packaging/bin/tapbuild ./cmd/tapbuild)
+/packaging/bin/tapbuild

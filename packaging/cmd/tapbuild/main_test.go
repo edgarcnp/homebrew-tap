@@ -21,7 +21,7 @@ func TestRunNoArgs(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
-	if !strings.HasPrefix(stdout.String(), "fbr <command> [flags]\n") {
+	if !strings.HasPrefix(stdout.String(), "tapbuild <command> [flags]\n") {
 		t.Fatalf("stdout = %q, want usage", stdout.String())
 	}
 	if stderr.Len() != 0 {
@@ -36,7 +36,7 @@ func TestRunHelp(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("%s exit code = %d, want 0", arg, code)
 		}
-		if !strings.HasPrefix(stdout.String(), "fbr <command> [flags]\n") {
+		if !strings.HasPrefix(stdout.String(), "tapbuild <command> [flags]\n") {
 			t.Fatalf("%s stdout = %q, want usage", arg, stdout.String())
 		}
 		if stderr.Len() != 0 {
@@ -63,7 +63,7 @@ func TestRunUnknownCommand(t *testing.T) {
 }
 
 func TestRunDescriptorFailureOut(t *testing.T) {
-	t.Setenv("FBR_REPO_ROOT", repoRoot(t))
+	t.Setenv("TAPBUILD_REPO_ROOT", repoRoot(t))
 	fragment := filepath.Join(t.TempDir(), "fragment.json")
 	var stdout, stderr bytes.Buffer
 	code := run([]string{"descriptor", "--app", "no-such-app", "--failure-out", fragment}, &stdout, &stderr)

@@ -194,7 +194,7 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 			}
 			var usageErr interface{ Usage() bool }
 			if errors.As(resolveErr, &usageErr) && usageErr.Usage() {
-				return DetectResult{}, failure("USAGE", 2, "fbr resolve rejected its inputs")
+				return DetectResult{}, failure("USAGE", 2, "tapbuild resolve rejected its inputs")
 			}
 			return DetectResult{}, resolveErr
 		}

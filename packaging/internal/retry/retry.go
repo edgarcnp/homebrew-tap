@@ -24,7 +24,7 @@ const MaxAttempts int64 = 2
 // RetryDelayCapSeconds bounds the one waiting job.
 const RetryDelayCapSeconds = 300
 
-// ReportFileName is the public artifact `fbr report` writes.
+// ReportFileName is the public artifact `tapbuild report` writes.
 const ReportFileName = "run-report-public.json"
 
 // RetryConclusions are the conclusions the workflow forwards.

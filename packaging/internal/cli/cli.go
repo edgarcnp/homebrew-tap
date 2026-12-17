@@ -162,7 +162,7 @@ func (c *CLI) SetFailurePolicy(policy *FailurePolicy) {
 // Usage renders the top-level help: one line per command in registration order.
 func Usage(commands []Command) string {
 	var out strings.Builder
-	out.WriteString("fbr <command> [flags]\n\nCommands:\n")
+	out.WriteString("tapbuild <command> [flags]\n\nCommands:\n")
 	for _, command := range commands {
 		fmt.Fprintf(&out, "  %-18s %s\n", command.Name, command.Summary)
 	}

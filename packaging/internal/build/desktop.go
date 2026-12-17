@@ -36,7 +36,7 @@ func AssertPackagedDesktop(ctx context.Context, runner *Runner, appImage, launch
 		runner = &Runner{}
 	}
 	expected := launcherName + ".desktop"
-	extractDir, err := os.MkdirTemp("", "fbr-desktop.")
+	extractDir, err := os.MkdirTemp("", "tapbuild-desktop.")
 	if err != nil {
 		return fmt.Errorf("mktemp failed for the desktop entry check: %w", err)
 	}

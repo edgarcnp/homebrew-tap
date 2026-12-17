@@ -56,7 +56,7 @@ jobs:
           # date.run makes the version tag sortable, and sha-<short> names the
           # commit that built it. The pin records the version tag and digest.
           owner="${GITHUB_REPOSITORY_OWNER,,}"
-          image="ghcr.io/${owner}/fbr-builder-base"
+          image="ghcr.io/${owner}/tapbuild-base"
           version="$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}"
           {
             echo "ref=${image}:${version}"
@@ -170,14 +170,14 @@ jobs:
           # digest. The pin below writes only after this passes.
           set +x
           echo "${GH_TOKEN}" | docker login ghcr.io --username "${ACTOR}" --password-stdin
-          fbr verify-builder-image \
+          tapbuild verify-builder-image \
             --pinned-ref "$(cat image-refs/image-ref.txt)" \
             --sha-ref "$(cat image-refs/sha-ref.txt)" \
             --commit "${GITHUB_SHA}" \
             --source-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
       - name: Pin the builder image
         run: |
-          fbr pin-builder-image \
+          tapbuild pin-builder-image \
             --pins-file packaging/builder/pins.json \
             --image-ref "$(cat image-refs/image-ref.txt)"
       - name: Import GPG signing key
@@ -229,6 +229,6 @@ jobs:
         continue-on-error: true
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with:
-          package-name: fbr-builder-base
+          package-name: tapbuild-base
           package-type: container
           min-versions-to-keep: 3

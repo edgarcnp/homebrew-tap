@@ -83,7 +83,7 @@ jobs:
         run: |
           # Every descriptor validates, its env/output projections for every
           # AppImage app, the JSON Schema command, and every cask against its
-          # app.json. No AppImage build; the Go fbr binary is built on demand.
+          # app.json. No AppImage build; the Go tapbuild binary is built on demand.
           cd "$(brew --repository "$TAP_REPO")"
           packaging/scripts/check-tools.sh
 
@@ -163,4 +163,4 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
           go test ./...
-          go build -o /tmp/fbr ./cmd/fbr
+          go build -o /tmp/tapbuild ./cmd/tapbuild

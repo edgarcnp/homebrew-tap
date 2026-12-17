@@ -67,14 +67,15 @@ func TestPlanApps(t *testing.T) {
 }
 
 func TestPlanBuild(t *testing.T) {
-	repo := testRepo(t)
+	image := "ghcr.io/edgarcnp/tapbuild-base:2026.12.17.117@sha256:" + strings.Repeat("a", 64)
+	repo := repo.Repo{Root: testutil.RepoWithBuilderPin(t, image)}
 	t.Setenv("GITHUB_REPOSITORY_OWNER", "Edgarcnp")
 	plan, err := PlanBuild(repo, "zed")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(plan.BuilderImage, "ghcr.io/edgarcnp/fbr-builder-base:") {
-		t.Errorf("builder image = %q", plan.BuilderImage)
+	if plan.BuilderImage != image {
+		t.Errorf("builder image = %q, want %q", plan.BuilderImage, image)
 	}
 	if len(plan.Matrix.Include) != 1 || plan.Matrix.Include[0].Architecture != "amd64" || plan.Matrix.Include[0].Runner != "ubuntu-latest" || plan.Matrix.Include[0].AppImageArch != "x86_64" {
 		t.Errorf("matrix = %+v", plan.Matrix)
@@ -82,17 +83,17 @@ func TestPlanBuild(t *testing.T) {
 	if plan.MatrixJSON != `{"include":[{"architecture":"amd64","runner":"ubuntu-latest","appimage_arch":"x86_64"}]}` {
 		t.Errorf("matrix JSON = %s", plan.MatrixJSON)
 	}
-	if _, err := PlanBuild(repo, "font-maple-mono-normal-nl-nf-mono"); err == nil {
+	if _, err := PlanBuild(testRepo(t), "font-maple-mono-normal-nl-nf-mono"); err == nil {
 		t.Fatal("font app did not fail")
 	}
 }
 
 func TestBuilderImagePattern(t *testing.T) {
 	sha := strings.Repeat("a", 64)
-	if !builderImagePattern.MatchString("ghcr.io/edgarcnp/fbr-builder-base:2026.12.17.117@sha256:" + sha) {
+	if !builderImagePattern.MatchString("ghcr.io/edgarcnp/tapbuild-base:2026.12.17.117@sha256:" + sha) {
 		t.Error("valid builder image ref did not match")
 	}
-	if builderImagePattern.MatchString("ghcr.io/edgarcnp/fbr-builder-base:2026x12x17x117@sha256:" + sha) {
+	if builderImagePattern.MatchString("ghcr.io/edgarcnp/tapbuild-base:2026x12x17x117@sha256:" + sha) {
 		t.Error("builder image ref with non-dot date separators matched")
 	}
 }

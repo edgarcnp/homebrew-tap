@@ -14,8 +14,8 @@ const (
 )
 
 var (
-	pinTestOldRef = "ghcr.io/edgarcnp/fbr-builder-base:2026.10.01.7@" + pinTestDigest
-	pinTestNewRef = "ghcr.io/edgarcnp/fbr-builder-base:2026.12.07.108@" + pinTestDigest
+	pinTestOldRef = "ghcr.io/edgarcnp/tapbuild-base:2026.10.01.7@" + pinTestDigest
+	pinTestNewRef = "ghcr.io/edgarcnp/tapbuild-base:2026.12.07.108@" + pinTestDigest
 )
 
 func writePinsFixture(t *testing.T, content string) string {
@@ -64,8 +64,8 @@ func TestPinBuilderImageLowercasesOwner(t *testing.T) {
 func TestPinBuilderImageRejectsMalformedRefBeforeWriting(t *testing.T) {
 	content := pinsFixtureContent(pinTestOldRef)
 	file := writePinsFixture(t, content)
-	err := PinBuilderImage(file, "ghcr.io/edgarcnp/fbr-builder-base:latest", "")
-	if err == nil || !strings.Contains(err.Error(), "not a pinned fbr-builder-base reference") {
+	err := PinBuilderImage(file, "ghcr.io/edgarcnp/tapbuild-base:latest", "")
+	if err == nil || !strings.Contains(err.Error(), "not a pinned tapbuild-base reference") {
 		t.Fatalf("error = %v", err)
 	}
 	data, readErr := os.ReadFile(file)
@@ -79,8 +79,8 @@ func TestPinBuilderImageRejectsMalformedRefBeforeWriting(t *testing.T) {
 
 func TestPinBuilderImageRejectsWrongOwner(t *testing.T) {
 	file := writePinsFixture(t, pinsFixtureContent(pinTestOldRef))
-	err := PinBuilderImage(file, "ghcr.io/other/fbr-builder-base:2026.12.07.108@"+pinTestDigest, "")
-	if err == nil || !strings.Contains(err.Error(), "not a pinned fbr-builder-base reference") {
+	err := PinBuilderImage(file, "ghcr.io/other/tapbuild-base:2026.12.07.108@"+pinTestDigest, "")
+	if err == nil || !strings.Contains(err.Error(), "not a pinned tapbuild-base reference") {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -120,13 +120,13 @@ func TestPinBuilderImageMissingFile(t *testing.T) {
 }
 
 func TestVerifyBuilderImageValidatesRefsBeforeDocker(t *testing.T) {
-	pinned := "ghcr.io/edgarcnp/fbr-builder-base:2026.12.07.108@" + pinTestDigest
-	err := VerifyBuilderImage(context.Background(), "/nonexistent-docker", "ghcr.io/edgarcnp/fbr-builder-base:latest", pinned, "commit", "source")
+	pinned := "ghcr.io/edgarcnp/tapbuild-base:2026.12.07.108@" + pinTestDigest
+	err := VerifyBuilderImage(context.Background(), "/nonexistent-docker", "ghcr.io/edgarcnp/tapbuild-base:latest", pinned, "commit", "source")
 	if err == nil || !strings.Contains(err.Error(), "not a pinned image reference") {
 		t.Errorf("not pinned error = %v", err)
 	}
 	err = VerifyBuilderImage(context.Background(), "/nonexistent-docker", pinned, "ghcr.io/edgarcnp/other:sha-0123456", "commit", "source")
-	if err == nil || !strings.Contains(err.Error(), "sha tag does not belong to ghcr.io/edgarcnp/fbr-builder-base") {
+	if err == nil || !strings.Contains(err.Error(), "sha tag does not belong to ghcr.io/edgarcnp/tapbuild-base") {
 		t.Errorf("sha tag error = %v", err)
 	}
 }

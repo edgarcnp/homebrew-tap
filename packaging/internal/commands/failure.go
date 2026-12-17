@@ -90,7 +90,7 @@ func writeFailureFragment(path string, err error, verdict *cli.FailureVerdict) e
 	return writeErr
 }
 
-// NewFailurePolicy returns the CLI failure policy used by the fbr binary.
+// NewFailurePolicy returns the CLI failure policy used by the tapbuild binary.
 func NewFailurePolicy() *cli.FailurePolicy {
 	return &cli.FailurePolicy{Classify: ClassifyFailure, WriteFragment: writeFailureFragment}
 }

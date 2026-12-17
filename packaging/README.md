@@ -6,8 +6,8 @@ descriptor is one of two kinds: `appimage` (the default, an upstream package
 this tap repacks into an AppImage) or `font` (a cask that installs an upstream
 font archive itself, with no build at all).
 
-The packaging engine is a Go binary, `fbr`, built from `packaging/cmd/fbr` by
-`packaging/scripts/setup-fbr.sh` (which downloads the pinned toolchain through
+The packaging engine is a Go binary, `tapbuild`, built from `packaging/cmd/tapbuild` by
+`packaging/scripts/setup-tapbuild.sh` (which downloads the pinned toolchain through
 `packaging/scripts/install-go.sh` when Go is not already on `PATH`). The
 descriptor schema is Go types in `packaging/internal/descriptor`, and the JSON
 Schema is generated from them. Workflows, repository scripts and the app
@@ -18,12 +18,12 @@ Schema is generated from them. Workflows, repository scripts and the app
 ```
 packaging/
   apps/<app>/app.json      descriptor: the single source of truth for one app
-  apps/<app>/build.sh      shim -> FBR_BIN build --app <app>
+  apps/<app>/build.sh      shim -> TAPBUILD_BIN build --app <app>
   apps/<app>/templates/    desktop entry (+ runtime hook)
   apps/<app>/assets/       pinned signing key material
   fonts/<app>/app.json     descriptor for a font app: no build, no AppDir
-  bin/fbr                  built Go binary (gitignored)
-  cmd/fbr/main.go          Go CLI entry point
+  bin/tapbuild             built Go binary (gitignored)
+  cmd/tapbuild/main.go     Go CLI entry point
   internal/cli/            command registry, typed flag parser, failure policy
   internal/commands/       thin CLI adapters, command table and failure
                            classification
@@ -55,7 +55,7 @@ packaging/
   builder/Dockerfile       the pinned Arch builder image
   builder/pins.json        the image refs the build workflow reads
   docs/                    focused guides: descriptor, build, cli, ci
-  scripts/                 repo tooling: install-go.sh, setup-fbr.sh,
+  scripts/                 repo tooling: install-go.sh, setup-tapbuild.sh,
                            check-tools.sh, check-style.sh, style.sh,
                            install-anylinux-tools.sh
 ```
@@ -74,7 +74,7 @@ shared fixture helpers.
 descriptor: its Go types are both the validator and the source of the JSON
 Schema. Validation checks the shape (including unknown-field rejection) and
 then a semantic pass for path containment, cross-field identity,
-artifact/payload compatibility and the single-line rules. `fbr descriptor-schema` renders that schema as JSON
+artifact/payload compatibility and the single-line rules. `tapbuild descriptor-schema` renders that schema as JSON
 Schema for editors.
 
 The artifact resolvers share one download path (`internal/artifact/`) and one
@@ -90,7 +90,7 @@ tap never resolves "the newest".
   kinds, adding an app, and font apps.
 - [`docs/build.md`](docs/build.md) — pipeline stages, build model,
   verification model and local runs.
-- [`docs/cli.md`](docs/cli.md) — the `fbr` CLI and the run-record contract.
+- [`docs/cli.md`](docs/cli.md) — the `tapbuild` CLI and the run-record contract.
 - [`docs/ci.md`](docs/ci.md) — dependency pinning, production gate, release
   cleanup, tests and gates.
 - [`CONTRACTS.md`](CONTRACTS.md) — external contracts the CLI, records and

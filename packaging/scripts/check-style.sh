@@ -21,7 +21,7 @@ echo "shellcheck: OK"
 echo "=== Go packaging engine ==="
 if ! command -v go >/dev/null 2>&1
 then
-  echo "[ERROR] go: not installed; install Go 1.27.5 or run packaging/scripts/setup-fbr.sh" >&2
+  echo "[ERROR] go: not installed; install Go 1.27.5 or run packaging/scripts/setup-tapbuild.sh" >&2
   exit 1
 fi
 (

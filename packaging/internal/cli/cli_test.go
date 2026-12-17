@@ -29,7 +29,7 @@ func TestUsageFormatsCommandTable(t *testing.T) {
 		{Name: "list-apps", Summary: "List app ids"},
 		{Name: "version-compare", Summary: "Compare versions"},
 	})
-	want := "fbr <command> [flags]\n\nCommands:\n" +
+	want := "tapbuild <command> [flags]\n\nCommands:\n" +
 		"  list-apps          List app ids\n" +
 		"  version-compare    Compare versions\n"
 	if got != want {

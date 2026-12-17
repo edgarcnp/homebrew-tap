@@ -1,7 +1,7 @@
 #!/bin/bash
 set -Eeuo pipefail
 
-# Installs the pinned Go toolchain used to build fbr. The version and the
+# Installs the pinned Go toolchain used to build tapbuild. The version and the
 # per-architecture SHA-256 digests are the single source of truth for local
 # scripts, CI and the builder image; packaging/go.mod must agree with the
 # version. Renovate owns the pins in this file.

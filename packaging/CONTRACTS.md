@@ -8,7 +8,7 @@
 
 ## 1. CLI surface
 
-Invocation: `fbr <command> [flags]`.
+Invocation: `tapbuild <command> [flags]`.
 
 - `--help` or `-h` as the first argument prints usage to stdout and exits 0.
 - No arguments prints usage to stdout and exits 2.
@@ -45,11 +45,11 @@ Invocation: `fbr <command> [flags]`.
 | `render-desktop` | `--app` `--version` `--appdir` | Render the desktop entry to `<appdir>/<launcherId>.desktop` and print that path. AppImage apps only. |
 | `arch` | `--arch` | Map `amd64\|x86_64` to `amd64` and `arm64\|aarch64` to `arm64`; print `<deb-arch> <appimage-arch>` (e.g. `amd64 x86_64`, `arm64 aarch64`). |
 | `version-compare` | [`--sort`] versions... | Without `--sort` compare exactly two Debian versions and print `-1`, `0` or `1`; with `--sort` print all arguments in ascending dpkg order, one per line. |
-| `build` | `--app` [`--repo`] [`--failure-out`] | Run the Go build pipeline for one AppImage app: resolve, extract, stage, neutralize, render desktop, install icon, pack/finalize/desktop gate/smoke gate. Classified failures write the fragment to `--failure-out` (or `FBR_FAILURE_OUT` when the flag is absent); typed not-ready exits 8 with no fragment. |
+| `build` | `--app` [`--repo`] [`--failure-out`] | Run the Go build pipeline for one AppImage app: resolve, extract, stage, neutralize, render desktop, install icon, pack/finalize/desktop gate/smoke gate. Classified failures write the fragment to `--failure-out` (or `TAPBUILD_FAILURE_OUT` when the flag is absent); typed not-ready exits 8 with no fragment. |
 | `ci` | `plan-apps --requested NAME|all`, `matrix --app`, `source --source-repo --source-owner`, `detect --app [--tap] [--source-dir] [--requested-version] [--force-build] [--repository]`, `report --requested-app [--app] --run-id --run-attempt --output ...`, `publish-rollback --tag [--release-created] [--release-exists] [--tag-exists]` | Workflow-facing logic moved out of YAML: plan the build app list, select the pinned builder image and matrix, choose the source repository, resolve/gate across architectures, merge failure fragments into the run record, and decide publish rollback. Outputs `GITHUB_OUTPUT` lines except `publish-rollback` (prints the action; message on stderr). |
 | `check` | `--all` [`--repo`] | Validate every descriptor, exercise the AppImage CI projection, export the JSON Schema and check every cask against its descriptor. Prints `checked <app>`; warnings on stderr; problems exit 1. |
 | `check-desktop-entries` | `--app` [`--applications-dir D`] [`--repo D`] | Require exactly one installed desktop entry for the app: the launcher entry (or the payload entry's basename when `caskDesktopEntry` is set), matched by the app's binaries or AppImage. Prints `ok <app>: <entry>`; failures exit 1 with the diagnostic on stderr. |
-| `pin-builder-image` | `--pins-file F` `--image-ref R` | Rewrite the single `"image"` ref in `pins.json` after validating the owner (`GITHUB_REPOSITORY_OWNER` or the file's existing owner, lowercased) and the pinned `ghcr.io/<owner>/fbr-builder-base:<date>.<run>@sha256:<64 hex>` shape. A failure leaves the file untouched. |
+| `pin-builder-image` | `--pins-file F` `--image-ref R` | Rewrite the single `"image"` ref in `pins.json` after validating the owner (`GITHUB_REPOSITORY_OWNER` or the file's existing owner, lowercased) and the pinned `ghcr.io/<owner>/tapbuild-base:<date>.<run>@sha256:<64 hex>` shape. A failure leaves the file untouched. |
 | `verify-builder-image` | `--pinned-ref R` `--sha-ref S` `--commit C` `--source-url U` | Pull and inspect the image with `$DOCKER` (default `docker`): the OCI revision, version and source labels must match, and the `sha-<short>` tag must resolve to the same digest. Info line on stderr. |
 
 ### Domain invariants (not just CLI details)
@@ -122,7 +122,7 @@ null; payload path when downloaded, null in metadata-only). Written pretty JSON
 with trailing newline, atomically (`0600`). Read validation rejects
 malformed docs with exit 1.
 
-### 3.2 Run record (`fbr report`)
+### 3.2 Run record (`tapbuild report`)
 
 Pretty JSON, two-space indent + trailing newline, atomic write (`0600`) to
 `--output`; stdout is that path. Keys: `event_id`, `request_id`, `app`,
@@ -205,12 +205,12 @@ exception. Golden fixture: `packaging/testdata/contract/failure-fragment.json`
 Entry points and stage contract:
 
 - Manual/local: `packaging/apps/<app>/build.sh` (shim) executes the Go
-  binary `${FBR_BIN:-<tap>/packaging/bin/fbr} build --app <app-id>` and
+  binary `${TAPBUILD_BIN:-<tap>/packaging/bin/tapbuild} build --app <app-id>` and
   fails clearly when that binary is missing. Build the binary with
-  `packaging/scripts/setup-fbr.sh`. Descriptor `sourceDir` is
+  `packaging/scripts/setup-tapbuild.sh`. Descriptor `sourceDir` is
   `packaging/apps/<app>` and `buildCommand` is `./build.sh`. CI runs
   `bash -c "$BUILD_COMMAND"` from `sourceDir`.
-- Go pipeline command: `fbr build --app <app-id> [--repo <root>]
+- Go pipeline command: `tapbuild build --app <app-id> [--repo <root>]
   [--failure-out <path>]`. It embeds the Wayland-only hook from
   `packaging/internal/build/assets/wayland-only.hook`, keeps child
   environments token-free, and maps build failures to
@@ -234,9 +234,9 @@ Environment contract consumed by the pipeline/workflows:
 | `PACKAGE_VERSION` | Requested/resolved version; required in the build pipeline. |
 | `REQUESTED_VERSION` | Dispatch-requested version (fallback when `PACKAGE_VERSION` unset); if both are set they must match. |
 | `GH_TOKEN` / `GITHUB_TOKEN` | GitHub API token; only resolve needs it, and it must be unset before extracting/running untrusted payloads. |
-| `FBR_FAILURE_OUT` | Fragment path forwarded through resolve/neutralize/build failures; `fbr build` uses it when `--failure-out` is absent. |
-| `FBR_BIN` | Go `fbr` binary path for the app `build.sh` shims; defaults to `<tap>/packaging/bin/fbr`. |
-| `FBR_REPO_ROOT` | Tap checkout root; workflows set it in `setup-packaging` so `fbr` resolves descriptors from a `source/` working directory too. |
+| `TAPBUILD_FAILURE_OUT` | Fragment path forwarded through resolve/neutralize/build failures; `tapbuild build` uses it when `--failure-out` is absent. |
+| `TAPBUILD_BIN` | Go `tapbuild` binary path for the app `build.sh` shims; defaults to `<tap>/packaging/bin/tapbuild`. |
+| `TAPBUILD_REPO_ROOT` | Tap checkout root; workflows set it in `setup-packaging` so `tapbuild` resolves descriptors from a `source/` working directory too. |
 | `WORK_DIR_OVERRIDE`, `DIST_DIR_OVERRIDE`, `APPIMAGE_APPDIR_OVERRIDE` | Absolute path overrides validated by the build workspace. |
 | `APPIMAGETOOL` | Path to pkgforge uruntime appimagetool. |
 | `SMOKE_TIMEOUT` (default 20 s), `SMOKE_DEFUNCT_SECONDS` (default 3 s), `SMOKE_IGNORE_DEFUNCT` | Smoke-gate timeouts and ignored defunct process names (descriptor `smoke.ignoreDefunct`). |
@@ -245,12 +245,12 @@ External tools the build pipeline invokes: `dpkg-deb`, `tar`, `unzip`,
 `gpg`/`gpgv`, `quick-sharun` and `get-debloated-pkgs` (pinned in
 `install-anylinux-tools.sh`), `APPIMAGETOOL`, `weston`, `xvfb-run`. The
 repository shell scripts use `bash` for setup and CI helpers;
-`fbr verify-builder-image` invokes `docker` (overridable with `DOCKER`). The
+`tapbuild verify-builder-image` invokes `docker` (overridable with `DOCKER`). The
 Go engine keeps external commands argument-driven with explicit environments
 and timeouts.
 
 **Repo-root resolution:**
-`--repo` > `FBR_REPO_ROOT` > walk up from the working directory to a
+`--repo` > `TAPBUILD_REPO_ROOT` > walk up from the working directory to a
 directory containing `packaging/apps` and `Casks` > error. An installed
 binary cannot anchor paths from its source location; callers (CI, shims,
 local docs) pass/export the repo root explicitly.

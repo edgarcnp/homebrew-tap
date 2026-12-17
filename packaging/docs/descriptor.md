@@ -13,7 +13,7 @@ no chance of a font reaching a release.
 alphanumeric or `-`, starting with an alphanumeric, at most 64 characters
 (`^[a-z0-9][a-z0-9-]{0,63}$`). The API's
 discovery skips app directories that do not match, and it answers 422 for a run
-record whose `app` does not — `fbr report` refuses such a record first.
+record whose `app` does not — `tapbuild report` refuses such a record first.
 
 | Field | Meaning |
 | --- | --- |
@@ -25,7 +25,7 @@ record whose `app` does not — `fbr report` refuses such a record first.
 | `debloatArgs` | pkgforge debloat flags. |
 | `buildPackages` | Arch packages CI installs into the build container for this app, beyond the shared toolchain — for libraries that must exist at pack time, e.g. one named in `quickSharun.libraries`. |
 | `architectures` | Arches this app ships; the pipeline builds, publishes and checks only these. |
-| `binaryTargets` | Names the cask must expose on `PATH` (checked by `fbr cask --action check`). |
+| `binaryTargets` | Names the cask must expose on `PATH` (checked by `tapbuild cask --action check`). |
 | `artifact` | Where the **requested version's** payload comes from: `github-release`, `json-asset`, `mozilla-release`, `update-manifest` or `avakot`; a font app takes `github-release` only. `mozilla-release` requires a `tarball-tree` payload; `update-manifest` and `avakot` require `deb-tree`/`deb-files`; a `github-release` asset template must end in `.deb` (deb payload), `.AppImage` (appimage-tree), `.tar.gz`/`.tar.xz`/`.tar.zst` (tarball-tree) or `.zip` (`font-files`). The old `advisory` alias is removed. |
 | `payload` | How the upstream package reaches the cask. `deb-tree`/`deb-files` from a dpkg tree and `appimage-tree` entries go into `AppDir/bin`. `deb-files` also takes `trees`: `{source, target}` directories staged at an AppDir path of their own — outside `bin/` and the paths the pack stages own (`shared/`, `sharun`, `dash`, `AppRun*`, `.env`) — for an app that resolves its data elsewhere (a Tauri payload reads `../lib/<product name>` beside its launcher). `tarball-tree` stages a tarball tree either at the AppDir root (`target: "root"`, the default) so a bundle's own `bin/`, `libexec/`, `lib/` and `share/` keep the relative paths its binaries resolve (`$ORIGIN/../lib`, the CLI's `../libexec/zed-editor`), or into `AppDir/bin` (`target: "bin"`) for a flat application tarball. `root` names the directory inside the tarball; when absent, the tarball must contain exactly one top-level directory. `exclude` skips top-level names/globs while staging, e.g. a desktop entry a bundle ships whose `Exec=` the pipeline renders itself. `font-files` is the font app's payload: the archive entries the cask installs, one `font` stanza each, as basenames with a font extension. Nothing is staged into an AppDir, because a font app has none. |
 | `icon` | Icon path plus its hicolor directory: a `WxH` size for a raster icon, or `scalable` for an SVG. `base: "payload"` (default) resolves the path inside the extracted payload; `base: "app"` resolves a repo-owned icon under the app directory, for a payload that ships none; no app in the tap needs it today. The staged icon keeps the source file's extension. |
@@ -37,8 +37,8 @@ record whose `app` does not — `fbr report` refuses such a record first.
 | `extraFiles` | Optional `{source, target}` pairs copied verbatim from the app directory into the AppDir after quick-sharun, e.g. Firefox's default prefs under `bin/defaults/pref/`. `target` is AppDir-relative and unique; an existing target whose bytes differ fails the build instead of overwriting the payload. |
 | `appDirLinks` | Optional `{link, target}` pairs creating relative symlinks in the finished AppDir before packing, for an app that resolves its own files beside the launcher at the extracted AppImage root: a self-extracting launcher that asks for `resources/bin/<launcher>` there needs the staged tree linked into that shape, e.g. `resources -> bin/resources`. Both paths are AppDir-relative, link paths are unique, and a missing target or an existing link path fails the build. No app in the tap sets it today. |
 | `smoke` | Optional post-build smoke-gate exceptions. `ignoreDefunct` names the `/proc/<pid>/comm` values a defunct descendant may carry without failing the gate (an app whose own watcher leaves a `sh` zombie, say); a known upstream leak only, never a stuck launcher. Loader errors and every other defunct child still fail. No app in the tap sets it today. |
-| `waylandOnly` | Boolean, `true` by default: the finished AppImage refuses to start without a Wayland session, and refuses one whose socket is not there (a name resolves against `XDG_RUNTIME_DIR`, a path stands as it is, `WAYLAND_SOCKET` needs no path) — the case a toolkit otherwise answers by drawing on Xwayland. The guard is one repo-owned hook (`internal/build/assets/wayland-only.hook`, embedded in the Go binary and installed by `fbr finalize` as `bin/00-wayland-only.hook`), so it is a field rather than a per-app file. An app whose runtime pins itself to X11, which cannot be talked out of it from outside the process, sets it to `false`; no app in the tap does today. |
-| `waylandBackend` | Optional, one of `auto`, `gdk`, `electron` or `moz`: the toolkit switch `fbr finalize` appends to that guard, so the window is the toolkit's native Wayland one whatever the host environment says. `gdk` exports `GDK_BACKEND=wayland` (GTK and WebKit payloads); `moz` exports `MOZ_ENABLE_WAYLAND=1` and `GDK_BACKEND=wayland`, because Firefox with the first alone logs "fallback to X11" and starts on Xwayland when the compositor is unreachable, while the second makes GTK refuse the X11 backend; `electron` exports `XDG_SESSION_TYPE=wayland` and `ELECTRON_OZONE_PLATFORM_HINT=wayland`, because Electron 38 made `--ozone-platform=auto` the default and removed the hint variable while 20-37 only read the hint. With `WAYLAND_DISPLAY` set, a 41 build opens a Wayland connection whatever the session type says, so the first line states the session rather than deciding the backend — but a build container exports neither. `auto` exports nothing, for a toolkit that already follows `WAYLAND_DISPLAY` (GPUI's Zed and GitComet, winit's ArtCraft); `check-tools` warns when a descriptor that has not opted out declares neither, so a new app states its answer instead of inheriting silence. |
+| `waylandOnly` | Boolean, `true` by default: the finished AppImage refuses to start without a Wayland session, and refuses one whose socket is not there (a name resolves against `XDG_RUNTIME_DIR`, a path stands as it is, `WAYLAND_SOCKET` needs no path) — the case a toolkit otherwise answers by drawing on Xwayland. The guard is one repo-owned hook (`internal/build/assets/wayland-only.hook`, embedded in the Go binary and installed by `tapbuild finalize` as `bin/00-wayland-only.hook`), so it is a field rather than a per-app file. An app whose runtime pins itself to X11, which cannot be talked out of it from outside the process, sets it to `false`; no app in the tap does today. |
+| `waylandBackend` | Optional, one of `auto`, `gdk`, `electron` or `moz`: the toolkit switch `tapbuild finalize` appends to that guard, so the window is the toolkit's native Wayland one whatever the host environment says. `gdk` exports `GDK_BACKEND=wayland` (GTK and WebKit payloads); `moz` exports `MOZ_ENABLE_WAYLAND=1` and `GDK_BACKEND=wayland`, because Firefox with the first alone logs "fallback to X11" and starts on Xwayland when the compositor is unreachable, while the second makes GTK refuse the X11 backend; `electron` exports `XDG_SESSION_TYPE=wayland` and `ELECTRON_OZONE_PLATFORM_HINT=wayland`, because Electron 38 made `--ozone-platform=auto` the default and removed the hint variable while 20-37 only read the hint. With `WAYLAND_DISPLAY` set, a 41 build opens a Wayland connection whatever the session type says, so the first line states the session rather than deciding the backend — but a build container exports neither. `auto` exports nothing, for a toolkit that already follows `WAYLAND_DISPLAY` (GPUI's Zed and GitComet, winit's ArtCraft); `check-tools` warns when a descriptor that has not opted out declares neither, so a new app states its answer instead of inheriting silence. |
 | `watch` | Optional release-watch block (`feedUrl`, `format`, `versionPattern`, optional `skipPattern`, `repo`, and `versionField` for `"json"`). `format` — `"atom"`, `"json"` or `"github-release"` — must be declared: the API's reader still defaults an absent one to atom, but this validator does not, so a forgotten format fails here instead of silently watching the wrong reader. The pattern matches the feed entry *title* and capture group 1 is the version: the atom entry title, the release `name` for `"github-release"` (falling back to `tag_name` when GitHub left the name empty), or the `versionField` value (a dotted path, e.g. `version`) for `"json"`, which reads a single version string from a JSON document for upstreams like avakot that publish no feed. A `"github-release"` feed must be the pinned `https://api.github.com/repos/<owner>/<repo>/releases/latest` URL, and so must a `"json"` watch that reads a field of the release object behind it; that reader may name only `tag_name` or `name`. Where the source is a choice, the order is the provider's own release or update API first, the git host's Atom feed second and any other feed last: the provider's API answers the version its own updater would install, and a GitHub-hosted app's releases are also published at `https://github.com/<owner>/<repo>/releases.atom`, which needs no token. An Atom title is a human string, so its pattern includes whatever the title puts around the tag (`ArtCraft Launcher v…`, `GitComet v…`) and rejects the prereleases, nightlies and staging tags the feed lists; the reader scans newest-first and takes the first entry the pattern accepts, so a rejected title falls through to the next one. The pinned `"github-release"` and `"json"`/`tag_name` spellings remain where the API's single latest release is the better source, such as a watch that must read the machine-set tag: they go through the API with its token and rate limit, and because the latest-release endpoint answers only a release that is neither a draft nor a prerelease, a `skipPattern` for those titles has nothing left to drop there. A retitled release can move a title-based watch away from the tag artifact resolution matches, so the descriptor is where that is corrected. The API reads this block for the version it dispatches; the tap never fetches it, so there is no feed-versus-artifact comparison. The order is applied when a descriptor is written, not at watch time, because one source is declared and the reader takes that single `feedUrl` rather than trying the next one. |
 
 ## Artifact kinds
@@ -63,7 +63,7 @@ a candidate, because this pipeline cannot unpack one.
 1. `apps/<app>/app.json` — copy a similar descriptor and adjust the artifact,
    payload, icon and updater sections.
 2. `apps/<app>/templates/<name>.desktop`, plus a `build.sh` shim that execs
-   `${FBR_BIN:-<tap>/packaging/bin/fbr} build --app <app>` (copy an existing
+   `${TAPBUILD_BIN:-<tap>/packaging/bin/tapbuild} build --app <app>` (copy an existing
    one).
 3. `Casks/<app>.rb` with `version "0.0.0"` and zero placeholder checksums; the
    first publish fills both. Never start the cask at the upstream head: the
@@ -92,7 +92,7 @@ A `"kind": "font"` descriptor under `fonts/<app>/app.json` packages a font
 family the way Homebrew's own `font-*` casks do: the cask points at an upstream
 release archive and names the entries it installs. There is no payload to stage,
 no AppDir, no AppImage and no build, so `list-apps --kind appimage` is what the
-build matrix and the dispatch plan read, and `fbr descriptor-env`, `resolve`,
+build matrix and the dispatch plan read, and `tapbuild descriptor-env`, `resolve`,
 `gate`, `neutralize`, `render-desktop` and `build` refuse a font app
 by name rather than running against fields it does not carry. The API's
 discovery reads `packaging/apps/` only, so a font is not an app it can dispatch
@@ -134,27 +134,27 @@ that, and refuses `app_image`, `binary` and `postflight_steps` on a font cask.
 - **`channel` is the reminder.** `"prerelease"` renders a cask that explains the
 pin in `caveats` and skips `livecheck`, so nothing proposes the older stable
 release; `"stable"` refuses both and requires a livecheck block. Flipping the
-field without the cask fails `fbr cask --action check`, and so does the reverse.
+field without the cask fails `tapbuild cask --action check`, and so does the reverse.
 
 ### Pinning and re-pinning
 
 A font cask is re-pinned by hand: no release is published here, so nothing else
 writes its version. Take the digest from the release rather than typing it —
-`fbr resolve --metadata-only` fetches the release's own SHA-256 and size for the
+`tapbuild resolve --metadata-only` fetches the release's own SHA-256 and size for the
 requested version — then hand it to `set-version`:
 
 ```sh
-packaging/scripts/setup-fbr.sh .
-packaging/bin/fbr resolve --app <app> \
+packaging/scripts/setup-tapbuild.sh .
+packaging/bin/tapbuild resolve --app <app> \
   --requested-version 8.0-beta.4 --output-dir /tmp/font --metadata /tmp/font/m.json \
   --metadata-only
-packaging/bin/fbr metadata --file /tmp/font/m.json --field sha256
-packaging/bin/fbr cask --action set-version --app <app> \
+packaging/bin/tapbuild metadata --file /tmp/font/m.json --field sha256
+packaging/bin/tapbuild cask --action set-version --app <app> \
   --version 8.0-beta.4 --sha256 <digest>
 ```
 
 `resolve` refuses `--arch` for a font app: the archive is the same file on every
-architecture, so there is nothing to choose, and `fbr resolve` selects the
+architecture, so there is nothing to choose, and `tapbuild resolve` selects the
 release marked prerelease only because the descriptor's `channel` says so. Nor
 does it download the archive: `--metadata-only` reads the release's published
 SHA-256 and size, which is exactly what the cask pin needs.

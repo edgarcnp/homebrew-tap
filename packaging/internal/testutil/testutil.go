@@ -33,6 +33,30 @@ func ModuleRoot(t testing.TB) string {
 	return filepath.Join(RepoRoot(t), "packaging")
 }
 
+// RepoWithBuilderPin returns a temporary tap root with the zed app and the
+// given builder image pin, for tests that plan builds without reading the
+// repository's current pin.
+func RepoWithBuilderPin(t testing.TB, image string) string {
+	t.Helper()
+	root := t.TempDir()
+	appsDir := filepath.Join(root, "packaging", "apps")
+	if err := os.MkdirAll(appsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(RepoRoot(t), "packaging", "apps", "zed"), filepath.Join(appsDir, "zed")); err != nil {
+		t.Fatal(err)
+	}
+	builderDir := filepath.Join(root, "packaging", "builder")
+	if err := os.MkdirAll(builderDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pins := "{\n  \"image\": \"" + image + "\"\n}\n"
+	if err := os.WriteFile(filepath.Join(builderDir, "pins.json"), []byte(pins), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
 // ContractFixture returns one shared contract golden fixture.
 func ContractFixture(t testing.TB, name string) []byte {
 	t.Helper()

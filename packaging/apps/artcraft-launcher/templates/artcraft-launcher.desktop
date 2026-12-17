@@ -1,4 +1,4 @@
-# NOTE: Placeholders __PACKAGE_NAME__/__VERSION__ are substituted by fbr render-desktop; descriptor validation rejects unsafe values
+# NOTE: Placeholders __PACKAGE_NAME__/__VERSION__ are substituted by tapbuild render-desktop; descriptor validation rejects unsafe values
 [Desktop Entry]
 Name=__PACKAGE_DISPLAY_NAME__
 GenericName=App Launcher
