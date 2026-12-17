@@ -189,7 +189,7 @@ func finalizeCommand(stderr io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			notes, err := build.FinalizeApp(loaded, appdir, repo.AppsDir(), filepath.Join(repo.PackagingDir(), "lib", "shell", "wayland-only.hook"))
+			notes, err := build.FinalizeAppEmbedded(loaded, appdir, repo.AppsDir())
 			if err != nil {
 				return err
 			}

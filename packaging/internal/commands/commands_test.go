@@ -49,7 +49,7 @@ func TestTableListsPureCommandsInOrder(t *testing.T) {
 		"descriptor-env", "resolve", "metadata", "gate", "report",
 		"retry-plan", "release-prune", "release-cleanup", "release-notes",
 		"cask", "neutralize", "finalize", "render-desktop", "arch",
-		"version-compare",
+		"version-compare", "build",
 	}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("commands = %v, want %v", names, want)

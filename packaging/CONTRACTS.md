@@ -46,6 +46,7 @@ Invocation: `fbr <command> [flags]`.
 | `render-desktop` | `--app` `--version` `--appdir` | Render the desktop entry to `<appdir>/<launcherId>.desktop` and print that path. AppImage apps only. |
 | `arch` | `--arch` | Map `amd64\|x86_64` to `amd64` and `arm64\|aarch64` to `arm64`; print `<deb-arch> <appimage-arch>` (e.g. `amd64 x86_64`, `arm64 aarch64`). |
 | `version-compare` | [`--sort`] versions... | Without `--sort` compare exactly two Debian versions and print `-1`, `0` or `1`; with `--sort` print all arguments in ascending dpkg order, one per line. |
+| `build` | `--app` [`--repo`] [`--failure-out`] | Run the Go build pipeline for one AppImage app: resolve, extract, stage, neutralize, render desktop, install icon, pack/finalize/desktop gate/smoke gate. Classified failures write the fragment to `--failure-out` (or `FBR_FAILURE_OUT` when the flag is absent); typed not-ready exits 8 with no fragment. |
 
 ### Domain invariants (not just CLI details)
 
@@ -201,9 +202,18 @@ Entry points and shell stage contract currently in
 `packaging/lib/shell/`:
 
 - Manual/local: `packaging/apps/<app>/build.sh` (shim) executes
-  `packaging/lib/shell/build-appimage.sh <app-id>`; descriptor
-  `sourceDir` is `packaging/apps/<app>` and `buildCommand` is
-  `./build.sh`. CI runs `bash -c "$BUILD_COMMAND"` from `sourceDir`.
+  `"$FBR_BIN" build --app <app-id>` when `FBR_BIN` is set; otherwise it
+  keeps the legacy shell pipeline `packaging/lib/shell/build-appimage.sh
+  <app-id>`. Descriptor `sourceDir` is `packaging/apps/<app>` and
+  `buildCommand` is `./build.sh`. CI runs `bash -c "$BUILD_COMMAND"`
+  from `sourceDir`.
+- Go pipeline command: `fbr build --app <app-id> [--repo <root>]
+  [--failure-out <path>]`. It runs the same stage order as the shell
+  pipeline, embeds the Wayland-only hook from
+  `packaging/internal/build/assets/wayland-only.hook`, keeps child
+  environments token-free, and maps build failures to
+  `ARTIFACT_MISSING`, `SMOKE_FAILED` and `MISSING_PAYLOAD_LIB`
+  fragments (exit 1) alongside the existing classified codes.
 - Stage order: `@pipeline_init` (load/validate descriptor, arch, dirs, guards)
   → `pipeline_resolve` (writes `metadata.json`; pins `PACKAGE_VERSION`)
   → `pipeline_drop_github_token` → `pipeline_extract` →
@@ -211,7 +221,7 @@ Entry points and shell stage contract currently in
   `pipeline_render_desktop` → `pipeline_install_icon` → `pipeline_pack`
   (quick-sharun, sidecar reconciliation, host helpers, libexec shim,
   `finalize`, appDirLinks, appimagetool, desktop-name gate, smoke gate).
-- Output AppImage naming: `<assetPrefix>-<version>-<appimage_arch>.AppImage`
+- Output AppImage naming: `<package>-<version>-<appimage_arch>.AppImage`
   (`dist/` by default; `DIST_DIR_OVERRIDE` overrides). Per-arch packaging:
   AppImage arch `x86_64` for amd64, `aarch64` for arm64.
 
@@ -223,7 +233,8 @@ Environment contract consumed by the pipeline/workflows:
 | `PACKAGE_VERSION` | Requested/resolved version; required in the build pipeline. |
 | `REQUESTED_VERSION` | Dispatch-requested version (fallback when `PACKAGE_VERSION` unset); if both are set they must match. |
 | `GH_TOKEN` / `GITHUB_TOKEN` | GitHub API token; only resolve needs it, and it must be unset before extracting/running untrusted payloads. |
-| `FBR_FAILURE_OUT` | Fragment path forwarded through resolve/neutralize/build failures. |
+| `FBR_FAILURE_OUT` | Fragment path forwarded through resolve/neutralize/build failures; `fbr build` uses it when `--failure-out` is absent. |
+| `FBR_BIN` | Go `fbr` binary path; when set, app `build.sh` shims exec `"$FBR_BIN" build --app <app>`. |
 | `FBR_ENTRY` | Legacy path to the fbr CLI entry point (TS today). |
 | `WORK_DIR_OVERRIDE`, `DIST_DIR_OVERRIDE`, `APPIMAGE_APPDIR_OVERRIDE` | Absolute path overrides validated by the shell pipeline. |
 | `APPIMAGETOOL` | Path to pkgforge uruntime appimagetool. |

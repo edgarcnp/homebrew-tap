@@ -317,6 +317,10 @@ func copyFile(source, destination string, mode os.FileMode) error {
 
 // FinalizeApp writes .env, runtime hooks and extra files into the AppDir.
 func FinalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandHookSource string) ([]string, error) {
+	return finalizeApp(d, appDirPath, appsDir, waylandHookSource, nil)
+}
+
+func finalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandHookSource string, waylandHookContent []byte) ([]string, error) {
 	notes := []string{}
 	updater := d.Updater
 
@@ -382,12 +386,18 @@ func FinalizeApp(d *descriptor.AppImageDescriptor, appDirPath, appsDir, waylandH
 		if _, err := os.Stat(binDir); err != nil {
 			return notes, fmt.Errorf("Missing AppDir bin directory: %s", binDir)
 		}
-		if _, err := os.Stat(waylandHookSource); err != nil {
-			return notes, fmt.Errorf("Missing Wayland-only hook: %s", waylandHookSource)
-		}
-		guard, err := os.ReadFile(waylandHookSource)
-		if err != nil {
-			return notes, err
+		var guard []byte
+		if waylandHookContent != nil {
+			guard = waylandHookContent
+		} else {
+			if _, err := os.Stat(waylandHookSource); err != nil {
+				return notes, fmt.Errorf("Missing Wayland-only hook: %s", waylandHookSource)
+			}
+			var err error
+			guard, err = os.ReadFile(waylandHookSource)
+			if err != nil {
+				return notes, err
+			}
 		}
 		exports := waylandBackendExports[d.WaylandBackend]
 		content := string(guard)

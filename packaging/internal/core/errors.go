@@ -37,9 +37,20 @@ type UpstreamConflictError struct {
 func (e *UpstreamConflictError) Error() string { return e.Message }
 
 // GuardViolationError is a permanent, deliberate refusal.
-type GuardViolationError struct{ Message string }
+type GuardViolationError struct {
+	Message  string
+	Fragment string
+}
 
 func (e *GuardViolationError) Error() string { return e.Message }
+
+// FailureMessage is the failure fragment message when one is set.
+func (e *GuardViolationError) FailureMessage() string {
+	if e.Fragment != "" {
+		return e.Fragment
+	}
+	return e.Message
+}
 
 // ChecksumMismatchError is a permanent digest mismatch.
 type ChecksumMismatchError struct{ Message string }

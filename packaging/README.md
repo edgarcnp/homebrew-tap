@@ -16,7 +16,7 @@ plain **Zod**, so `bun install` is required and the CLI runs directly as
 ```
 packaging/
   apps/<app>/app.json      descriptor: the single source of truth for one app
-  apps/<app>/build.sh      shim -> lib/shell/build-appimage.sh <app>
+  apps/<app>/build.sh      shim -> FBR_BIN build, else lib/shell/build-appimage.sh <app>
   apps/<app>/templates/    desktop entry (+ runtime hook)
   apps/<app>/assets/       pinned signing key material
   fonts/<app>/app.json     descriptor for a font app: no build, no AppDir

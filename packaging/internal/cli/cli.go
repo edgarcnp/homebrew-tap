@@ -191,9 +191,14 @@ func (c *CLI) failCommand(err error, flags *Flags) int {
 	}
 	if verdict != nil {
 		if outputPath, present := flags.OptStr("failure-out"); present {
+			message := err.Error()
+			var messenger interface{ FailureMessage() string }
+			if errors.As(err, &messenger) {
+				message = messenger.FailureMessage()
+			}
 			if _, writeErr := report.WriteFailureFragment(outputPath, report.FailureFragment{
 				Code:     verdict.Code,
-				Message:  err.Error(),
+				Message:  message,
 				Evidence: verdict.Evidence,
 			}); writeErr != nil {
 				fmt.Fprintf(c.stderr, "ERROR: %s\n", writeErr.Error())

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/build"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
@@ -126,6 +127,18 @@ func ClassifyFailure(err error) *cli.FailureVerdict {
 	if errors.As(err, &residual) {
 		return &cli.FailureVerdict{Code: report.FailureCode("UPDATER_RESIDUAL"), ExitCode: 6}
 	}
+	var artifactMissing *build.ArtifactMissingError
+	if errors.As(err, &artifactMissing) {
+		return &cli.FailureVerdict{Code: report.FailureCode("ARTIFACT_MISSING"), ExitCode: 1}
+	}
+	var smokeFailed *build.SmokeFailedError
+	if errors.As(err, &smokeFailed) {
+		return &cli.FailureVerdict{Code: report.FailureCode("SMOKE_FAILED"), ExitCode: 1}
+	}
+	var missingPayloadLib *build.MissingPayloadLibError
+	if errors.As(err, &missingPayloadLib) {
+		return &cli.FailureVerdict{Code: report.FailureCode("MISSING_PAYLOAD_LIB"), ExitCode: 1}
+	}
 	return nil
 }
 
@@ -151,5 +164,6 @@ func Table(stdout, stderr io.Writer) []cli.Command {
 		renderDesktopCommand(stdout),
 		archCommand(stdout),
 		versionCompareCommand(stdout),
+		buildCommand(stdout, stderr),
 	}
 }

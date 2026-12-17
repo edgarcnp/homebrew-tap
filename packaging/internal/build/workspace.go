@@ -1,0 +1,213 @@
+package build
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/core"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+)
+
+// Workspace owns the directories and pinned identity of one build.
+type Workspace struct {
+	RepoRoot       string
+	AppID          string
+	Descriptor     *descriptor.AppImageDescriptor
+	PackageName    string
+	LauncherName   string
+	Architecture   core.Architecture
+	DebArch        string
+	AppImageArch   string
+	WorkDir        string
+	DistDir        string
+	AppDir         string
+	MetadataPath   string
+	PayloadPath    string
+	PayloadRoot    string
+	PackageVersion string
+	Runner         *Runner
+	Stdout         io.Writer
+	Stderr         io.Writer
+	workDirOwned   bool
+}
+
+func cleanAbs(value string) (string, error) {
+	absolute, err := filepath.Abs(value)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Clean(absolute), nil
+}
+
+// ValidateAbsoluteOverride normalizes an absolute override path and refuses /.
+func ValidateAbsoluteOverride(value, label string) (string, error) {
+	if !filepath.IsAbs(value) {
+		return "", fmt.Errorf("%s must be absolute: %s", label, value)
+	}
+	normalized, err := cleanAbs(value)
+	if err != nil {
+		return "", fmt.Errorf("cannot normalize %s: %s", label, value)
+	}
+	if normalized == string(filepath.Separator) {
+		return "", fmt.Errorf("refusing %s=/", label)
+	}
+	return normalized, nil
+}
+
+// ResolveAppDirOverride picks the AppDir inside DIST_DIR and enforces containment.
+func ResolveAppDirOverride(repoDir, distDir, override string) (string, error) {
+	normalizedDist, err := cleanAbs(distDir)
+	if err != nil {
+		return "", fmt.Errorf("cannot normalize DIST_DIR: %s", distDir)
+	}
+	if override != "" {
+		if !filepath.IsAbs(override) {
+			return "", fmt.Errorf("APPIMAGE_APPDIR_OVERRIDE must be absolute: %s", override)
+		}
+		normalized, err := cleanAbs(override)
+		if err != nil {
+			return "", fmt.Errorf("cannot normalize APPIMAGE_APPDIR_OVERRIDE: %s", override)
+		}
+		rel, err := filepath.Rel(normalizedDist, normalized)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			return "", fmt.Errorf("APPIMAGE_APPDIR_OVERRIDE must be inside DIST_DIR: %s", normalized)
+		}
+		if rel == "." {
+			return "", fmt.Errorf("refusing to operate on suspicious APPIMAGE_APPDIR_OVERRIDE")
+		}
+		return normalized, nil
+	}
+	normalizedRepo, err := cleanAbs(repoDir)
+	if err != nil {
+		return "", err
+	}
+	defaultDir := filepath.Join(normalizedDist, "appimage.AppDir")
+	if defaultDir == normalizedRepo || defaultDir == normalizedDist {
+		return "", fmt.Errorf("refusing to operate on suspicious APPDIR")
+	}
+	return defaultDir, nil
+}
+
+// ValidatePackageVersion enforces the version that reaches filenames and logs.
+func ValidatePackageVersion(version string) error {
+	if version == "" {
+		return fmt.Errorf("PACKAGE_VERSION is empty")
+	}
+	if strings.ContainsAny(version, "/\\") {
+		return fmt.Errorf("PACKAGE_VERSION contains path separator")
+	}
+	return nil
+}
+
+// TargetArchitecture maps TARGET_ARCH (or the host architecture) to the pipeline arch.
+func TargetArchitecture(value string) (core.Architecture, error) {
+	if value == "" {
+		value = runtime.GOARCH
+	}
+	return core.ResolveArchitecture(value)
+}
+
+// LauncherName validates and returns the desktop entry name.
+func LauncherName(d *descriptor.AppImageDescriptor) (string, error) {
+	name := LauncherID(d)
+	if !core.AppID.MatchString(name) {
+		return "", fmt.Errorf("unsafe desktop entry name: %s", name)
+	}
+	return name, nil
+}
+
+// InitWorkspace loads the build environment for one descriptor.
+func InitWorkspace(repo core.Repo, d *descriptor.AppImageDescriptor, stdout, stderr io.Writer) (*Workspace, error) {
+	if stdout == nil {
+		stdout = os.Stdout
+	}
+	if stderr == nil {
+		stderr = os.Stderr
+	}
+	if d == nil {
+		return nil, fmt.Errorf("appimage descriptor is missing")
+	}
+	launcher, err := LauncherName(d)
+	if err != nil {
+		return nil, err
+	}
+	arch, err := TargetArchitecture(os.Getenv("TARGET_ARCH"))
+	if err != nil {
+		return nil, err
+	}
+	repoRoot, err := cleanAbs(repo.Root)
+	if err != nil {
+		return nil, err
+	}
+	ws := &Workspace{
+		RepoRoot:     repoRoot,
+		AppID:        d.ID,
+		Descriptor:   d,
+		PackageName:  d.Cask,
+		LauncherName: launcher,
+		Architecture: arch,
+		DebArch:      string(arch),
+		AppImageArch: core.AppImageArch[arch],
+		Stdout:       stdout,
+		Stderr:       stderr,
+	}
+	ws.Runner = &Runner{Stdout: stdout, Stderr: stderr}
+
+	if override := os.Getenv("WORK_DIR_OVERRIDE"); override != "" {
+		normalized, err := ValidateAbsoluteOverride(override, "WORK_DIR_OVERRIDE")
+		if err != nil {
+			return nil, err
+		}
+		ws.WorkDir = normalized
+	} else {
+		workDir, err := os.MkdirTemp("", d.ID+"-build.")
+		if err != nil {
+			return nil, fmt.Errorf("mktemp failed: %w", err)
+		}
+		ws.WorkDir = workDir
+		ws.workDirOwned = true
+	}
+	success := false
+	defer func() {
+		if !success && ws.workDirOwned {
+			_ = os.RemoveAll(ws.WorkDir)
+		}
+	}()
+
+	if override := os.Getenv("DIST_DIR_OVERRIDE"); override != "" {
+		normalized, err := ValidateAbsoluteOverride(override, "DIST_DIR_OVERRIDE")
+		if err != nil {
+			return nil, err
+		}
+		ws.DistDir = normalized
+	} else {
+		ws.DistDir = filepath.Join(repoRoot, "dist")
+	}
+	ws.AppDir, err = ResolveAppDirOverride(repoRoot, ws.DistDir, os.Getenv("APPIMAGE_APPDIR_OVERRIDE"))
+	if err != nil {
+		return nil, err
+	}
+	ws.PackageVersion = os.Getenv("PACKAGE_VERSION")
+	if ws.PackageVersion != "" {
+		if err := ValidatePackageVersion(ws.PackageVersion); err != nil {
+			return nil, err
+		}
+	}
+	ws.MetadataPath = filepath.Join(ws.WorkDir, "metadata.json")
+	fmt.Fprintf(stderr, "[INFO] Building %s for %s (descriptor from packaging/apps/%s/app.json)\n", d.ID, ws.DebArch, d.ID)
+	success = true
+	return ws, nil
+}
+
+// Close removes an auto-created work directory; caller-owned overrides stay.
+func (ws *Workspace) Close() error {
+	if ws == nil || !ws.workDirOwned || ws.WorkDir == "" {
+		return nil
+	}
+	ws.workDirOwned = false
+	return os.RemoveAll(ws.WorkDir)
+}
