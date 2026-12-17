@@ -72,9 +72,25 @@ func firstExecLine(content string) (string, bool) {
 	return "", false
 }
 
+func containsBinary(execLine, binary string) bool {
+	needle := "/bin/" + binary
+	for offset := 0; offset < len(execLine); {
+		index := strings.Index(execLine[offset:], needle)
+		if index < 0 {
+			return false
+		}
+		end := offset + index + len(needle)
+		if end == len(execLine) || strings.ContainsRune(" \t\"'", rune(execLine[end])) {
+			return true
+		}
+		offset = end
+	}
+	return false
+}
+
 func belongsTo(d *descriptor.AppImageDescriptor, execLine string) bool {
 	for _, binary := range d.BinaryTargets {
-		if strings.Contains(execLine, "/bin/"+binary) {
+		if containsBinary(execLine, binary) {
 			return true
 		}
 	}

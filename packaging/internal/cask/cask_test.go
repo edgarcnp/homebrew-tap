@@ -79,6 +79,14 @@ func TestReadCaskValidation(t *testing.T) {
 	if _, err := cask.ReadCask(badURL); err == nil || !strings.Contains(err.Error(), "does not contain -x86_64.AppImage") {
 		t.Errorf("bad url error = %v", err)
 	}
+	missingArch := "  version \"1.0.0\"\n  sha256 \"" + hashA + "\"\n  app_image \"app-1.0.0-x86_64.AppImage\"\n"
+	if _, err := cask.ReadCask(missingArch); err == nil || !strings.Contains(err.Error(), "must contain exactly one depends_on arch") {
+		t.Errorf("missing arch error = %v", err)
+	}
+	font := "  version \"1.0.0\"\n  sha256 \"" + hashA + "\"\n  font \"Demo-Regular.ttf\"\n"
+	if parsed, err := cask.ReadCask(font); err != nil || parsed.Kind != "font" || parsed.FontSha256 != hashA {
+		t.Errorf("font = %+v, %v", parsed, err)
+	}
 }
 
 func TestUpdateCask(t *testing.T) {
@@ -150,6 +158,9 @@ func TestUpdateCask(t *testing.T) {
 	archPinned := "  version \"1.0.0\"\n  sha256 arm64_linux: \"" + hashA + "\",\n"
 	if _, err := cask.UpdateCask(archPinned, cask.State{Kind: "font", Version: "2.0", FontSha256: hashA}); err == nil || !strings.Contains(err.Error(), "font cask update requires exactly one sha256") {
 		t.Errorf("font on arch-pinned cask error = %v", err)
+	}
+	if _, err := cask.UpdateCask(source, cask.State{Kind: "mystery", Version: "2.0"}); err == nil || !strings.Contains(err.Error(), "Unknown cask kind") {
+		t.Errorf("unknown kind error = %v", err)
 	}
 }
 

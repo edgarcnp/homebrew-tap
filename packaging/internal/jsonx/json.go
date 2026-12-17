@@ -18,9 +18,7 @@ func MarshalJSONIndent(value any) ([]byte, error) {
 	return buffer.Bytes(), nil
 }
 
-// MarshalJSONCompact renders compact JSON without HTML escaping or a trailing
-// newline.
-func MarshalJSONCompact(value any) ([]byte, error) {
+func marshalNoHTML(value any) ([]byte, error) {
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
@@ -28,4 +26,10 @@ func MarshalJSONCompact(value any) ([]byte, error) {
 		return nil, err
 	}
 	return bytes.TrimSuffix(buffer.Bytes(), []byte("\n")), nil
+}
+
+// MarshalJSONCompact renders compact JSON without HTML escaping or a trailing
+// newline.
+func MarshalJSONCompact(value any) ([]byte, error) {
+	return marshalNoHTML(value)
 }

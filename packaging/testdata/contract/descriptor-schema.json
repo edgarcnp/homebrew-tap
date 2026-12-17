@@ -426,7 +426,8 @@
                 "rename": {
                   "type": "object",
                   "propertyNames": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
                   },
                   "additionalProperties": {
                     "type": "string",
@@ -728,7 +729,8 @@
             "env": {
               "type": "object",
               "propertyNames": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
               },
               "additionalProperties": {
                 "type": "string"
@@ -780,7 +782,9 @@
             "libraries": {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\r\\n\\u0000]+$"
               }
             },
             "targets": {
@@ -795,7 +799,8 @@
             "env": {
               "type": "object",
               "propertyNames": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
               },
               "additionalProperties": {
                 "type": "string"

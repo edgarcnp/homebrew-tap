@@ -10,8 +10,6 @@ const (
 	Arm64 Architecture = "arm64"
 )
 
-var Architectures = []Architecture{Amd64, Arm64}
-
 // AppImageArch is the AppImage filename arch suffix.
 var AppImageArch = map[Architecture]string{
 	Amd64: "x86_64",

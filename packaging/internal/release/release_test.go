@@ -38,6 +38,12 @@ func TestPlanReleasePrune(t *testing.T) {
 	if _, err := release.PlanReleasePrune([]string{"vscode-v../etc"}, "vscode-v", 1); err == nil || !strings.Contains(err.Error(), "Invalid package version") {
 		t.Errorf("unparseable error = %v", err)
 	}
+	if _, err := release.PlanReleasePrune([]string{"vscode-v1.0.0"}, "vscode-v", -1); err == nil || !strings.Contains(err.Error(), "non-negative") {
+		t.Errorf("negative keep error = %v", err)
+	}
+	if _, err := release.PlanReleasePrune([]string{"vscode-v1.0.0"}, "", 1); err == nil || !strings.Contains(err.Error(), "prefix must not be empty") {
+		t.Errorf("empty prefix error = %v", err)
+	}
 }
 
 func TestPlanReleaseCleanup(t *testing.T) {

@@ -23,6 +23,15 @@ func TestMarshalJSONHelpers(t *testing.T) {
 	if got, want := string(compact), "{\"key\":\"a<b\"}"; got != want {
 		t.Errorf("MarshalJSONCompact = %q, want %q", got, want)
 	}
+	ordered := jsonx.NewOrderedMap()
+	ordered.Set("key", "a&b<c>")
+	encodedOrdered, err := jsonx.MarshalJSONCompact(ordered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(encodedOrdered), "{\"key\":\"a&b<c>\"}"; got != want {
+		t.Errorf("MarshalJSONCompact(OrderedMap) = %q, want %q", got, want)
+	}
 }
 
 func TestOrderedMapAndEncoding(t *testing.T) {

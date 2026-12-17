@@ -276,6 +276,10 @@ func TestSpecificAppValidation(t *testing.T) {
 		{"wfhelper", func(c map[string]any) { delete(nested(c, "artifact"), "tagPrefix") }, "artifact.tagPrefix: Invalid input: expected string, received undefined"},
 		{"wfhelper", func(c map[string]any) { nested(c, "artifact")["assetPrefix"] = "x" }, "artifact.assetPrefix is not a known field"},
 		{"wfhelper", func(c map[string]any) { nested(c, "artifact")["assetNameTemplate"] = "no-version-here.deb" }, "must contain a placeholder"},
+		{"wfhelper", func(c map[string]any) { nested(c, "artifact")["assetNameTemplate"] = "app-{bogus}.deb" }, "unknown placeholder"},
+		{"vscode", func(c map[string]any) {
+			c["quickSharun"] = map[string]any{"libraries": []any{"/usr/lib\ninjected"}}
+		}, "must be a single line"},
 		{"firefox", func(c map[string]any) { nested(c, "artifact")["urlTemplate"] = "https://ftp.mozilla.org/fixed.tar.xz" }, "urlTemplate must contain {version}"},
 		{"firefox", func(c map[string]any) { nested(c, "artifact")["signatureTemplate"] = "signature.asc" }, "signatureTemplate must contain {url}"},
 		{"firefox", func(c map[string]any) { nested(c, "artifact")["fingerprint"] = "nope" }, "fingerprint"},
@@ -363,6 +367,7 @@ func TestFontValidation(t *testing.T) {
 		{"artifact kind", func(c map[string]any) { nested(c, "artifact")["kind"] = "avakot" }, "Unknown artifact kind: avakot"},
 		{"non zip", func(c map[string]any) { nested(c, "artifact")["assetNameTemplate"] = "fonts.tar.gz" }, "must be a .zip archive"},
 		{"arch token", func(c map[string]any) { nested(c, "artifact")["assetNameTemplate"] = "fonts-{arch}.zip" }, "must not name an architecture"},
+		{"unknown token", func(c map[string]any) { nested(c, "artifact")["assetNameTemplate"] = "fonts-{bogus}.zip" }, "unknown placeholder"},
 		{"empty tagPrefix", func(c map[string]any) { nested(c, "artifact")["tagPrefix"] = "" }, "fonts/" + fontApp + "/app.json.artifact.tagPrefix"},
 		{"not font file", func(c map[string]any) {
 			files := nested(c, "payload")["files"].([]any)

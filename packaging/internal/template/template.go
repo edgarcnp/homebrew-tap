@@ -19,3 +19,13 @@ func SubstitutePlaceholders(template string, values map[string]string) string {
 func HasPlaceholder(template string) bool {
 	return placeholderPattern.MatchString(template)
 }
+
+// Placeholders returns the token names in template, in order.
+func Placeholders(template string) []string {
+	matches := placeholderPattern.FindAllStringSubmatch(template, -1)
+	names := make([]string, 0, len(matches))
+	for _, match := range matches {
+		names = append(names, match[1])
+	}
+	return names
+}

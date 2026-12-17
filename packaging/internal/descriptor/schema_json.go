@@ -53,6 +53,9 @@ func schemaToJSON(schema *Schema) *orderedMap {
 		out.Set("type", "object")
 		propertyNames := newOrderedMap()
 		propertyNames.Set("type", "string")
+		if schema.KeyPattern != "" {
+			propertyNames.Set("pattern", schema.KeyPattern)
+		}
 		out.Set("propertyNames", propertyNames)
 		out.Set("additionalProperties", schemaToJSON(schema.Value))
 	case schemaUnion:

@@ -1,7 +1,6 @@
 package descriptor
 
 import (
-	"encoding/json"
 	"fmt"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/jsonx"
@@ -45,7 +44,7 @@ func (m EnvMap) MarshalJSON() ([]byte, error) {
 	for _, key := range m.keys {
 		out.Set(key, m.values[key])
 	}
-	return json.Marshal(out)
+	return out.MarshalJSON()
 }
 
 // Len returns the number of entries.

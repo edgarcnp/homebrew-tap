@@ -69,13 +69,13 @@ func (m *OrderedMap) MarshalJSON() ([]byte, error) {
 		if index > 0 {
 			buffer.WriteByte(',')
 		}
-		encodedKey, err := json.Marshal(key)
-		if err != nil {
+		var encodedKey bytes.Buffer
+		if err := writeJSONString(&encodedKey, key); err != nil {
 			return nil, err
 		}
-		buffer.Write(encodedKey)
+		buffer.Write(encodedKey.Bytes())
 		buffer.WriteByte(':')
-		encodedValue, err := json.Marshal(m.values[key])
+		encodedValue, err := marshalNoHTML(m.values[key])
 		if err != nil {
 			return nil, err
 		}

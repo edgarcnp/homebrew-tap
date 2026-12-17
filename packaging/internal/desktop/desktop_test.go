@@ -80,6 +80,19 @@ func TestCheckIgnoresOtherApps(t *testing.T) {
 	}
 }
 
+func TestCheckIgnoresBinaryPrefixCollision(t *testing.T) {
+	dir := t.TempDir()
+	writeEntry(t, dir, "vscode.desktop", "\"/home/linuxbrew/.linuxbrew/bin/code\" %F")
+	writeEntry(t, dir, "code-oss.desktop", "\"/home/linuxbrew/.linuxbrew/bin/code-oss\" %F")
+	result, err := desktop.Check(vscode(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(result.Found, []string{"vscode.desktop"}) {
+		t.Errorf("found = %v", result.Found)
+	}
+}
+
 func TestCheckUsesCaskDesktopEntryBasename(t *testing.T) {
 	app := vscode()
 	app.CaskDesktopEntry = &descriptor.CaskDesktopEntry{From: "share/applications/dev.zed.Zed.desktop", Exec: "Exec=zed"}

@@ -3,6 +3,9 @@ package descriptor
 import (
 	"regexp"
 	"strings"
+	"sync"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 // SchemaKind is the small schema DSL node kind.
@@ -43,6 +46,8 @@ type Schema struct {
 	Options        []*Schema
 	Branches       []*Schema
 	Discriminator  string
+	KeyPattern     string
+	keyCompiled    *regexp.Regexp
 	Default        any
 	HasDefault     bool
 }
@@ -114,7 +119,13 @@ func arraySchema(items *Schema, minItems int) *Schema {
 func objectSchema(fields ...Field) *Schema {
 	return &Schema{Kind: schemaObject, Fields: fields}
 }
-func recordSchema(value *Schema) *Schema     { return &Schema{Kind: schemaRecord, Value: value} }
+func recordSchema(value *Schema, keyPattern string) *Schema {
+	record := &Schema{Kind: schemaRecord, Value: value, KeyPattern: keyPattern}
+	if keyPattern != "" {
+		record.keyCompiled = regexp.MustCompile(translateJSRegex(keyPattern))
+	}
+	return record
+}
 func unionSchema(options ...*Schema) *Schema { return &Schema{Kind: schemaUnion, Options: options} }
 func oneOfSchema(discriminator string, branches ...*Schema) *Schema {
 	return &Schema{Kind: schemaOneOf, Discriminator: discriminator, Branches: branches}
@@ -215,7 +226,7 @@ func debFilesPayloadSchema() *Schema {
 func appImageTreePayloadSchema() *Schema {
 	return objectSchema(
 		req("kind", literalSchema("appimage-tree")),
-		opt("rename", recordSchema(relativePathSchema())),
+		opt("rename", recordSchema(relativePathSchema(), guard.SafeIdentifierPattern)),
 		opt("exclude", arraySchema(nonEmptyString(), 0)),
 		opt("moveUsrToRoot", booleanSchema()),
 	)
@@ -328,7 +339,7 @@ func updaterSchema() *Schema {
 		opt("removeJsonKeys", jsonKeyRemovalSchema()),
 		opt("patchEndpoint", endpointPatchSchema()),
 		opt("removeFeed", feedRemovalSchema()),
-		opt("env", recordSchema(&Schema{Kind: schemaString})),
+		opt("env", recordSchema(&Schema{Kind: schemaString}, "^[A-Z][A-Z0-9_]*$")),
 		opt("hook", relativePathSchema()),
 		opt("residualScan", residualScanSchema()),
 	)
@@ -337,9 +348,9 @@ func updaterSchema() *Schema {
 func quickSharunSchema() *Schema {
 	return objectSchema(
 		opt("hooks", arraySchema(&Schema{Kind: schemaString}, 0)),
-		opt("libraries", arraySchema(&Schema{Kind: schemaString}, 0)),
+		opt("libraries", arraySchema(nonEmptyString(), 0)),
 		opt("targets", arraySchema(relativePathSchema(), 1)),
-		opt("env", recordSchema(&Schema{Kind: schemaString})),
+		opt("env", recordSchema(&Schema{Kind: schemaString}, "^[A-Z][A-Z0-9_]*$")),
 	)
 }
 
@@ -392,7 +403,11 @@ func fontDescriptorSchema() *Schema {
 	)
 }
 
+var cachedAppDescriptorSchema = sync.OnceValue(func() *Schema {
+	return oneOfSchema("kind", appImageDescriptorSchema(), fontDescriptorSchema())
+})
+
 // appDescriptorSchema is the whole descriptor schema.
 func appDescriptorSchema() *Schema {
-	return oneOfSchema("kind", appImageDescriptorSchema(), fontDescriptorSchema())
+	return cachedAppDescriptorSchema()
 }

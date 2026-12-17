@@ -202,6 +202,13 @@ func validateSchema(schema *Schema, value any, path []string) (any, *Issue) {
 		}
 		out := newOrderedMap()
 		for _, key := range keys {
+			if schema.keyCompiled != nil && !schema.keyCompiled.MatchString(key) {
+				return nil, &Issue{
+					Path:    appendPath(path, key),
+					Code:    "invalid_format",
+					Message: fmt.Sprintf("Key is not a valid name: %s", key),
+				}
+			}
 			raw, _ := objectGet(value, key)
 			normalized, issue := validateSchema(schema.Value, raw, appendPath(path, key))
 			if issue != nil {

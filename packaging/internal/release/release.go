@@ -70,6 +70,12 @@ type PrunePlan struct {
 
 // PlanReleasePrune selects releases beyond the keep window by dpkg order.
 func PlanReleasePrune(tags []string, prefix string, keep int) (PrunePlan, error) {
+	if keep < 0 {
+		return PrunePlan{}, fmt.Errorf("keep must be a non-negative integer, got %d", keep)
+	}
+	if prefix == "" {
+		return PrunePlan{}, fmt.Errorf("release prefix must not be empty")
+	}
 	versions := make([]string, 0, len(tags))
 	for _, tag := range tags {
 		if tag == "" || !strings.HasPrefix(tag, prefix) {

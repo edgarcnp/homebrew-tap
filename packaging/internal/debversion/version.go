@@ -1,9 +1,10 @@
 package debversion
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -182,8 +183,8 @@ func SortDebVersions(versions []string) ([]string, error) {
 	for index := range indexes {
 		indexes[index] = index
 	}
-	sort.SliceStable(indexes, func(i, j int) bool {
-		return compareParsed(parsed[indexes[i]], parsed[indexes[j]]) == OrderingLess
+	slices.SortStableFunc(indexes, func(i, j int) int {
+		return cmp.Compare(compareParsed(parsed[i], parsed[j]), OrderingEqual)
 	})
 	out := make([]string, len(versions))
 	for position, index := range indexes {

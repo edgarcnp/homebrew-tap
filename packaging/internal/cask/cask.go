@@ -80,6 +80,7 @@ var (
 
 	appImageStanza = regexp.MustCompile("[ \\t]app_image \"")
 	binaryStanza   = regexp.MustCompile("[ \\t]binary \"")
+	fontStanza     = regexp.MustCompile("[ \\t]font \"")
 	skipsLivecheck = regexp.MustCompile("livecheck do[ \\t]*\\n[ \\t]*skip ")
 )
 
@@ -172,6 +173,9 @@ func ReadCask(source string) (State, error) {
 		}
 		archMatches := dependsArch.FindAllStringSubmatch(source, -1)
 		if len(archMatches) == 0 {
+			if !fontStanza.MatchString(source) {
+				return State{}, failf("single-arch cask must contain exactly one depends_on arch (found 0)")
+			}
 			return State{Kind: "font", Version: version, FontSha256: hash}, nil
 		}
 		if len(archMatches) != 1 {
@@ -231,6 +235,9 @@ func assertVersionLine(version string) (string, error) {
 
 // UpdateCask rewrites the version and checksums in place.
 func UpdateCask(source string, state State) (string, error) {
+	if state.Kind != "font" && state.Kind != "appimage" {
+		return "", failf("Unknown cask kind: %s", state.Kind)
+	}
 	version, err := assertVersionLine(state.Version)
 	if err != nil {
 		return "", err
@@ -443,10 +450,18 @@ func checkAppImageCask(d *descriptor.AppImageDescriptor, source string) []string
 		require(!strings.Contains(source, "arch arm: \"aarch64\"") && !strings.Contains(source, "arch intel: \"x86_64\""), "single-arch cask must not define an arch mapping")
 	}
 	expectedURL := ExpectedCaskURL(d)
-	require(strings.Contains(source, "url \""+expectedURL+"\""), "url does not match "+expectedURL)
+	if expectedURL == "" {
+		problems = append(problems, "cannot derive the expected cask URL from architectures: "+strings.Join(d.Architectures, ","))
+	} else {
+		require(strings.Contains(source, "url \""+expectedURL+"\""), "url does not match "+expectedURL)
+	}
 	require(strings.Contains(source, "^"+d.TagPrefix), "livecheck does not match the tag prefix")
 	asset := ExpectedAppImageAsset(d)
-	require(strings.Contains(source, "app_image \""+asset+"\""), "missing app_image \""+asset+"\"")
+	if asset == "" {
+		problems = append(problems, "cannot derive the expected app_image asset from architectures: "+strings.Join(d.Architectures, ","))
+	} else {
+		require(strings.Contains(source, "app_image \""+asset+"\""), "missing app_image \""+asset+"\"")
+	}
 	for _, target := range d.BinaryTargets {
 		require(strings.Contains(source, "target: \""+target+"\""), "missing binary target \""+target+"\"")
 	}

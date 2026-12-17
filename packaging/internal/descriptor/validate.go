@@ -131,6 +131,12 @@ func validateArtifact(artifact *Artifact, label string, requirePlaceholder bool)
 		if requirePlaceholder && !template.HasPlaceholder(a.AssetNameTemplate) {
 			return failf("%s.assetNameTemplate must contain a placeholder: %s", label, a.AssetNameTemplate)
 		}
+		allowedPlaceholders := map[string]bool{"version": true, "arch": true, "appimage_arch": true}
+		for _, token := range template.Placeholders(a.AssetNameTemplate) {
+			if !allowedPlaceholders[token] {
+				return failf("%s.assetNameTemplate has an unknown placeholder: {%s}", label, token)
+			}
+		}
 		if err := assertMatches(a.TagPrefix, guard.SafeReference, label+".tagPrefix"); err != nil {
 			return err
 		}
@@ -380,8 +386,12 @@ func validateQuickSharun(config *QuickSharunConfig, label string) error {
 	}
 	if config.Libraries != nil {
 		for index, library := range *config.Libraries {
+			libraryLabel := fmt.Sprintf("%s.libraries[%d]", label, index)
+			if err := assertSingleLine(library, libraryLabel); err != nil {
+				return err
+			}
 			if !strings.HasPrefix(library, "/") {
-				return failf("%s.libraries[%d] must be an absolute path: %s", label, index, library)
+				return failf("%s must be an absolute path: %s", libraryLabel, library)
 			}
 		}
 	}

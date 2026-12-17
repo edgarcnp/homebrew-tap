@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -25,10 +26,6 @@ type Metadata struct {
 	Size           int64             `json:"size"`
 	Repository     string            `json:"repository"`
 	Path           *string           `json:"path"`
-}
-
-var MetadataKeys = []string{
-	"package", "version", "architecture", "repositoryPath", "sha256", "size", "repository", "path",
 }
 
 func metadataString(record map[string]any, key, label string) (string, error) {
@@ -96,7 +93,7 @@ func AssertMetadata(value any, label string) (Metadata, error) {
 	if repositoryPath == "" {
 		return Metadata{}, fmt.Errorf("%s.repositoryPath must not be empty", label)
 	}
-	if strings.HasPrefix(repositoryPath, "/") || strings.Contains(repositoryPath, "..") {
+	if !safeRepositoryPath(repositoryPath) {
 		return Metadata{}, fmt.Errorf("Unsafe %s.repositoryPath: %s", label, repositoryPath)
 	}
 	sha256, err := metadataString(record, "sha256", label)
@@ -131,6 +128,9 @@ func AssertMetadata(value any, label string) (Metadata, error) {
 	case nil:
 		path = nil
 	case string:
+		if _, err := guard.SingleLine(value, label+".path"); err != nil {
+			return Metadata{}, err
+		}
 		path = &value
 	default:
 		return Metadata{}, fmt.Errorf("%s.path must be a string or null", label)
@@ -170,7 +170,26 @@ func ReadMetadata(metadataPath string) (Metadata, error) {
 	if err := decoder.Decode(&value); err != nil {
 		return Metadata{}, err
 	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return Metadata{}, fmt.Errorf("%s is not valid JSON: unexpected trailing data", metadataPath)
+		}
+		return Metadata{}, err
+	}
 	return AssertMetadata(value, metadataPath)
+}
+
+func safeRepositoryPath(value string) bool {
+	if strings.HasPrefix(value, "/") || strings.ContainsAny(value, "?#\\") {
+		return false
+	}
+	for _, segment := range strings.Split(value, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 func ReadMetadataField(metadataPath, field string) (string, error) {

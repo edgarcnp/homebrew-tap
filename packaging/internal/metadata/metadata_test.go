@@ -1,6 +1,8 @@
 package metadata_test
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,6 +41,12 @@ func TestMetadata(t *testing.T) {
 		{"size", func(m map[string]any) { m["size"] = -1 }, "byte count"},
 		{"repositoryPath escape", func(m map[string]any) { m["repositoryPath"] = "../../etc/passwd" }, "Unsafe metadata.repositoryPath"},
 		{"repositoryPath empty", func(m map[string]any) { m["repositoryPath"] = "" }, "must not be empty"},
+		{"repositoryPath query", func(m map[string]any) { m["repositoryPath"] = "pool/a?b" }, "Unsafe metadata.repositoryPath"},
+		{"repositoryPath fragment", func(m map[string]any) { m["repositoryPath"] = "pool/a#b" }, "Unsafe metadata.repositoryPath"},
+		{"repositoryPath backslash", func(m map[string]any) { m["repositoryPath"] = "pool\\a" }, "Unsafe metadata.repositoryPath"},
+		{"repositoryPath dot segment", func(m map[string]any) { m["repositoryPath"] = "pool/./a" }, "Unsafe metadata.repositoryPath"},
+		{"repositoryPath empty segment", func(m map[string]any) { m["repositoryPath"] = "pool//a" }, "Unsafe metadata.repositoryPath"},
+		{"path newline", func(m map[string]any) { m["path"] = "/tmp/a\nversion=evil" }, "newlines or NUL"},
 		{"repository http", func(m map[string]any) { m["repository"] = "http://example.com" }, "must be https"},
 		{"version", func(m map[string]any) { m["version"] = "v1" }, "Invalid metadata.version"},
 	}
@@ -84,5 +92,20 @@ func TestMetadata(t *testing.T) {
 	}
 	if got, err := metadata.ReadMetadataField(file, "path"); err != nil || got != file {
 		t.Errorf("null path field = %q, %v; want metadata path %q", got, err, file)
+	}
+	valid := validMetadata()
+	valid["repositoryPath"] = "pool/a..b/code.deb"
+	if _, err := metadata.AssertMetadata(valid, "metadata"); err != nil {
+		t.Errorf("double-dot segment rejected: %v", err)
+	}
+	encoded, err := json.Marshal(validMetadata())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, append(encoded, []byte(" {}")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := metadata.ReadMetadata(file); err == nil || !strings.Contains(err.Error(), "trailing data") {
+		t.Errorf("trailing data error = %v", err)
 	}
 }
