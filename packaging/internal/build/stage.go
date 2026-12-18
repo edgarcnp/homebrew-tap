@@ -14,8 +14,8 @@ import (
 
 // PayloadTarballRoot returns the staged directory inside a tarball payload.
 func PayloadTarballRoot(d *descriptor.AppImageDescriptor, payloadRoot string) (string, error) {
-	if d.Payload.TarballTree != nil && d.Payload.TarballTree.Root != "" {
-		return d.Payload.TarballTree.Root, nil
+	if payload, ok := d.Payload.(*descriptor.TarballTreePayload); ok && payload != nil && payload.Root != "" {
+		return payload.Root, nil
 	}
 	entries, err := os.ReadDir(payloadRoot)
 	if err != nil {
@@ -34,14 +34,14 @@ func PayloadTarballRoot(d *descriptor.AppImageDescriptor, payloadRoot string) (s
 // IsExcludedPayloadEntry reports whether an entry name matches payload.exclude.
 func IsExcludedPayloadEntry(d *descriptor.AppImageDescriptor, name string) bool {
 	var patterns []string
-	switch d.Payload.Kind {
-	case "appimage-tree":
-		if d.Payload.AppImageTree != nil {
-			patterns = d.Payload.AppImageTree.Exclude
+	switch payload := d.Payload.(type) {
+	case *descriptor.AppImageTreePayload:
+		if payload != nil {
+			patterns = payload.Exclude
 		}
-	case "tarball-tree":
-		if d.Payload.TarballTree != nil && d.Payload.TarballTree.Exclude != nil {
-			patterns = *d.Payload.TarballTree.Exclude
+	case *descriptor.TarballTreePayload:
+		if payload != nil && payload.Exclude != nil {
+			patterns = *payload.Exclude
 		}
 	}
 	for _, pattern := range patterns {
@@ -148,22 +148,22 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 		}
 	}
 	payloadRoot := ws.PayloadRoot
-	switch d.Payload.Kind {
-	case "deb-tree":
+	switch payload := d.Payload.(type) {
+	case *descriptor.DebTreePayload:
 		tree := ""
-		if d.Payload.DebTree != nil {
-			tree = d.Payload.DebTree.Tree
+		if payload != nil {
+			tree = payload.Tree
 		}
 		source := filepath.Join(payloadRoot, tree)
 		if info, err := os.Lstat(source); err != nil || !info.IsDir() {
 			return fmt.Errorf("Missing payload tree: %s", source)
 		}
 		return copyDirContents(source, filepath.Join(ws.AppDir, "bin"), ws.AppDir)
-	case "deb-files":
-		if d.Payload.DebFiles == nil {
+	case *descriptor.DebFilesPayload:
+		if payload == nil {
 			return fmt.Errorf("deb-files payload is missing")
 		}
-		for _, file := range d.Payload.DebFiles.Files {
+		for _, file := range payload.Files {
 			source := filepath.Join(payloadRoot, file)
 			if info, err := os.Lstat(source); err != nil || !info.Mode().IsRegular() {
 				return fmt.Errorf("Missing payload file %s: %s", file, source)
@@ -172,7 +172,7 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 				return err
 			}
 		}
-		for _, tree := range d.Payload.DebFiles.Trees {
+		for _, tree := range payload.Trees {
 			source := filepath.Join(payloadRoot, tree.Source)
 			if info, err := os.Lstat(source); err != nil || !info.IsDir() {
 				return fmt.Errorf("Missing payload tree: %s", source)
@@ -186,8 +186,7 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 			}
 		}
 		return nil
-	case "appimage-tree":
-		payload := d.Payload.AppImageTree
+	case *descriptor.AppImageTreePayload:
 		if payload == nil {
 			return fmt.Errorf("appimage-tree payload is missing")
 		}
@@ -218,7 +217,7 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 			}
 		}
 		return AssertDirELFArch(filepath.Join(ws.AppDir, "bin"), ws.AppImageArch)
-	case "tarball-tree":
+	case *descriptor.TarballTreePayload:
 		root, err := PayloadTarballRoot(d, payloadRoot)
 		if err != nil {
 			return err
@@ -228,8 +227,8 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 			return fmt.Errorf("Missing payload tree: %s", sourceDir)
 		}
 		target := "root"
-		if d.Payload.TarballTree != nil && d.Payload.TarballTree.Target != "" {
-			target = d.Payload.TarballTree.Target
+		if payload != nil && payload.Target != "" {
+			target = payload.Target
 		}
 		destination := ""
 		switch target {
@@ -261,6 +260,6 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 		}
 		return nil
 	default:
-		return fmt.Errorf("Unknown payload kind in descriptor: %s", d.Payload.Kind)
+		return fmt.Errorf("Unknown payload kind in descriptor: %s", descriptor.PayloadKind(d.Payload))
 	}
 }

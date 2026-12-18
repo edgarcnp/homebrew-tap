@@ -9,38 +9,48 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
-func validateIdentity(descriptor *Descriptor, expectedID, label string) error {
-	id := descriptor.ID()
+func validateIdentity(descriptor Descriptor, expectedID, label string) error {
+	id := descriptor.DescriptorID()
 	if id != expectedID {
 		return failf("%s: id %s does not match directory %s", label, id, expectedID)
 	}
-	if descriptor.Kind == KindFont {
-		font := descriptor.Font
+	switch value := descriptor.(type) {
+	case *FontDescriptor:
+		if value == nil {
+			return failf("font descriptor is missing")
+		}
+		font := value
 		if font.ID != font.Cask {
 			return failf("%s.id (%s) must equal cask (%s)", label, font.ID, font.Cask)
 		}
 		return nil
-	}
-	app := descriptor.AppImage
-	if app.ID != app.Cask {
-		return failf("%s.id (%s) must equal cask (%s)", label, app.ID, app.Cask)
-	}
-	if app.AssetPrefix != app.Cask {
-		return failf("%s.assetPrefix (%s) must equal cask (%s)", label, app.AssetPrefix, app.Cask)
-	}
-	if err := relativePathCheck(app.SourceDir, label+".sourceDir"); err != nil {
-		return err
-	}
-	expectedSourceDir := "packaging/apps/" + expectedID
-	if app.SourceDir != expectedSourceDir {
-		return failf("%s.sourceDir must be %s: %s", label, expectedSourceDir, app.SourceDir)
-	}
-	for _, part := range strings.Split(app.SourceRepo, "/") {
-		if part == "." || part == ".." {
-			return failf("%s.sourceRepo must not contain a dot segment: %s", label, app.SourceRepo)
+	case *AppImageDescriptor:
+		if value == nil {
+			return failf("appimage descriptor is missing")
 		}
+		app := value
+		if app.ID != app.Cask {
+			return failf("%s.id (%s) must equal cask (%s)", label, app.ID, app.Cask)
+		}
+		if app.AssetPrefix != app.Cask {
+			return failf("%s.assetPrefix (%s) must equal cask (%s)", label, app.AssetPrefix, app.Cask)
+		}
+		if err := relativePathCheck(app.SourceDir, label+".sourceDir"); err != nil {
+			return err
+		}
+		expectedSourceDir := "packaging/apps/" + expectedID
+		if app.SourceDir != expectedSourceDir {
+			return failf("%s.sourceDir must be %s: %s", label, expectedSourceDir, app.SourceDir)
+		}
+		for _, part := range strings.Split(app.SourceRepo, "/") {
+			if part == "." || part == ".." {
+				return failf("%s.sourceRepo must not contain a dot segment: %s", label, app.SourceRepo)
+			}
+		}
+		return nil
+	default:
+		return failf("descriptor is missing")
 	}
-	return nil
 }
 
 func validateText(app *AppImageDescriptor, label string) error {
@@ -158,36 +168,60 @@ func effectiveArchitectures(app *AppImageDescriptor) []string {
 	return []string{"amd64", "arm64"}
 }
 
+func isDebPayload(payload Payload) bool {
+	switch p := payload.(type) {
+	case *DebTreePayload:
+		return p != nil
+	case *DebFilesPayload:
+		return p != nil
+	}
+	return false
+}
+
 func validateCompatibility(app *AppImageDescriptor, label string) error {
-	artifact := &app.Artifact
-	payload := &app.Payload
 	architectures := effectiveArchitectures(app)
-	if artifact.Kind == "mozilla-release" {
-		if payload.Kind != "tarball-tree" {
+	payload := app.Payload
+	switch artifact := app.Artifact.(type) {
+	case *MozillaReleaseArtifact:
+		if artifact == nil {
+			return failf("%s.artifact is missing", label)
+		}
+		if tarball, ok := payload.(*TarballTreePayload); !ok || tarball == nil {
 			return failf("%s.payload must be tarball-tree for a mozilla-release artifact", label)
 		}
-		urlTemplate := artifact.MozillaRelease.URLTemplate
+		urlTemplate := artifact.URLTemplate
 		if len(architectures) > 1 && !strings.Contains(urlTemplate, "{arch}") && !strings.Contains(urlTemplate, "{appimage_arch}") {
 			return failf("%s.artifact.urlTemplate must name the architecture for a multi-arch app", label)
 		}
-	}
-	if artifact.Kind == "update-manifest" || artifact.Kind == "avakot" {
-		if payload.Kind != "deb-tree" && payload.Kind != "deb-files" {
-			return failf("%s.payload must be deb-tree or deb-files for a %s artifact", label, artifact.Kind)
+	case *UpdateManifestArtifact:
+		if artifact == nil {
+			return failf("%s.artifact is missing", label)
 		}
-	}
-	if artifact.Kind == "github-release" {
-		name := artifact.GitHubRelease.AssetNameTemplate
+		if !isDebPayload(payload) {
+			return failf("%s.payload must be deb-tree or deb-files for a update-manifest artifact", label)
+		}
+	case *AvakotArtifact:
+		if artifact == nil {
+			return failf("%s.artifact is missing", label)
+		}
+		if !isDebPayload(payload) {
+			return failf("%s.payload must be deb-tree or deb-files for a avakot artifact", label)
+		}
+	case *GitHubReleaseArtifact:
+		if artifact == nil {
+			return failf("%s.artifact is missing", label)
+		}
+		name := artifact.AssetNameTemplate
 		if strings.HasSuffix(name, ".deb") {
-			if payload.Kind != "deb-tree" && payload.Kind != "deb-files" {
+			if !isDebPayload(payload) {
 				return failf("%s.payload must be deb-tree or deb-files for a .deb asset", label)
 			}
 		} else if strings.HasSuffix(name, ".AppImage") {
-			if payload.Kind != "appimage-tree" {
+			if tree, ok := payload.(*AppImageTreePayload); !ok || tree == nil {
 				return failf("%s.payload must be appimage-tree for an .AppImage asset", label)
 			}
 		} else if strings.HasSuffix(name, ".tar.gz") || strings.HasSuffix(name, ".tar.xz") || strings.HasSuffix(name, ".tar.zst") {
-			if payload.Kind != "tarball-tree" {
+			if tarball, ok := payload.(*TarballTreePayload); !ok || tarball == nil {
 				return failf("%s.payload must be tarball-tree for a tarball asset", label)
 			}
 		} else {
@@ -204,8 +238,7 @@ func validateFont(font *FontDescriptor, label string) error {
 	if _, err := guard.AssertHTTPSURL(font.Homepage, label+".homepage"); err != nil {
 		return err
 	}
-	artifact := Artifact{Kind: "github-release", GitHubRelease: &font.Artifact}
-	if err := validateArtifact(&artifact, label+".artifact", false); err != nil {
+	if err := validateArtifact(&font.Artifact, label+".artifact", false); err != nil {
 		return err
 	}
 	asset := font.Artifact.AssetNameTemplate
@@ -226,19 +259,18 @@ func validateFont(font *FontDescriptor, label string) error {
 	return nil
 }
 
-func normalize(descriptor *Descriptor) {
-	if descriptor.Kind != KindAppImage || descriptor.AppImage == nil {
+func normalize(descriptor Descriptor) {
+	app, ok := descriptor.(*AppImageDescriptor)
+	if !ok || app == nil {
 		return
 	}
-	app := descriptor.AppImage
 	if app.Architectures == nil {
 		app.Architectures = []string{"amd64", "arm64"}
 	}
 	if app.BuildPackages == nil {
 		app.BuildPackages = []string{}
 	}
-	if app.Payload.Kind == "appimage-tree" && app.Payload.AppImageTree != nil {
-		payload := app.Payload.AppImageTree
+	if payload, ok := app.Payload.(*AppImageTreePayload); ok && payload != nil {
 		if payload.Rename == nil {
 			payload.Rename = map[string]string{}
 		}
@@ -249,7 +281,7 @@ func normalize(descriptor *Descriptor) {
 }
 
 // ValidateDescriptor validates raw JSON against the descriptor schema and semantics.
-func ValidateDescriptor(raw any, expectedID, root string) (*Descriptor, error) {
+func ValidateDescriptor(raw any, expectedID, root string) (Descriptor, error) {
 	if root == "" {
 		root = "apps"
 	}
@@ -300,76 +332,80 @@ func ValidateDescriptor(raw any, expectedID, root string) (*Descriptor, error) {
 	if err := json.Unmarshal(data, &kindProbe); err != nil {
 		return nil, failf("%s", err.Error())
 	}
-	var descriptor *Descriptor
+	var loaded Descriptor
 	if kindProbe.Kind == "font" {
 		var font FontDescriptor
 		if err := json.Unmarshal(data, &font); err != nil {
 			return nil, failf("%s", err.Error())
 		}
-		descriptor = &Descriptor{Kind: KindFont, Font: &font}
+		loaded = &font
 	} else {
 		var app AppImageDescriptor
 		if err := json.Unmarshal(data, &app); err != nil {
 			return nil, failf("%s", err.Error())
 		}
-		descriptor = &Descriptor{Kind: KindAppImage, AppImage: &app}
+		loaded = &app
 	}
 	locatedKind := KindAppImage
 	if root == "fonts" {
 		locatedKind = KindFont
 	}
-	if descriptor.Kind != locatedKind {
+	if loaded.DescriptorKind() != locatedKind {
 		directory := "apps"
-		if descriptor.Kind == KindFont {
+		if loaded.DescriptorKind() == KindFont {
 			directory = "fonts"
 		}
-		return nil, failf("%s declares kind \"%s\", which belongs under packaging/%s", label, descriptor.Kind, directory)
+		return nil, failf("%s declares kind \"%s\", which belongs under packaging/%s", label, loaded.DescriptorKind(), directory)
 	}
-	if err := validateIdentity(descriptor, expectedID, label); err != nil {
+	if err := validateIdentity(loaded, expectedID, label); err != nil {
 		return nil, asDescriptorError(err)
 	}
-	if descriptor.Kind == KindFont {
-		if err := validateFont(descriptor.Font, label); err != nil {
+	switch value := loaded.(type) {
+	case *FontDescriptor:
+		if err := validateFont(value, label); err != nil {
 			return nil, asDescriptorError(err)
 		}
-		normalize(descriptor)
-		return descriptor, nil
-	}
-	app := descriptor.AppImage
-	if err := validateText(app, label); err != nil {
-		return nil, asDescriptorError(err)
-	}
-	if err := validateArtifact(&app.Artifact, label+".artifact", true); err != nil {
-		return nil, asDescriptorError(err)
-	}
-	if err := validatePayload(&app.Payload, label+".payload"); err != nil {
-		return nil, asDescriptorError(err)
-	}
-	if err := validatePresentation(app, label); err != nil {
-		return nil, asDescriptorError(err)
-	}
-	if app.Watch != nil {
-		if err := validateWatch(app.Watch, label+".watch"); err != nil {
+		normalize(loaded)
+		return loaded, nil
+	case *AppImageDescriptor:
+		app := value
+		if err := validateText(app, label); err != nil {
 			return nil, asDescriptorError(err)
 		}
-	}
-	if app.Smoke != nil {
-		if err := validateSmoke(app.Smoke, label+".smoke"); err != nil {
+		if err := validateArtifact(app.Artifact, label+".artifact", true); err != nil {
 			return nil, asDescriptorError(err)
 		}
+		if err := validatePayload(app.Payload, label+".payload"); err != nil {
+			return nil, asDescriptorError(err)
+		}
+		if err := validatePresentation(app, label); err != nil {
+			return nil, asDescriptorError(err)
+		}
+		if app.Watch != nil {
+			if err := validateWatch(app.Watch, label+".watch"); err != nil {
+				return nil, asDescriptorError(err)
+			}
+		}
+		if app.Smoke != nil {
+			if err := validateSmoke(app.Smoke, label+".smoke"); err != nil {
+				return nil, asDescriptorError(err)
+			}
+		}
+		if app.WaylandBackend != "" && !app.WaylandOnly {
+			return nil, failf("%s.waylandBackend is set on an app that opts out of the rule", label)
+		}
+		if err := validateUpdater(&app.Updater, label+".updater"); err != nil {
+			return nil, asDescriptorError(err)
+		}
+		if err := validateQuickSharun(&app.QuickSharun, label+".quickSharun"); err != nil {
+			return nil, asDescriptorError(err)
+		}
+		if err := validateCompatibility(app, label); err != nil {
+			return nil, asDescriptorError(err)
+		}
+		normalize(loaded)
+		return loaded, nil
+	default:
+		return nil, failf("descriptor is missing")
 	}
-	if app.WaylandBackend != "" && !app.WaylandOnly {
-		return nil, failf("%s.waylandBackend is set on an app that opts out of the rule", label)
-	}
-	if err := validateUpdater(&app.Updater, label+".updater"); err != nil {
-		return nil, asDescriptorError(err)
-	}
-	if err := validateQuickSharun(&app.QuickSharun, label+".quickSharun"); err != nil {
-		return nil, asDescriptorError(err)
-	}
-	if err := validateCompatibility(app, label); err != nil {
-		return nil, asDescriptorError(err)
-	}
-	normalize(descriptor)
-	return descriptor, nil
 }

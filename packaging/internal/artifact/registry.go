@@ -7,34 +7,34 @@ import (
 )
 
 // ResolveWith dispatches to the resolver for the artifact kind.
-func ResolveWith(client *Client, artifact descriptor.Artifact, request ResolveRequest) (ResolveOutcome, error) {
-	switch artifact.Kind {
-	case "github-release":
-		if artifact.GitHubRelease == nil {
+func ResolveWith(client *Client, art descriptor.Artifact, request ResolveRequest) (ResolveOutcome, error) {
+	switch artifact := art.(type) {
+	case *descriptor.GitHubReleaseArtifact:
+		if artifact == nil {
 			return ResolveOutcome{}, fmt.Errorf("github-release artifact is missing")
 		}
-		return ResolveWithGitHubRelease(client, artifact.GitHubRelease, request)
-	case "json-asset":
-		if artifact.JSONAsset == nil {
+		return ResolveWithGitHubRelease(client, artifact, request)
+	case *descriptor.JSONAssetArtifact:
+		if artifact == nil {
 			return ResolveOutcome{}, fmt.Errorf("json-asset artifact is missing")
 		}
-		return ResolveWithJSONAsset(client, artifact.JSONAsset, request)
-	case "mozilla-release":
-		if artifact.MozillaRelease == nil {
+		return ResolveWithJSONAsset(client, artifact, request)
+	case *descriptor.MozillaReleaseArtifact:
+		if artifact == nil {
 			return ResolveOutcome{}, fmt.Errorf("mozilla-release artifact is missing")
 		}
-		return ResolveWithMozillaRelease(client, artifact.MozillaRelease, request)
-	case "update-manifest":
-		if artifact.UpdateManifest == nil {
+		return ResolveWithMozillaRelease(client, artifact, request)
+	case *descriptor.UpdateManifestArtifact:
+		if artifact == nil {
 			return ResolveOutcome{}, fmt.Errorf("update-manifest artifact is missing")
 		}
-		return ResolveWithUpdateManifest(client, artifact.UpdateManifest, request)
-	case "avakot":
-		if artifact.Avakot == nil {
+		return ResolveWithUpdateManifest(client, artifact, request)
+	case *descriptor.AvakotArtifact:
+		if artifact == nil {
 			return ResolveOutcome{}, fmt.Errorf("avakot artifact is missing")
 		}
-		return ResolveWithAvakot(client, artifact.Avakot, request)
+		return ResolveWithAvakot(client, artifact, request)
 	default:
-		return ResolveOutcome{}, fmt.Errorf("Unsupported artifact kind: %s", artifact.Kind)
+		return ResolveOutcome{}, fmt.Errorf("Unsupported artifact kind: %s", descriptor.ArtifactKind(art))
 	}
 }

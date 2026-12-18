@@ -49,7 +49,7 @@ func TestExtractAppImageTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{Kind: "appimage-tree"}}
+	d.Payload = &descriptor.AppImageTreePayload{Kind: "appimage-tree"}
 	ws := extractWorkspace(t, d, payload)
 	ws.WorkDir = workDir
 	if err := ExtractPayload(context.Background(), ws); err != nil {
@@ -82,7 +82,7 @@ func TestExtractAppImageTreeClearsReusedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{Kind: "appimage-tree"}}
+	d.Payload = &descriptor.AppImageTreePayload{Kind: "appimage-tree"}
 	ws := extractWorkspace(t, d, payload)
 	ws.WorkDir = workDir
 	if err := ExtractPayload(context.Background(), ws); err != nil {
@@ -103,7 +103,7 @@ func TestExtractAppImageMissingRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{Kind: "appimage-tree"}}
+	d.Payload = &descriptor.AppImageTreePayload{Kind: "appimage-tree"}
 	ws := extractWorkspace(t, d, payload)
 	ws.WorkDir = workDir
 	err := ExtractPayload(context.Background(), ws)
@@ -129,7 +129,7 @@ func TestExtractDebPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "deb-tree", DebTree: &descriptor.DebTreePayload{Kind: "deb-tree", Tree: "usr/bin"}}
+	d.Payload = &descriptor.DebTreePayload{Kind: "deb-tree", Tree: "usr/bin"}
 	ws := extractWorkspace(t, d, payload)
 	ws.WorkDir = t.TempDir()
 	if err := ExtractPayload(context.Background(), ws); err != nil {
@@ -156,7 +156,7 @@ func TestExtractDebArchMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "deb-tree", DebTree: &descriptor.DebTreePayload{Kind: "deb-tree", Tree: "usr/bin"}}
+	d.Payload = &descriptor.DebTreePayload{Kind: "deb-tree", Tree: "usr/bin"}
 	ws := extractWorkspace(t, d, payload)
 	err := ExtractPayload(context.Background(), ws)
 	if err == nil || !strings.Contains(err.Error(), "Package arch arm64 != requested amd64") {
@@ -186,7 +186,7 @@ func TestExtractTarballTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "tarball-tree", TarballTree: &descriptor.TarballTreePayload{Kind: "tarball-tree"}}
+	d.Payload = &descriptor.TarballTreePayload{Kind: "tarball-tree"}
 	ws := extractWorkspace(t, d, payload)
 	ws.WorkDir = t.TempDir()
 	if err := ExtractPayload(context.Background(), ws); err != nil {
@@ -200,12 +200,12 @@ func TestExtractTarballTree(t *testing.T) {
 	}
 }
 
-func TestExtractUnknownKind(t *testing.T) {
+func TestExtractRejectsMissingPayload(t *testing.T) {
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "unknown"}
+	d.Payload = nil
 	ws := extractWorkspace(t, d, "/tmp/x")
 	err := ExtractPayload(context.Background(), ws)
-	if err == nil || !strings.Contains(err.Error(), "Unknown payload kind in descriptor: unknown") {
+	if err == nil || !strings.Contains(err.Error(), "Unknown payload kind in descriptor") {
 		t.Errorf("error = %v", err)
 	}
 }

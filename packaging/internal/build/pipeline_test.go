@@ -199,7 +199,7 @@ func TestBuildWorkspaceEndToEnd(t *testing.T) {
 	}
 
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{Kind: "appimage-tree"}}
+	d.Payload = &descriptor.AppImageTreePayload{Kind: "appimage-tree"}
 	d.Icon = descriptor.IconConfig{Source: "usr/share/icons/icon.png", Size: "128x128"}
 	d.WaylandOnly = false
 	d.Updater = descriptor.UpdaterConfig{Env: packEnvMap(t, "{\"GITCOMET_NO_UPDATE_CHECK\":\"1\"}")}

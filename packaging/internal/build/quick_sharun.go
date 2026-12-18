@@ -38,8 +38,8 @@ func QuickSharunEnv(d *descriptor.AppImageDescriptor, ambientHooks string) (map[
 // CollectTargets lists the payload and declared runtime quick-sharun targets.
 func CollectTargets(d *descriptor.AppImageDescriptor, appDir string) ([]string, error) {
 	targets := []string{}
-	if d.Payload.Kind == "deb-files" && d.Payload.DebFiles != nil {
-		for _, file := range d.Payload.DebFiles.Files {
+	if payload, ok := d.Payload.(*descriptor.DebFilesPayload); ok && payload != nil {
+		for _, file := range payload.Files {
 			targets = append(targets, filepath.Join(appDir, "bin", filepath.Base(file)))
 		}
 	} else {
@@ -56,7 +56,7 @@ func CollectTargets(d *descriptor.AppImageDescriptor, appDir string) ([]string, 
 		if len(targets) == 0 {
 			return nil, fmt.Errorf("No staged binaries in %s", filepath.Join(appDir, "bin"))
 		}
-		if d.Payload.Kind == "tarball-tree" {
+		if descriptor.PayloadKind(d.Payload) == "tarball-tree" {
 			libexecEntries, err := os.ReadDir(filepath.Join(appDir, "libexec"))
 			if err == nil {
 				for _, entry := range libexecEntries {

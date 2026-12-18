@@ -42,6 +42,63 @@ func TestGoldenDescriptorZed(t *testing.T) {
 	}
 }
 
+func TestAppImageDescriptorRejectsUnknownBranches(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{
+			name: "artifact",
+			raw:  `{"kind":"appimage","artifact":{"kind":"ftp"},"payload":{"kind":"deb-tree","tree":"usr/bin"}}`,
+			want: "Unknown artifact kind: ftp",
+		},
+		{
+			name: "payload",
+			raw:  `{"kind":"appimage","artifact":{"kind":"github-release"},"payload":{"kind":"tar"}}`,
+			want: "Unknown payload kind: tar",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var app descriptor.AppImageDescriptor
+			err := json.Unmarshal([]byte(tc.raw), &app)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want contains %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestDescriptorArtifactBranches(t *testing.T) {
+	repo := testRepo(t)
+	app, err := descriptor.LoadAppImageDescriptor(repo, "zed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	appArtifact, err := app.DescriptorArtifact()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := appArtifact.(*descriptor.GitHubReleaseArtifact); !ok {
+		t.Errorf("app artifact = %T", appArtifact)
+	}
+	loaded, err := descriptor.LoadDescriptor(repo, fontApp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.DescriptorKind() != descriptor.KindFont || loaded.DescriptorID() != fontApp || loaded.DescriptorCask() != fontApp {
+		t.Errorf("font identity = (%s, %s, %s)", loaded.DescriptorKind(), loaded.DescriptorID(), loaded.DescriptorCask())
+	}
+	fontArtifact, err := loaded.DescriptorArtifact()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := fontArtifact.(*descriptor.GitHubReleaseArtifact); !ok {
+		t.Errorf("font artifact = %T", fontArtifact)
+	}
+}
+
 func TestGoldenDescriptorEnv(t *testing.T) {
 	repo := testRepo(t)
 	zed, err := descriptor.LoadAppImageDescriptor(repo, "zed")
@@ -116,8 +173,8 @@ func TestCorpusLoading(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LoadDescriptor(%s): %v", app, err)
 		}
-		if loaded.ID() != app {
-			t.Errorf("%s id = %s", app, loaded.ID())
+		if loaded.DescriptorID() != app {
+			t.Errorf("%s id = %s", app, loaded.DescriptorID())
 		}
 		if resolved := descriptor.ResolveApp(repo, app); resolved == nil || *resolved != app {
 			t.Errorf("ResolveApp(%s) = %v", app, resolved)
@@ -185,7 +242,7 @@ func expectErr(t *testing.T, raw any, app, root, want string) {
 	}
 }
 
-func expectValid(t *testing.T, raw any, app, root string) *descriptor.Descriptor {
+func expectValid(t *testing.T, raw any, app, root string) descriptor.Descriptor {
 	t.Helper()
 	got, err := descriptor.ValidateDescriptor(raw, app, root)
 	if err != nil {
@@ -342,8 +399,9 @@ func TestFontValidation(t *testing.T) {
 	noChannel := clone(base)
 	delete(noChannel, "channel")
 	loaded := expectValid(t, noChannel, fontApp, "fonts")
-	if loaded.Font.Channel != "stable" {
-		t.Errorf("channel default = %q", loaded.Font.Channel)
+	font := loaded.(*descriptor.FontDescriptor)
+	if font.Channel != "stable" {
+		t.Errorf("channel default = %q", font.Channel)
 	}
 	valid := []struct {
 		name   string
@@ -445,12 +503,13 @@ func TestDescriptorPreservesRecordOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	app := loaded.(*descriptor.AppImageDescriptor)
 	wantUpdater := []string{"MOZ_LEGACY_PROFILES", "MOZ_APP_LAUNCHER", "SHARUN_FALLBACK_LIBRARY_PATH"}
-	if got := loaded.AppImage.Updater.Env.Keys(); !reflect.DeepEqual(got, wantUpdater) {
+	if got := app.Updater.Env.Keys(); !reflect.DeepEqual(got, wantUpdater) {
 		t.Errorf("updater env keys = %v, want %v", got, wantUpdater)
 	}
 	wantSharun := []string{"DEPLOY_OPENGL", "DEPLOY_VULKAN", "URUNTIME_PRELOAD", "CROSS_LIBC_DLOPEN"}
-	if got := loaded.AppImage.QuickSharun.Env.Keys(); !reflect.DeepEqual(got, wantSharun) {
+	if got := app.QuickSharun.Env.Keys(); !reflect.DeepEqual(got, wantSharun) {
 		t.Errorf("quickSharun env keys = %v, want %v", got, wantSharun)
 	}
 }

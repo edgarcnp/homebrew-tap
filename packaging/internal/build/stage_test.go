@@ -36,7 +36,7 @@ func stageWorkspace(t *testing.T, d *descriptor.AppImageDescriptor, payloadRoot 
 func TestPayloadTarballRoot(t *testing.T) {
 	payloadRoot := t.TempDir()
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "tarball-tree", TarballTree: &descriptor.TarballTreePayload{Kind: "tarball-tree"}}
+	d.Payload = &descriptor.TarballTreePayload{Kind: "tarball-tree"}
 	if err := os.MkdirAll(filepath.Join(payloadRoot, "App-1.2.3"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestPayloadTarballRoot(t *testing.T) {
 	if _, err := PayloadTarballRoot(d, payloadRoot); err == nil || !strings.Contains(err.Error(), "exactly one top-level directory") {
 		t.Errorf("two entries error = %v", err)
 	}
-	d.Payload.TarballTree.Root = "declared"
+	d.Payload.(*descriptor.TarballTreePayload).Root = "declared"
 	if root, err := PayloadTarballRoot(d, payloadRoot); err != nil || root != "declared" {
 		t.Errorf("explicit root = (%q, %v)", root, err)
 	}
@@ -57,7 +57,7 @@ func TestPayloadTarballRoot(t *testing.T) {
 func TestIsExcludedPayloadEntry(t *testing.T) {
 	d := workspaceDescriptor()
 	exclude := []string{"*.md", "docs"}
-	d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{Kind: "appimage-tree", Exclude: exclude}}
+	d.Payload = &descriptor.AppImageTreePayload{Kind: "appimage-tree", Exclude: exclude}
 	if !IsExcludedPayloadEntry(d, "README.md") || !IsExcludedPayloadEntry(d, "docs") {
 		t.Error("expected entries to be excluded")
 	}
@@ -72,11 +72,11 @@ func TestStageDebFilesWithTree(t *testing.T) {
 	writeTestFile(t, payloadRoot, "usr/lib/Pi Agent/resources/server/desktop-server.cjs", []byte("server"))
 	d := workspaceDescriptor()
 	d.Icon.Size = "128x128"
-	d.Payload = descriptor.Payload{Kind: "deb-files", DebFiles: &descriptor.DebFilesPayload{
+	d.Payload = &descriptor.DebFilesPayload{
 		Kind:  "deb-files",
 		Files: []string{"usr/bin/app"},
 		Trees: []descriptor.DebFilesTree{{Source: "usr/lib/Pi Agent", Target: "usr/lib/Pi Agent"}},
-	}}
+	}
 	ws := stageWorkspace(t, d, payloadRoot)
 	if err := StagePayload(context.Background(), ws); err != nil {
 		t.Fatal(err)
@@ -98,11 +98,11 @@ func TestStageDebFilesTabPathAndMissingTree(t *testing.T) {
 	writeTestFile(t, payloadRoot, "usr/lib/a\tb/resources/node", []byte("node"))
 	d := workspaceDescriptor()
 	d.Icon.Size = "128x128"
-	d.Payload = descriptor.Payload{Kind: "deb-files", DebFiles: &descriptor.DebFilesPayload{
+	d.Payload = &descriptor.DebFilesPayload{
 		Kind:  "deb-files",
 		Files: []string{"usr/bin/app"},
 		Trees: []descriptor.DebFilesTree{{Source: "usr/lib/a\tb", Target: "lib/a\tb"}},
-	}}
+	}
 	ws := stageWorkspace(t, d, payloadRoot)
 	if err := StagePayload(context.Background(), ws); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestStageDebFilesTabPathAndMissingTree(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(ws.AppDir, "lib/a\tb/resources/node")); err != nil || string(data) != "node" {
 		t.Errorf("tab tree = (%q, %v)", data, err)
 	}
-	d.Payload.DebFiles.Trees = []descriptor.DebFilesTree{{Source: "usr/lib/missing", Target: "lib/missing"}}
+	d.Payload.(*descriptor.DebFilesPayload).Trees = []descriptor.DebFilesTree{{Source: "usr/lib/missing", Target: "lib/missing"}}
 	ws2 := stageWorkspace(t, d, payloadRoot)
 	err := StagePayload(context.Background(), ws2)
 	if err == nil || !strings.Contains(err.Error(), "Missing payload tree") {
@@ -124,7 +124,7 @@ func TestStageDebTree(t *testing.T) {
 	writeTestFile(t, payloadRoot, "usr/bin/lib/libx.so", []byte("lib"))
 	d := workspaceDescriptor()
 	d.Icon.Size = "128x128"
-	d.Payload = descriptor.Payload{Kind: "deb-tree", DebTree: &descriptor.DebTreePayload{Kind: "deb-tree", Tree: "usr/bin"}}
+	d.Payload = &descriptor.DebTreePayload{Kind: "deb-tree", Tree: "usr/bin"}
 	ws := stageWorkspace(t, d, payloadRoot)
 	if err := StagePayload(context.Background(), ws); err != nil {
 		t.Fatal(err)
@@ -145,12 +145,12 @@ func TestStageAppImageTreeRenameExcludeMoveUsr(t *testing.T) {
 	writeTestFile(t, payloadRoot, "usr/share/app/data.txt", []byte("data"))
 	d := workspaceDescriptor()
 	d.Icon.Size = "128x128"
-	d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{
+	d.Payload = &descriptor.AppImageTreePayload{
 		Kind:          "appimage-tree",
 		Rename:        map[string]string{"launcher": "app"},
 		Exclude:       []string{"*.md"},
 		MoveUsrToRoot: true,
-	}}
+	}
 	ws := stageWorkspace(t, d, payloadRoot)
 	if err := StagePayload(context.Background(), ws); err != nil {
 		t.Fatal(err)
@@ -174,7 +174,7 @@ func TestStageAppImageTreeRejectsWrongELFArch(t *testing.T) {
 	writeTestFile(t, payloadRoot, "app", elfBytes(183))
 	d := workspaceDescriptor()
 	d.Icon.Size = "128x128"
-	d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{Kind: "appimage-tree"}}
+	d.Payload = &descriptor.AppImageTreePayload{Kind: "appimage-tree"}
 	ws := stageWorkspace(t, d, payloadRoot)
 	err := StagePayload(context.Background(), ws)
 	if err == nil || !strings.Contains(err.Error(), "is not x86_64") {
@@ -195,7 +195,7 @@ func TestStageTarballTree(t *testing.T) {
 	d := workspaceDescriptor()
 	d.Icon.Size = "128x128"
 	exclude := []string{"*.md"}
-	d.Payload = descriptor.Payload{Kind: "tarball-tree", TarballTree: &descriptor.TarballTreePayload{Kind: "tarball-tree", Exclude: &exclude}}
+	d.Payload = &descriptor.TarballTreePayload{Kind: "tarball-tree", Exclude: &exclude}
 	ws := stageWorkspace(t, d, payloadRoot)
 	if err := StagePayload(context.Background(), ws); err != nil {
 		t.Fatal(err)
@@ -219,7 +219,7 @@ func TestStageTarballTreeTargetBinAndWrongArch(t *testing.T) {
 	writeTestFile(t, payloadRoot, "app/tool", []byte("tool"))
 	d := workspaceDescriptor()
 	d.Icon.Size = "128x128"
-	d.Payload = descriptor.Payload{Kind: "tarball-tree", TarballTree: &descriptor.TarballTreePayload{Kind: "tarball-tree", Root: "app", Target: "bin"}}
+	d.Payload = &descriptor.TarballTreePayload{Kind: "tarball-tree", Root: "app", Target: "bin"}
 	ws := stageWorkspace(t, d, payloadRoot)
 	if err := StagePayload(context.Background(), ws); err != nil {
 		t.Fatal(err)
@@ -240,7 +240,7 @@ func TestStageTarballTreeRejectsLibexecWrongArch(t *testing.T) {
 	writeTestFile(t, payloadRoot, "bundle/libexec/zed-editor", elfBytes(183))
 	d := workspaceDescriptor()
 	d.Icon.Size = "128x128"
-	d.Payload = descriptor.Payload{Kind: "tarball-tree", TarballTree: &descriptor.TarballTreePayload{Kind: "tarball-tree"}}
+	d.Payload = &descriptor.TarballTreePayload{Kind: "tarball-tree"}
 	ws := stageWorkspace(t, d, payloadRoot)
 	if err := StagePayload(context.Background(), ws); err == nil || !strings.Contains(err.Error(), "is not x86_64") {
 		t.Errorf("libexec arch error = %v", err)

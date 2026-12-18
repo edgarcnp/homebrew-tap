@@ -42,11 +42,11 @@ func requireFile(root, relative, label string) error {
 	return nil
 }
 
-func verifyReferencedFiles(descriptor *Descriptor, repo repo.Repo) error {
-	if descriptor.Kind == KindFont || descriptor.AppImage == nil {
+func verifyReferencedFiles(descriptor Descriptor, repo repo.Repo) error {
+	app, ok := descriptor.(*AppImageDescriptor)
+	if !ok || app == nil {
 		return nil
 	}
-	app := descriptor.AppImage
 	appDir := repo.AppDir(app.ID)
 	label := "apps/" + app.ID + "/app.json"
 	if err := requireFile(appDir, app.DesktopTemplate, label+".desktopTemplate"); err != nil {
@@ -67,8 +67,8 @@ func verifyReferencedFiles(descriptor *Descriptor, repo repo.Repo) error {
 			return err
 		}
 	}
-	if app.Artifact.Kind == "mozilla-release" {
-		if err := requireFile(repo.Root, app.Artifact.MozillaRelease.KeyPath, label+".artifact.keyPath"); err != nil {
+	if artifact, ok := app.Artifact.(*MozillaReleaseArtifact); ok && artifact != nil {
+		if err := requireFile(repo.Root, artifact.KeyPath, label+".artifact.keyPath"); err != nil {
 			return err
 		}
 	}
@@ -86,7 +86,7 @@ func locate(repo repo.Repo, app string) (string, string, bool) {
 }
 
 // LoadDescriptor loads and validates one app descriptor from the repo.
-func LoadDescriptor(repo repo.Repo, app string) (*Descriptor, error) {
+func LoadDescriptor(repo repo.Repo, app string) (Descriptor, error) {
 	if !guard.AppID.MatchString(app) {
 		return nil, failf("Invalid app name: %s", app)
 	}
@@ -114,10 +114,11 @@ func LoadAppImageDescriptor(repo repo.Repo, app string) (*AppImageDescriptor, er
 	if err != nil {
 		return nil, err
 	}
-	if descriptor.Kind != KindAppImage {
-		return nil, failf("%s is a %s app: it has no AppImage build", app, descriptor.Kind)
+	appImage, ok := descriptor.(*AppImageDescriptor)
+	if !ok || appImage == nil {
+		return nil, failf("%s is a %s app: it has no AppImage build", app, descriptor.DescriptorKind())
 	}
-	return descriptor.AppImage, nil
+	return appImage, nil
 }
 
 // ListApps lists app ids, optionally filtered by kind.

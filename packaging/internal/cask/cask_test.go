@@ -220,12 +220,7 @@ func TestCheckRealCasks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		caskToken := ""
-		if d.Kind == descriptor.KindAppImage {
-			caskToken = d.AppImage.Cask
-		} else {
-			caskToken = d.Font.Cask
-		}
+		caskToken := d.DescriptorCask()
 		raw, err := os.ReadFile(repo.CaskPath(caskToken))
 		if err != nil {
 			t.Fatalf("%s: %v", app, err)
@@ -246,8 +241,8 @@ func TestCheckCaskDrift(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wrap := func(d *descriptor.AppImageDescriptor) *descriptor.Descriptor {
-		return &descriptor.Descriptor{Kind: descriptor.KindAppImage, AppImage: d}
+	wrap := func(d *descriptor.AppImageDescriptor) descriptor.Descriptor {
+		return d
 	}
 	commented := string(singleSource) + "\n  # arm64_linux: \"" + hashA + "\"\n"
 	if problems := cask.CheckCask(wrap(opencode), commented); len(problems) != 0 {
@@ -363,8 +358,9 @@ func TestExpectedURLsAndLauncher(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantURL := "https://github.com/" + strings.TrimPrefix(strings.TrimSuffix(font.Font.Artifact.Repository, "/"), "https://api.github.com/repos/") + "/releases/download/" + font.Font.Artifact.TagPrefix + "#{version}/" + strings.ReplaceAll(font.Font.Artifact.AssetNameTemplate, "{version}", "#{version}")
-	if got := cask.ExpectedFontURL(font.Font); got != wantURL {
+	fontDesc := font.(*descriptor.FontDescriptor)
+	wantURL := "https://github.com/" + strings.TrimPrefix(strings.TrimSuffix(fontDesc.Artifact.Repository, "/"), "https://api.github.com/repos/") + "/releases/download/" + fontDesc.Artifact.TagPrefix + "#{version}/" + strings.ReplaceAll(fontDesc.Artifact.AssetNameTemplate, "{version}", "#{version}")
+	if got := cask.ExpectedFontURL(fontDesc); got != wantURL {
 		t.Errorf("font url = %s, want %s", got, wantURL)
 	}
 	if cask.LauncherID(zed) != "zed" {
@@ -383,14 +379,17 @@ func TestFontCaskChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	font := d.Font
+	font, ok := d.(*descriptor.FontDescriptor)
+	if !ok {
+		t.Fatalf("font descriptor = %T", d)
+	}
 	raw, err := os.ReadFile(repo.CaskPath(font.Cask))
 	if err != nil {
 		t.Fatal(err)
 	}
 	source := string(raw)
 	check := func(desc *descriptor.FontDescriptor, src string) []string {
-		return cask.CheckCask(&descriptor.Descriptor{Kind: descriptor.KindFont, Font: desc}, src)
+		return cask.CheckCask(desc, src)
 	}
 	if problems := check(font, source); len(problems) != 0 {
 		t.Errorf("font problems = %v", problems)

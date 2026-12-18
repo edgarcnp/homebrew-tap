@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 )
 
 // InstallIcon copies the descriptor's icon into the AppDir root and hicolor dir.
@@ -20,7 +22,7 @@ func InstallIcon(ws *Workspace) error {
 		upstream = filepath.Join(ws.RepoRoot, d.SourceDir, d.Icon.Source)
 	} else {
 		upstream = filepath.Join(ws.PayloadRoot, d.Icon.Source)
-		if info, err := os.Stat(upstream); (err != nil || !info.Mode().IsRegular()) && d.Payload.Kind == "tarball-tree" {
+		if info, err := os.Stat(upstream); (err != nil || !info.Mode().IsRegular()) && descriptor.PayloadKind(d.Payload) == "tarball-tree" {
 			root, err := PayloadTarballRoot(d, ws.PayloadRoot)
 			if err != nil {
 				return err

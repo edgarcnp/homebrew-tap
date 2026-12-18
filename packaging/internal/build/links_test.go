@@ -369,7 +369,7 @@ func TestCollectTargets(t *testing.T) {
 			t.Fatal(err)
 		}
 		d := workspaceDescriptor()
-		d.Payload = descriptor.Payload{Kind: "deb-files", DebFiles: &descriptor.DebFilesPayload{Kind: "deb-files", Files: []string{"usr/bin/app", "usr/bin/helper"}}}
+		d.Payload = &descriptor.DebFilesPayload{Kind: "deb-files", Files: []string{"usr/bin/app", "usr/bin/helper"}}
 		d.QuickSharun.Libraries = &[]string{library}
 		targets, err := CollectTargets(d, appDir)
 		if err != nil {
@@ -383,7 +383,7 @@ func TestCollectTargets(t *testing.T) {
 	t.Run("tree glob and empty", func(t *testing.T) {
 		appDir := t.TempDir()
 		d := workspaceDescriptor()
-		d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{Kind: "appimage-tree"}}
+		d.Payload = &descriptor.AppImageTreePayload{Kind: "appimage-tree"}
 		if _, err := CollectTargets(d, appDir); err == nil || !strings.Contains(err.Error(), "No staged binaries") {
 			t.Errorf("empty tree error = %v", err)
 		}
@@ -397,7 +397,7 @@ func TestCollectTargets(t *testing.T) {
 		appDir := t.TempDir()
 		writeExecutable(t, appDir, "lib/App/resources/node/node", "node")
 		d := workspaceDescriptor()
-		d.Payload = descriptor.Payload{Kind: "deb-files", DebFiles: &descriptor.DebFilesPayload{Kind: "deb-files", Files: []string{"usr/bin/app"}}}
+		d.Payload = &descriptor.DebFilesPayload{Kind: "deb-files", Files: []string{"usr/bin/app"}}
 		d.QuickSharun.Targets = &[]string{"lib/App/resources/node/node"}
 		targets, err := CollectTargets(d, appDir)
 		if err != nil || strings.Join(targets, "|") != pathIn(appDir, "bin/app")+"|"+pathIn(appDir, "lib/App/resources/node/node") {

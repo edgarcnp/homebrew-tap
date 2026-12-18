@@ -142,7 +142,7 @@ func newPackFixture(t *testing.T) *packFixture {
 	t.Setenv("GITHUB_TOKEN", "github")
 
 	d := workspaceDescriptor()
-	d.Payload = descriptor.Payload{Kind: "deb-files", DebFiles: &descriptor.DebFilesPayload{Kind: "deb-files", Files: []string{"usr/bin/app"}}}
+	d.Payload = &descriptor.DebFilesPayload{Kind: "deb-files", Files: []string{"usr/bin/app"}}
 	d.Icon = descriptor.IconConfig{Source: "icon.png", Size: "128x128"}
 	d.WaylandOnly = false
 	d.Updater = descriptor.UpdaterConfig{Env: packEnvMap(t, "{\"GITCOMET_NO_UPDATE_CHECK\":\"1\"}")}

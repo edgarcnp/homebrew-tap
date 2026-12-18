@@ -42,9 +42,10 @@ func resolveCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			if loaded.Kind == descriptor.KindFont {
+			font, isFont := loaded.(*descriptor.FontDescriptor)
+			if isFont {
 				if options.Arch != nil {
-					return &cli.UsageError{Message: "--arch is unexpected for the arch-independent " + loaded.ID()}
+					return &cli.UsageError{Message: "--arch is unexpected for the arch-independent " + loaded.DescriptorID()}
 				}
 			} else if options.Arch == nil {
 				return &cli.UsageError{Message: "Missing required flag --arch"}
@@ -75,14 +76,14 @@ func resolveCommand(stdout io.Writer) cli.Command {
 			request := artifact.ResolveRequest{
 				Architecture:     arch.Architecture(architecture),
 				RequestedVersion: requestedVersion,
-				AllowPrerelease:  loaded.Kind == descriptor.KindFont && loaded.Font != nil && loaded.Font.Channel == "prerelease",
+				AllowPrerelease:  isFont && font != nil && font.Channel == "prerelease",
 				OutputDir:        outputDir,
 				MetadataPath:     metadataPath,
 				MetadataOnly:     options.MetadataOnly,
 				Token:            token,
 				RepoRoot:         repo.Root,
 			}
-			art, err := loaded.Artifact()
+			art, err := loaded.DescriptorArtifact()
 			if err != nil {
 				return err
 			}

@@ -504,12 +504,16 @@ func checkAppImageCask(d *descriptor.AppImageDescriptor, source string) []string
 }
 
 // CheckCask returns the problems tying a cask to its descriptor.
-func CheckCask(d *descriptor.Descriptor, source string) []string {
-	if d.Kind == descriptor.KindFont && d.Font != nil {
-		return checkFontCask(d.Font, source)
-	}
-	if d.AppImage != nil {
-		return checkAppImageCask(d.AppImage, source)
+func CheckCask(d descriptor.Descriptor, source string) []string {
+	switch value := d.(type) {
+	case *descriptor.FontDescriptor:
+		if value != nil {
+			return checkFontCask(value, source)
+		}
+	case *descriptor.AppImageDescriptor:
+		if value != nil {
+			return checkAppImageCask(value, source)
+		}
 	}
 	return []string{}
 }

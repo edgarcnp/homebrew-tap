@@ -66,7 +66,7 @@ func TestInstallIconTarballFallbackAndDotlessName(t *testing.T) {
 	writeTestFile(t, payloadRoot, "App-1.2.3/icon", []byte("icon-bytes"))
 	d := workspaceDescriptor()
 	d.Icon = descriptor.IconConfig{Source: "icon", Size: "256x256"}
-	d.Payload = descriptor.Payload{Kind: "tarball-tree", TarballTree: &descriptor.TarballTreePayload{Kind: "tarball-tree"}}
+	d.Payload = &descriptor.TarballTreePayload{Kind: "tarball-tree"}
 	ws := iconWorkspace(t, d, t.TempDir(), payloadRoot)
 	if err := os.MkdirAll(filepath.Join(ws.AppDir, "share/icons/hicolor/256x256/apps"), 0o755); err != nil {
 		t.Fatal(err)

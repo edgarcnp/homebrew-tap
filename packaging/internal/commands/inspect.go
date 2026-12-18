@@ -69,7 +69,7 @@ func gateCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			state, err := cask.ReadCaskFile(caskFileFor(options.Tap, repo, &descriptor.Descriptor{Kind: descriptor.KindAppImage, AppImage: loaded}))
+			state, err := cask.ReadCaskFile(caskFileFor(options.Tap, repo, loaded))
 			if err != nil {
 				return err
 			}

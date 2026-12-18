@@ -10,7 +10,7 @@ import (
 // LookupField renders one dotted field of a descriptor: scalar values as bare
 // text, objects and arrays as compact JSON. A missing field or JSON null
 // reports false.
-func LookupField(d *Descriptor, field string) (string, bool, error) {
+func LookupField(d Descriptor, field string) (string, bool, error) {
 	compact, err := orderedjson.MarshalJSONCompact(d)
 	if err != nil {
 		return "", false, err

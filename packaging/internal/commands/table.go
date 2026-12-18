@@ -21,14 +21,14 @@ func repoFor(explicit string) (repo.Repo, error) {
 	return repo.DiscoverRepo(explicit)
 }
 
-func caskToken(d *descriptor.Descriptor) string {
-	if d.Kind == descriptor.KindFont && d.Font != nil {
-		return d.Font.Cask
+func caskToken(d descriptor.Descriptor) string {
+	if d == nil {
+		return ""
 	}
-	return d.AppImage.Cask
+	return d.DescriptorCask()
 }
 
-func caskFileFor(tap *string, repo repo.Repo, d *descriptor.Descriptor) string {
+func caskFileFor(tap *string, repo repo.Repo, d descriptor.Descriptor) string {
 	root := repo.Root
 	if tap != nil {
 		root = *tap

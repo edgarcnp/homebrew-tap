@@ -13,7 +13,7 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 )
 
-func reportCaskProblems(stderr io.Writer, d *descriptor.Descriptor, file string) (int, error) {
+func reportCaskProblems(stderr io.Writer, d descriptor.Descriptor, file string) (int, error) {
 	if _, err := os.Stat(file); err != nil {
 		if os.IsNotExist(err) {
 			fmt.Fprintf(stderr, "[ERROR] missing cask %s\n", file)
@@ -159,8 +159,7 @@ func caskSetVersion(options *caskOptions, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if loaded.Kind == descriptor.KindFont {
-		font := loaded.Font
+	if font, ok := loaded.(*descriptor.FontDescriptor); ok {
 		for _, flag := range []struct {
 			name  string
 			value *string
@@ -182,7 +181,10 @@ func caskSetVersion(options *caskOptions, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "%s\n", file)
 		return nil
 	}
-	appImage := loaded.AppImage
+	appImage, ok := loaded.(*descriptor.AppImageDescriptor)
+	if !ok || appImage == nil {
+		return &descriptor.DescriptorError{Message: "appimage descriptor is missing"}
+	}
 	if options.SHA256 != nil {
 		return &cli.UsageError{Message: "--sha256 is unexpected for the per-architecture " + appImage.ID}
 	}

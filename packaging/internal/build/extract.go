@@ -7,13 +7,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 )
 
 // ExtractPayload unpacks the resolved payload into PAYLOAD_ROOT.
 func ExtractPayload(ctx context.Context, ws *Workspace) error {
 	d := ws.Descriptor
-	switch d.Payload.Kind {
-	case "appimage-tree":
+	switch d.Payload.(type) {
+	case *descriptor.AppImageTreePayload:
 		payloadDir := filepath.Join(ws.WorkDir, "extracted")
 		if err := os.RemoveAll(payloadDir); err != nil {
 			return err
@@ -42,7 +44,7 @@ func ExtractPayload(ctx context.Context, ws *Workspace) error {
 		}
 		ws.PayloadRoot = root
 		return nil
-	case "deb-tree", "deb-files":
+	case *descriptor.DebTreePayload, *descriptor.DebFilesPayload:
 		debPayload := filepath.Join(ws.WorkDir, "deb-payload")
 		if err := os.RemoveAll(debPayload); err != nil {
 			return err
@@ -69,7 +71,7 @@ func ExtractPayload(ctx context.Context, ws *Workspace) error {
 		}
 		ws.PayloadRoot = debPayload
 		return nil
-	case "tarball-tree":
+	case *descriptor.TarballTreePayload:
 		tarPayload := filepath.Join(ws.WorkDir, "tar-payload")
 		if err := os.RemoveAll(tarPayload); err != nil {
 			return err
@@ -86,6 +88,6 @@ func ExtractPayload(ctx context.Context, ws *Workspace) error {
 		ws.PayloadRoot = tarPayload
 		return nil
 	default:
-		return fmt.Errorf("Unknown payload kind in descriptor: %s", d.Payload.Kind)
+		return fmt.Errorf("Unknown payload kind in descriptor: %s", descriptor.PayloadKind(d.Payload))
 	}
 }

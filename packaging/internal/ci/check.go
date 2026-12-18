@@ -37,13 +37,14 @@ func CheckAll(repo repo.Repo) (CheckResult, error) {
 		}
 		result.Checked = append(result.Checked, app)
 		caskToken := ""
-		if loaded.Kind == descriptor.KindFont && loaded.Font != nil {
-			caskToken = loaded.Font.Cask
-		} else if loaded.Kind == descriptor.KindAppImage && loaded.AppImage != nil {
-			caskToken = loaded.AppImage.Cask
-			_ = descriptor.DescriptorLines(loaded.AppImage, "env")
-			_ = descriptor.DescriptorLines(loaded.AppImage, "output")
-			if loaded.AppImage.WaylandBackend == "" && loaded.AppImage.WaylandOnly {
+		switch value := loaded.(type) {
+		case *descriptor.FontDescriptor:
+			caskToken = value.Cask
+		case *descriptor.AppImageDescriptor:
+			caskToken = value.Cask
+			_ = descriptor.DescriptorLines(value, "env")
+			_ = descriptor.DescriptorLines(value, "output")
+			if value.WaylandBackend == "" && value.WaylandOnly {
 				result.Warnings = append(result.Warnings, fmt.Sprintf("warning: apps/%s/app.json declares no waylandBackend (auto, gdk, electron or moz)", app))
 			}
 		}
