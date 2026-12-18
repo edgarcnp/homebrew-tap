@@ -1,6 +1,6 @@
 cask "little-genius" do
-  version "0.9.6-hotfix.10"
-  sha256 "f8d0e0a0e491d13844801696db30918a769467ffd32b5b28a4453079cf4e8bd4"
+  version "0.9.7"
+  sha256 "0d49a5be18524167cb9b4def212dcf16e52c775768bcddfdd753944e4d3a8048"
 
   url "https://github.com/edgarcnp/homebrew-tap/releases/download/little-genius-v#{version}/little-genius-#{version}-x86_64.AppImage"
   name "Little Genius"
