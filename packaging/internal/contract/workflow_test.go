@@ -439,4 +439,15 @@ func TestBuildWorkflowContract(t *testing.T) {
 			t.Errorf("Build AppImage missing %q", want)
 		}
 	}
+	for _, want := range []string{
+		`appimage="${GITHUB_WORKSPACE}/tap/dist/${ASSET_PREFIX}-${PACKAGE_VERSION}-${{ matrix.appimage_arch }}.AppImage"`,
+		`path: tap/dist/${{ needs.detect.outputs.asset_prefix }}-${{ needs.detect.outputs.version }}-${{ matrix.appimage_arch }}.AppImage`,
+	} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("workflow missing %q", want)
+		}
+	}
+	if strings.Contains(workflow, "source/dist") {
+		t.Error("workflow still reads source/dist, but tapbuild writes dist under TAPBUILD_REPO_ROOT")
+	}
 }

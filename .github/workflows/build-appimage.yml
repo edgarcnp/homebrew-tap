@@ -260,7 +260,7 @@ jobs:
           # The pipeline names the file with the AppImage arch (x86_64/aarch64),
           # not the deb/matrix arch (amd64/arm64) -- same mapping the upload
           # step below uses.
-          appimage="${GITHUB_WORKSPACE}/source/dist/${ASSET_PREFIX}-${PACKAGE_VERSION}-${{ matrix.appimage_arch }}.AppImage"
+          appimage="${GITHUB_WORKSPACE}/tap/dist/${ASSET_PREFIX}-${PACKAGE_VERSION}-${{ matrix.appimage_arch }}.AppImage"
           if [ ! -s "${appimage}" ]; then
             printf '{"code":"ARTIFACT_MISSING","message":"the build produced no AppImage at %s"}\n' "${appimage}" > "${TAPBUILD_FAILURE_OUT}"
             exit 1
@@ -268,7 +268,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.detect.outputs.asset_prefix }}-${{ matrix.appimage_arch }}
-          path: source/dist/${{ needs.detect.outputs.asset_prefix }}-${{ needs.detect.outputs.version }}-${{ matrix.appimage_arch }}.AppImage
+          path: tap/dist/${{ needs.detect.outputs.asset_prefix }}-${{ needs.detect.outputs.version }}-${{ matrix.appimage_arch }}.AppImage
           if-no-files-found: error
           retention-days: 7
           overwrite: true
