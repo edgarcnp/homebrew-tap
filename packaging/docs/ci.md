@@ -13,7 +13,7 @@ grouped rules in `renovate.json` for routine bumps:
 | Container images | workflow `container:`, including the nested matrix image, and the builder Dockerfile's `FROM` | docker (regex for the matrix) |
 | Builder image (`tapbuild-base`) | `packaging/builder/pins.json` | pinned by the builder workflow's `pin` job, not Renovate |
 | Runner labels | `runs-on:`, and the labels the build matrix bakes in | github-runners (regex for `packaging/internal/ci/matrix.go`) |
-| actionlint, pkgforge `appimagetool` | workflow (actionlint), builder Dockerfile (appimagetool) | regex custom managers |
+| actionlint, pkgforge `appimagetool` | workflow (actionlint: `ACTIONLINT_VERSION`; SHA-256 beside it), builder Dockerfile (appimagetool) | regex custom managers |
 | `quick-sharun`, `get-debloated-pkgs` | `install-anylinux-tools.sh` | git-refs custom manager |
 
 The inputs baked into the builder image — the `pkgforge-dev/archlinux` base,
@@ -35,13 +35,15 @@ triggers one rebuild: the workflow file is itself a path trigger.
 Casks are not Renovate's: versions and checksums are produced by this pipeline
 through `tapbuild cask`.
 
-No tool carries a local SHA-256 for Renovate to trip over except Go, whose
-pinned digests live beside `GO_VERSION` in `install-go.sh` and must be
-updated in the same PR: `actionlint` and pkgforge `appimagetool` are
-downloaded from a URL addressed by the version Renovate bumps, so a version PR
-needs no hand-edited pin — both trust whatever GitHub serves over HTTPS
-(pkgforge publishes only b3sum sidecars, served from the same release as the
-binary, so they would add no trust).
+Go and `actionlint` are the only tools with local SHA-256 pins: Go's digests
+live beside `GO_VERSION` in `install-go.sh`, and actionlint's
+`ACTIONLINT_SHA256` sits beside `ACTIONLINT_VERSION` in
+`.github/workflows/tests.yml`. Renovate bumps the versions and its PR notes
+require updating the digests from the release's checksums file in the same PR.
+pkgforge `appimagetool` is downloaded from a URL addressed by the version
+Renovate bumps and trusts whatever GitHub serves over HTTPS (pkgforge publishes
+only b3sum sidecars, served from the same release as the binary, so they would
+add no trust).
 
 ## Production gate
 

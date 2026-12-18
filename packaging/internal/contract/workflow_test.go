@@ -521,3 +521,35 @@ func TestGoBuildCacheContract(t *testing.T) {
 		t.Error("cask-smoke does not build with the Go build cache")
 	}
 }
+
+func TestTestsWorkflowLintSetupContract(t *testing.T) {
+	root := testutil.RepoRoot(t)
+	tests := readContractFile(t, root, ".github/workflows/tests.yml")
+	shellcheck := workflowStepBody(t, tests, "Shellcheck packaging scripts")
+	for _, want := range []string{
+		"if ! command -v shellcheck >/dev/null 2>&1 ||",
+		"! command -v gpg >/dev/null 2>&1 ||",
+		"! command -v gpgv >/dev/null 2>&1",
+		"then",
+		"apt-get install -y shellcheck gnupg",
+	} {
+		if !strings.Contains(shellcheck, want) {
+			t.Errorf("shellcheck step missing %q", want)
+		}
+	}
+	actionlint := workflowStepBody(t, tests, "Actionlint workflow lint")
+	if !regexp.MustCompile(`ACTIONLINT_VERSION="\d+\.\d+\.\d+"`).MatchString(actionlint) {
+		t.Error("actionlint step does not pin ACTIONLINT_VERSION")
+	}
+	if !regexp.MustCompile(`ACTIONLINT_SHA256="[0-9a-f]{64}"`).MatchString(actionlint) {
+		t.Error("actionlint step does not pin ACTIONLINT_SHA256")
+	}
+	checksumAt := strings.Index(actionlint, "sha256sum -c")
+	extractAt := strings.Index(actionlint, "tar -C /tmp -xzf")
+	if checksumAt < 0 || extractAt < 0 || checksumAt > extractAt {
+		t.Error("actionlint step must verify the tarball before extracting it")
+	}
+	if !strings.Contains(actionlint, `echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tar.gz" | sha256sum -c -`) {
+		t.Error("actionlint step does not verify the pinned tarball SHA-256")
+	}
+}

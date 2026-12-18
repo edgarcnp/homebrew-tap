@@ -37,7 +37,7 @@
   },
   "customManagers": [
     {
-      "description": "actionlint release pinned by hand in the lint step of the test workflow",
+      "description": "actionlint release pinned in the lint step of the test workflow; the SHA-256 digest lives beside it and needs updating in the same PR",
       "customType": "regex",
       "managerFilePatterns": [
         "/^\\.github/workflows/tests\\.yml$/"
@@ -185,12 +185,12 @@
       ]
     },
     {
-      "description": "actionlint is addressed by a URL Renovate rewrites, so its PR carries no local SHA-256",
+      "description": "actionlint bumps must update ACTIONLINT_SHA256 from the release checksums file",
       "matchPackageNames": [
         "rhysd/actionlint"
       ],
       "prBodyNotes": [
-        "actionlint is downloaded from a URL addressed by the version Renovate bumps, so no local SHA-256 needs updating in this PR."
+        "actionlint is downloaded with the SHA-256 in .github/workflows/tests.yml; update ACTIONLINT_SHA256 from the release checksums file for the new version before merging."
       ]
     },
     {
