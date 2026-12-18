@@ -24,7 +24,7 @@ cask "little-genius" do
   postflight_steps do
     run "{{HOMEBREW_PREFIX}}/bin/little-genius", args: ["--appimage-extract"], chdir: "{{staged_path}}"
     copy "squashfs-root/little-genius.png",
-         ".local/share/icons/hicolor/512x512/apps/little-genius.png",
+         ".local/share/icons/hicolor/256x256/apps/little-genius.png",
          target_base: :home
     remove "{{staged_path}}/squashfs-root", recursive: true
     write_file ".local/share/applications/little-genius.desktop", <<~EOS, base: :home
@@ -45,7 +45,7 @@ cask "little-genius" do
 
   zap trash: [
     "~/.local/share/applications/little-genius.desktop",
-    "~/.local/share/icons/hicolor/512x512/apps/little-genius.png",
+    "~/.local/share/icons/hicolor/256x256/apps/little-genius.png",
     "~/.local/share/org.avakot.littlegenius",
   ]
 

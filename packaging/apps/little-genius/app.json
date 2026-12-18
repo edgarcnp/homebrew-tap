@@ -32,8 +32,8 @@
     "files": ["usr/bin/little-genius", "usr/bin/lg-linux-compat"]
   },
   "icon": {
-    "source": "usr/share/icons/hicolor/512x512/apps/little-genius.png",
-    "size": "512x512"
+    "source": "usr/share/icons/hicolor/256x256@2/apps/little-genius.png",
+    "size": "256x256"
   },
   "desktopTemplate": "templates/little-genius.desktop",
   "updater": {

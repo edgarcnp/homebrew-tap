@@ -23,6 +23,9 @@ same pinned JSON manifest (`https://api.avakot.org/lg/manifest.json`).
 - **Single-arch** — `architectures: ["amd64"]`: the only linux target upstream
   ships. The cask pins one `sha256` and `depends_on arch: :x86_64`; CI builds,
   publishes and checks amd64 only.
+- **Icon** — the upstream 512x512 PNG is 155 KB, which overflows
+  appimagetool's fixed 128 KiB SquashFS metadata sidecar (`.DirIcon`), so the
+  descriptor selects the upstream 256x256 PNG instead.
 - **Payload** — `deb-files`: `usr/bin/little-genius` and
   `usr/bin/lg-linux-compat` are staged side by side into `AppDir/bin`, which is
   also where the app looks for its helper ("not found next to the app" is its
