@@ -11,8 +11,8 @@
   "cask_version": "1.32.0",
   "finished_at": "2026-12-17T16:21:19.656Z",
   "code": "BUILD_FAILED",
-  "class": "permanent",
-  "retryable": false,
+  "class": "transient",
+  "retryable": true,
   "retry_after_seconds": null,
   "evidence": {
     "reason": "test"

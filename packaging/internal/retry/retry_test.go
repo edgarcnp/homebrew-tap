@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/retry"
 )
 
@@ -120,6 +121,39 @@ func readPlan(t *testing.T, dir string, attempt int64, conclusion string) retry.
 	return plan
 }
 
+func TestBuildFailureRetriesOnceThenWaitsForHuman(t *testing.T) {
+	dir := t.TempDir()
+	eventIDValue := eventID
+	record, err := report.BuildReport(report.ReportInput{
+		App:        "opencode-desktop",
+		RunID:      50285971612,
+		RunAttempt: 1,
+		Phase:      "failed",
+		Stage:      "build",
+		Code:       "BUILD_FAILED",
+		Message:    "build command failed on amd64; see the run log",
+		EventID:    &eventIDValue,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "run-report-opencode-desktop", retry.ReportFileName)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := report.WritePublicReport(path, record); err != nil {
+		t.Fatal(err)
+	}
+	first := readPlan(t, dir, 1, "failure")
+	if !first.Retry || first.Action == nil || *first.Action != "rerun-failed-jobs" || first.Reason != "retryable" || len(first.Items) != 1 || !first.Items[0].Retryable || first.Items[0].Class != "transient" {
+		t.Errorf("first attempt plan = %+v", first)
+	}
+	second := readPlan(t, dir, 2, "failure")
+	if second.Retry || second.Action != nil || second.Reason != "budget" {
+		t.Errorf("second attempt plan = %+v", second)
+	}
+}
+
 func TestRetryPlans(t *testing.T) {
 	t.Run("retryable after delay", func(t *testing.T) {
 		dir := t.TempDir()
@@ -131,7 +165,7 @@ func TestRetryPlans(t *testing.T) {
 	})
 	t.Run("terminal holds", func(t *testing.T) {
 		dir := t.TempDir()
-		writeRecord(t, dir, "run-report-vscode", overrides{code: "BUILD_FAILED", class: "permanent", retryable: boolPtr(false)})
+		writeRecord(t, dir, "run-report-vscode", overrides{code: "SMOKE_FAILED", class: "permanent", retryable: boolPtr(false)})
 		plan := readPlan(t, dir, 1, "failure")
 		if plan.Retry || plan.Action != nil || plan.Reason != "terminal" || plan.Items[0].Retryable {
 			t.Errorf("plan = %+v", plan)
@@ -140,7 +174,7 @@ func TestRetryPlans(t *testing.T) {
 	t.Run("one terminal holds whole run", func(t *testing.T) {
 		dir := t.TempDir()
 		writeRecord(t, dir, "run-report-vscode", overrides{})
-		writeRecord(t, dir, "run-report-firefox", overrides{app: "firefox", code: "BUILD_FAILED", class: "permanent", retryable: boolPtr(false)})
+		writeRecord(t, dir, "run-report-firefox", overrides{app: "firefox", code: "SMOKE_FAILED", class: "permanent", retryable: boolPtr(false)})
 		plan := readPlan(t, dir, 1, "failure")
 		if plan.Retry || plan.Reason != "terminal" || len(plan.Items) != 2 {
 			t.Errorf("plan = %+v", plan)
@@ -221,9 +255,9 @@ func TestRetryPlans(t *testing.T) {
 	t.Run("latest attempt wins", func(t *testing.T) {
 		dir := t.TempDir()
 		writeRecord(t, dir, "run-report-vscode/attempt-1", overrides{attempt: 1})
-		writeRecord(t, dir, "run-report-vscode/attempt-2", overrides{attempt: 2, code: "BUILD_FAILED", class: "permanent", retryable: boolPtr(false)})
+		writeRecord(t, dir, "run-report-vscode/attempt-2", overrides{attempt: 2, code: "SMOKE_FAILED", class: "permanent", retryable: boolPtr(false)})
 		plan := readPlan(t, dir, 1, "failure")
-		if len(plan.Items) != 1 || plan.Items[0].Code != "BUILD_FAILED" || plan.Reason != "terminal" {
+		if len(plan.Items) != 1 || plan.Items[0].Code != "SMOKE_FAILED" || plan.Reason != "terminal" {
 			t.Errorf("plan = %+v", plan)
 		}
 	})

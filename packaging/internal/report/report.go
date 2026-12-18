@@ -55,7 +55,7 @@ var FailureCodes = map[FailureCode]FailureCodeSpec{
 	"PUBLISH_FAILED":       {Class: ClassTransient, Retryable: true},
 	"PIN_CASK_FAILED":      {Class: ClassTransient, Retryable: true},
 	"UNCLASSIFIED":         {Class: ClassInfra, Retryable: true, RetryAfterSeconds: intPtr(300)},
-	"BUILD_FAILED":         {Class: ClassPermanent, Retryable: false},
+	"BUILD_FAILED":         {Class: ClassTransient, Retryable: true},
 	"MISSING_PAYLOAD_LIB":  {Class: ClassPermanent, Retryable: false},
 	"SMOKE_FAILED":         {Class: ClassPermanent, Retryable: false},
 	"UPDATER_RESIDUAL":     {Class: ClassPermanent, Retryable: false},

@@ -99,7 +99,7 @@ ignores these CI verdict fields; `retry-plan` reads them.
 | `PUBLISH_FAILED` | transient | true | null |
 | `PIN_CASK_FAILED` | transient | true | null |
 | `UNCLASSIFIED` | infra | true | 300 |
-| `BUILD_FAILED` | permanent | false | null |
+| `BUILD_FAILED` | transient | true | null |
 | `MISSING_PAYLOAD_LIB` | permanent | false | null |
 | `SMOKE_FAILED` | permanent | false | null |
 | `UPDATER_RESIDUAL` | permanent | false | null |

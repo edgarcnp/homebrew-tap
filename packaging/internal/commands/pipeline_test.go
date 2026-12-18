@@ -60,7 +60,7 @@ func TestReportCommandWritesReportAndPublicCopy(t *testing.T) {
 	if record["resolved_version"] != "1.33.0" || record["cask_version"] != "1.32.0" {
 		t.Errorf("version fields = %v", record)
 	}
-	if record["code"] != "BUILD_FAILED" || record["class"] != "permanent" || record["retryable"] != false {
+	if record["code"] != "BUILD_FAILED" || record["class"] != "transient" || record["retryable"] != true {
 		t.Errorf("failure fields = %v", record)
 	}
 	evidence, ok := record["evidence"].(map[string]any)
