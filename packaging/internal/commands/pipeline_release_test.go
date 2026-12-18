@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -35,6 +36,19 @@ func TestReleasePruneCommand(t *testing.T) {
 	code, stdout, stderr = runCommand(t, "release-prune", "--prefix", "vscode-v", "--keep", "1", "vscode-v")
 	if code != 1 || stdout != "" || stderr != "ERROR: release tag vscode-v has an empty version\n" {
 		t.Errorf("prune empty version = (%d, %q, %q)", code, stdout, stderr)
+	}
+}
+
+func TestReleasePruneKeepFitsPlatformInt(t *testing.T) {
+	code, stdout, stderr := runCommand(t, "release-prune", "--prefix", "vscode-v", "--keep", "4294967296", "vscode-v1.0.0")
+	if strconv.IntSize == 32 {
+		if code != 2 || stdout != "" || stderr != "ERROR: --keep must be a non-negative integer\n" {
+			t.Errorf("prune keep 2^32 = (%d, %q, %q), want usage error", code, stdout, stderr)
+		}
+		return
+	}
+	if code != 0 || stdout != "" || stderr != "[INFO] retaining the newest 4294967296; pruning 0 of 1 release(s)\n" {
+		t.Errorf("prune keep 2^32 = (%d, %q, %q)", code, stdout, stderr)
 	}
 }
 

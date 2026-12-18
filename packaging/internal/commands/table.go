@@ -44,11 +44,11 @@ func parsePositiveInt64(raw string) (int64, bool) {
 }
 
 func parseNonNegativeInt(raw string) (int, bool) {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value < 0 || !jscompat.IsSafeInteger(value) {
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < 0 || !jscompat.IsSafeInteger(int64(value)) {
 		return 0, false
 	}
-	return int(value), true
+	return value, true
 }
 
 var sha256HexAnyCase = regexp.MustCompile("^[0-9a-fA-F]{64}$")

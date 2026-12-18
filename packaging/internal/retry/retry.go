@@ -43,7 +43,7 @@ type RetryItem struct {
 	Retryable         bool    `json:"retryable"`
 	ResolvedVersion   *string `json:"resolved_version"`
 	CaskVersion       *string `json:"cask_version"`
-	RetryAfterSeconds *int    `json:"retry_after_seconds"`
+	RetryAfterSeconds *int64  `json:"retry_after_seconds"`
 }
 
 // RetryPlan is the serialized decision the workflow reads.
@@ -51,13 +51,13 @@ type RetryPlan struct {
 	Retry        bool        `json:"retry"`
 	Action       *string     `json:"action"`
 	Reason       string      `json:"reason"`
-	DelaySeconds int         `json:"delay_seconds"`
+	DelaySeconds int64       `json:"delay_seconds"`
 	Attempt      int64       `json:"attempt"`
 	MaxAttempts  int64       `json:"max_attempts"`
 	Items        []RetryItem `json:"items"`
 }
 
-func result(items []RetryItem, attempt, maxAttempts int64, retry bool, reason string, action *string, delaySeconds int) RetryPlan {
+func result(items []RetryItem, attempt, maxAttempts int64, retry bool, reason string, action *string, delaySeconds int64) RetryPlan {
 	if items == nil {
 		items = []RetryItem{}
 	}
@@ -109,9 +109,9 @@ func PlanRetry(items []RetryItem, attempt int64, conclusion string, maxAttempts 
 	if conclusion == "timed_out" {
 		action = "rerun"
 	}
-	delay := 0
+	delay := int64(0)
 	if conclusion != "timed_out" {
-		maxDelay := 0
+		maxDelay := int64(0)
 		for _, item := range items {
 			if item.RetryAfterSeconds != nil && *item.RetryAfterSeconds > maxDelay {
 				maxDelay = *item.RetryAfterSeconds
@@ -193,25 +193,25 @@ func optionalVersion(record map[string]any, key, file string) (*string, error) {
 	return &text, nil
 }
 
-func retryDelay(record map[string]any, file string) (*int, error) {
-	var delay *int
+func retryDelay(record map[string]any, file string) (*int64, error) {
+	var delay *int64
 	if policy, present := record["retry_after_seconds"]; present && policy != nil {
 		parsed, ok := numberToInt64(policy)
 		if !ok || parsed < 0 {
 			return nil, fmt.Errorf("%s: retry_after_seconds must be a non-negative integer or null", file)
 		}
-		value := int(parsed)
+		value := parsed
 		delay = &value
 	}
 	if evidence, ok := record["evidence"].(map[string]any); ok {
 		if raw, ok := evidence["retry_after_seconds"].(string); ok && digitsOnly.MatchString(raw) {
 			if seconds, err := strconv.ParseInt(raw, 10, 64); err == nil && jscompat.IsSafeInteger(seconds) {
-				current := 0
+				current := int64(0)
 				if delay != nil {
 					current = *delay
 				}
-				if seconds > int64(current) {
-					value := int(seconds)
+				if seconds > current {
+					value := seconds
 					delay = &value
 				}
 			}

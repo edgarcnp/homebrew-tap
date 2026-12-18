@@ -353,6 +353,29 @@ func TestMalformedRecords(t *testing.T) {
 	})
 }
 
+func TestRetryDelayKeepsLargeSafeIntegers(t *testing.T) {
+	const large = int64(4294967296)
+	t.Run("policy field", func(t *testing.T) {
+		dir := t.TempDir()
+		writeRecord(t, dir, "run-report-vscode", overrides{retryAfter: large})
+		plan := readPlan(t, dir, 1, "failure")
+		if len(plan.Items) != 1 || plan.Items[0].RetryAfterSeconds == nil || int64(*plan.Items[0].RetryAfterSeconds) != large {
+			t.Errorf("plan = %+v", plan)
+		}
+		if plan.DelaySeconds != retry.RetryDelayCapSeconds {
+			t.Errorf("delay = %d, want %d", plan.DelaySeconds, retry.RetryDelayCapSeconds)
+		}
+	})
+	t.Run("evidence field", func(t *testing.T) {
+		dir := t.TempDir()
+		writeRecord(t, dir, "run-report-vscode", overrides{evidence: map[string]string{"retry_after_seconds": "4294967296"}})
+		plan := readPlan(t, dir, 1, "failure")
+		if len(plan.Items) != 1 || plan.Items[0].RetryAfterSeconds == nil || int64(*plan.Items[0].RetryAfterSeconds) != large {
+			t.Errorf("plan = %+v", plan)
+		}
+	})
+}
+
 func TestPlanRetryValidation(t *testing.T) {
 	if _, err := retry.PlanRetry(nil, 0, "failure", nil); err == nil || !strings.Contains(err.Error(), "Attempt must be a positive integer") {
 		t.Errorf("attempt error = %v", err)
