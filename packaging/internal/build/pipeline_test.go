@@ -152,6 +152,7 @@ func TestBuildWorkspaceEndToEnd(t *testing.T) {
 	aitLog := filepath.Join(base, "ait.log")
 	qsScript := strings.Join([]string{
 		"#!/bin/sh",
+		"test -s \"$APPDIR/gitcomet.desktop\" || { echo 'No top level .desktop file found' >&2; exit 1; }",
 		"printf 'args=%s HOOKS=%s GH=%s GITHUB=%s\\n' \"$*\" \"${ADD_HOOKS:-}\" \"${GH_TOKEN:-}\" \"${GITHUB_TOKEN:-}\" > \"$QS_LOG\"",
 		"",
 	}, "\n")
@@ -230,6 +231,10 @@ func TestBuildWorkspaceEndToEnd(t *testing.T) {
 	}
 	if data, err := os.ReadFile(filepath.Join(ws.AppDir, ".env")); err != nil || !strings.Contains(string(data), "GITCOMET_NO_UPDATE_CHECK=1") {
 		t.Errorf(".env = (%q, %v)", data, err)
+	}
+	rootDesktop, err := os.ReadFile(filepath.Join(ws.AppDir, "gitcomet.desktop"))
+	if err != nil || !strings.Contains(string(rootDesktop), "X-AppImage-Version=1.2.3") {
+		t.Errorf("root desktop entry = (%q, %v)", rootDesktop, err)
 	}
 	if data, err := os.ReadFile(filepath.Join(ws.AppDir, "share/applications/gitcomet.desktop")); err != nil || !strings.Contains(string(data), "X-AppImage-Version=1.2.3") {
 		t.Errorf("desktop entry = (%q, %v)", data, err)

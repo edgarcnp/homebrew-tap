@@ -126,8 +126,12 @@ func BuildWorkspace(ctx context.Context, repo repo.Repo, ws *Workspace, resolver
 	}
 	LogNeutralizeReport(ws.Descriptor, ws.AppDir, report, stderr)
 	appsDir := repo.AppsDir()
-	desktopPath := filepath.Join(ws.AppDir, "share", "applications", ws.LauncherName+".desktop")
-	if err := WriteDesktopEntry(ws.Descriptor, ws.PackageVersion, appsDir, desktopPath); err != nil {
+	desktopName := ws.LauncherName + ".desktop"
+	rootDesktop := filepath.Join(ws.AppDir, desktopName)
+	if err := WriteDesktopEntry(ws.Descriptor, ws.PackageVersion, appsDir, rootDesktop); err != nil {
+		return err
+	}
+	if err := copyPath(rootDesktop, filepath.Join(ws.AppDir, "share", "applications", desktopName), ws.AppDir); err != nil {
 		return err
 	}
 	if err := InstallIcon(ws); err != nil {
