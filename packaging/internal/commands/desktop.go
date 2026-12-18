@@ -13,21 +13,22 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/desktop"
 )
 
+type checkDesktopEntriesOptions struct {
+	App             *string `cli:"app"`
+	ApplicationsDir *string `cli:"applications-dir"`
+	Repo            string  `cli:"repo"`
+}
+
 func checkDesktopEntriesCommand(stdout, stderr io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[checkDesktopEntriesOptions](cli.Definition[checkDesktopEntriesOptions]{
 		Name:    "check-desktop-entries",
 		Summary: "Check that an installed app left exactly one desktop entry (--app, [--applications-dir])",
-		Options: map[string]cli.Option{
-			"app":              stringOpt(),
-			"applications-dir": stringOpt(),
-			"repo":             stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			repo, err := repoFor(flags)
+		Run: func(options *checkDesktopEntriesOptions, _ cli.Context) error {
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
-			app, err := flags.Str("app")
+			app, err := cli.Require("app", options.App)
 			if err != nil {
 				return err
 			}
@@ -35,9 +36,9 @@ func checkDesktopEntriesCommand(stdout, stderr io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			applicationsDir, present := flags.OptStr("applications-dir")
-			if !present {
-				applicationsDir = defaultApplicationsDir()
+			applicationsDir := defaultApplicationsDir()
+			if options.ApplicationsDir != nil {
+				applicationsDir = *options.ApplicationsDir
 			}
 			result, err := desktop.Check(loaded, applicationsDir)
 			if err != nil {
@@ -64,7 +65,7 @@ func checkDesktopEntriesCommand(stdout, stderr io.Writer) cli.Command {
 			fmt.Fprintf(stderr, "%s: %d desktop entries for one app: %s\n", app, count, strings.Join(result.Found, " "))
 			return &cli.ReportedError{Code: 1}
 		},
-	}
+	})
 }
 
 func defaultApplicationsDir() string {

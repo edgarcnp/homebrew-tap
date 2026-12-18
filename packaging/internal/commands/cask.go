@@ -32,54 +32,55 @@ func reportCaskProblems(stderr io.Writer, d *descriptor.Descriptor, file string)
 	return len(problems), nil
 }
 
+type caskOptions struct {
+	Action      *string `cli:"action"`
+	App         *string `cli:"app"`
+	Tap         *string `cli:"tap"`
+	Version     *string `cli:"version"`
+	SHA256      *string `cli:"sha256"`
+	SHA256X8664 *string `cli:"sha256-x86-64"`
+	SHA256Arm64 *string `cli:"sha256-arm-64"`
+	Repo        string  `cli:"repo"`
+}
+
 func caskCommand(stdout, stderr io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[caskOptions](cli.Definition[caskOptions]{
 		Name:    "cask",
 		Summary: "read | set-version | check a cask (--action, [--app], [--tap])",
-		Options: map[string]cli.Option{
-			"action":        stringOpt(),
-			"app":           stringOpt(),
-			"tap":           stringOpt(),
-			"version":       stringOpt(),
-			"sha256":        stringOpt(),
-			"sha256-x86-64": stringOpt(),
-			"sha256-arm-64": stringOpt(),
-			"repo":          stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
+		Run: func(options *caskOptions, ctx cli.Context) error {
 			action := "read"
-			if value, present := flags.OptStr("action"); present {
-				action = value
+			if options.Action != nil {
+				action = *options.Action
 			}
 			switch action {
 			case "read":
-				if err := flags.OnlyOptions("cask read", "action", "app", "tap", "repo"); err != nil {
+				if err := ctx.OnlyOptions("cask read", "action", "app", "tap", "repo"); err != nil {
 					return err
 				}
-				return caskRead(flags, stdout)
+				return caskRead(options, stdout)
 			case "check":
-				if err := flags.OnlyOptions("cask check", "action", "app", "tap", "repo"); err != nil {
+				if err := ctx.OnlyOptions("cask check", "action", "app", "tap", "repo"); err != nil {
 					return err
 				}
-				return caskCheck(flags, stderr)
+				return caskCheck(options, stderr)
 			case "set-version":
-				if err := flags.OnlyOptions("cask set-version", "action", "app", "tap", "repo", "version", "sha256", "sha256-x86-64", "sha256-arm-64"); err != nil {
+				if err := ctx.OnlyOptions("cask set-version", "action", "app", "tap", "repo", "version", "sha256", "sha256-x86-64", "sha256-arm-64"); err != nil {
 					return err
 				}
-				return caskSetVersion(flags, stdout)
+				return caskSetVersion(options, stdout)
 			default:
 				return &cli.UsageError{Message: "Unknown cask action: " + action}
 			}
 		},
-	}
+	})
 }
 
-func caskRead(flags *cli.Flags, stdout io.Writer) error {
-	repo, err := repoFor(flags)
+func caskRead(options *caskOptions, stdout io.Writer) error {
+	repo, err := repoFor(options.Repo)
 	if err != nil {
 		return err
 	}
-	app, err := flags.Str("app")
+	app, err := cli.Require("app", options.App)
 	if err != nil {
 		return err
 	}
@@ -87,7 +88,7 @@ func caskRead(flags *cli.Flags, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	state, err := cask.ReadCaskFile(caskFileFor(flags, repo, loaded))
+	state, err := cask.ReadCaskFile(caskFileFor(options.Tap, repo, loaded))
 	if err != nil {
 		return err
 	}
@@ -99,19 +100,19 @@ func caskRead(flags *cli.Flags, stdout io.Writer) error {
 	return nil
 }
 
-func caskCheck(flags *cli.Flags, stderr io.Writer) error {
-	repo, err := repoFor(flags)
+func caskCheck(options *caskOptions, stderr io.Writer) error {
+	repo, err := repoFor(options.Repo)
 	if err != nil {
 		return err
 	}
-	if _, present := flags.OptStr("app"); !present {
+	if options.App == nil {
 		total := 0
 		for _, app := range descriptor.ListApps(repo, "") {
 			loaded, err := descriptor.LoadDescriptor(repo, app)
 			if err != nil {
 				return err
 			}
-			count, err := reportCaskProblems(stderr, loaded, caskFileFor(flags, repo, loaded))
+			count, err := reportCaskProblems(stderr, loaded, caskFileFor(options.Tap, repo, loaded))
 			if err != nil {
 				return err
 			}
@@ -122,7 +123,7 @@ func caskCheck(flags *cli.Flags, stderr io.Writer) error {
 		}
 		return nil
 	}
-	app, err := flags.Str("app")
+	app, err := cli.Require("app", options.App)
 	if err != nil {
 		return err
 	}
@@ -130,7 +131,7 @@ func caskCheck(flags *cli.Flags, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	count, err := reportCaskProblems(stderr, loaded, caskFileFor(flags, repo, loaded))
+	count, err := reportCaskProblems(stderr, loaded, caskFileFor(options.Tap, repo, loaded))
 	if err != nil {
 		return err
 	}
@@ -140,12 +141,12 @@ func caskCheck(flags *cli.Flags, stderr io.Writer) error {
 	return nil
 }
 
-func caskSetVersion(flags *cli.Flags, stdout io.Writer) error {
-	repo, err := repoFor(flags)
+func caskSetVersion(options *caskOptions, stdout io.Writer) error {
+	repo, err := repoFor(options.Repo)
 	if err != nil {
 		return err
 	}
-	app, err := flags.Str("app")
+	app, err := cli.Require("app", options.App)
 	if err != nil {
 		return err
 	}
@@ -153,19 +154,25 @@ func caskSetVersion(flags *cli.Flags, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	file := caskFileFor(flags, repo, loaded)
-	version, err := flags.Str("version")
+	file := caskFileFor(options.Tap, repo, loaded)
+	version, err := cli.Require("version", options.Version)
 	if err != nil {
 		return err
 	}
 	if loaded.Kind == descriptor.KindFont {
 		font := loaded.Font
-		for _, flag := range []string{"sha256-x86-64", "sha256-arm-64"} {
-			if _, present := flags.OptStr(flag); present {
-				return &cli.UsageError{Message: "--" + flag + " is unexpected for the arch-independent " + font.ID}
+		for _, flag := range []struct {
+			name  string
+			value *string
+		}{
+			{"sha256-x86-64", options.SHA256X8664},
+			{"sha256-arm-64", options.SHA256Arm64},
+		} {
+			if flag.value != nil {
+				return &cli.UsageError{Message: "--" + flag.name + " is unexpected for the arch-independent " + font.ID}
 			}
 		}
-		hash, err := flags.Str("sha256")
+		hash, err := cli.Require("sha256", options.SHA256)
 		if err != nil {
 			return err
 		}
@@ -176,22 +183,25 @@ func caskSetVersion(flags *cli.Flags, stdout io.Writer) error {
 		return nil
 	}
 	appImage := loaded.AppImage
-	if _, present := flags.OptStr("sha256"); present {
+	if options.SHA256 != nil {
 		return &cli.UsageError{Message: "--sha256 is unexpected for the per-architecture " + appImage.ID}
 	}
 	sha256 := map[arch.Architecture]string{}
 	for _, entry := range []struct {
 		architecture string
 		flag         string
-	}{{"amd64", "sha256-x86-64"}, {"arm64", "sha256-arm-64"}} {
-		value, present := flags.OptStr(entry.flag)
+		value        *string
+	}{
+		{"amd64", "sha256-x86-64", options.SHA256X8664},
+		{"arm64", "sha256-arm-64", options.SHA256Arm64},
+	} {
 		shipped := containsString(appImage.Architectures, entry.architecture)
 		if shipped {
-			if !present {
+			if entry.value == nil {
 				return &cli.UsageError{Message: "Missing required flag --" + entry.flag}
 			}
-			sha256[arch.Architecture(entry.architecture)] = value
-		} else if present {
+			sha256[arch.Architecture(entry.architecture)] = *entry.value
+		} else if entry.value != nil {
 			return &cli.UsageError{Message: "--" + entry.flag + " is unexpected for single-arch (" + strings.Join(appImage.Architectures, ",") + ") " + appImage.ID}
 		}
 	}

@@ -10,24 +10,26 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 )
 
+type listAppsOptions struct {
+	JSON bool    `cli:"json"`
+	Kind *string `cli:"kind"`
+	Repo string  `cli:"repo"`
+}
+
 func listAppsCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[listAppsOptions](cli.Definition[listAppsOptions]{
 		Name:    "list-apps",
 		Summary: "List app ids that have a descriptor ([--json], [--kind appimage|font])",
-		Options: map[string]cli.Option{
-			"json": boolOpt(),
-			"kind": stringOpt(),
-			"repo": stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
+		Run: func(options *listAppsOptions, _ cli.Context) error {
 			kind := ""
-			if value, present := flags.OptStr("kind"); present {
+			if options.Kind != nil {
+				value := *options.Kind
 				if value != "appimage" && value != "font" {
 					return &cli.UsageError{Message: "--kind must be appimage or font: " + value}
 				}
 				kind = value
 			}
-			repo, err := repoFor(flags)
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
@@ -35,7 +37,7 @@ func listAppsCommand(stdout io.Writer) cli.Command {
 			if apps == nil {
 				apps = []string{}
 			}
-			if flags.Bool("json") {
+			if options.JSON {
 				encoded, err := json.Marshal(apps)
 				if err != nil {
 					return err
@@ -48,23 +50,24 @@ func listAppsCommand(stdout io.Writer) cli.Command {
 			}
 			return nil
 		},
-	}
+	})
+}
+
+type resolveAppOptions struct {
+	Name *string `cli:"name"`
+	Repo string  `cli:"repo"`
 }
 
 func resolveAppCommand(stdout, stderr io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[resolveAppOptions](cli.Definition[resolveAppOptions]{
 		Name:    "resolve-app",
 		Summary: "Resolve an app name (id == cask token) to the app id (--name)",
-		Options: map[string]cli.Option{
-			"name": stringOpt(),
-			"repo": stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			name, err := flags.Str("name")
+		Run: func(options *resolveAppOptions, _ cli.Context) error {
+			name, err := cli.Require("name", options.Name)
 			if err != nil {
 				return err
 			}
-			repo, err := repoFor(flags)
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
@@ -76,25 +79,26 @@ func resolveAppCommand(stdout, stderr io.Writer) cli.Command {
 			fmt.Fprintf(stdout, "%s\n", *app)
 			return nil
 		},
-	}
+	})
+}
+
+type descriptorOptions struct {
+	App        *string `cli:"app"`
+	Field      *string `cli:"field"`
+	FailureOut *string `cli:"failure-out"`
+	Repo       string  `cli:"repo"`
 }
 
 func descriptorCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[descriptorOptions](cli.Definition[descriptorOptions]{
 		Name:    "descriptor",
 		Summary: "Print a validated descriptor, or one dotted field (--app, [--field])",
-		Options: map[string]cli.Option{
-			"app":         stringOpt(),
-			"field":       stringOpt(),
-			"failure-out": stringOpt(),
-			"repo":        stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			repo, err := repoFor(flags)
+		Run: func(options *descriptorOptions, _ cli.Context) error {
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
-			app, err := flags.Str("app")
+			app, err := cli.Require("app", options.App)
 			if err != nil {
 				return err
 			}
@@ -102,8 +106,7 @@ func descriptorCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			field, hasField := flags.OptStr("field")
-			if !hasField {
+			if options.Field == nil {
 				pretty, err := descriptor.MarshalPretty(loaded)
 				if err != nil {
 					return err
@@ -111,25 +114,24 @@ func descriptorCommand(stdout io.Writer) cli.Command {
 				stdout.Write(pretty)
 				return nil
 			}
-			rendered, ok, err := descriptor.LookupField(loaded, field)
+			rendered, ok, err := descriptor.LookupField(loaded, *options.Field)
 			if err != nil {
 				return err
 			}
 			if !ok {
-				return &cli.UsageError{Message: "Descriptor has no field " + field}
+				return &cli.UsageError{Message: "Descriptor has no field " + *options.Field}
 			}
 			fmt.Fprintf(stdout, "%s\n", rendered)
 			return nil
 		},
-	}
+	})
 }
 
 func descriptorSchemaCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[struct{}](cli.Definition[struct{}]{
 		Name:    "descriptor-schema",
 		Summary: "Print the JSON Schema for app.json (editor validation)",
-		Options: map[string]cli.Option{},
-		Run: func(flags *cli.Flags, positionals []string) error {
+		Run: func(_ *struct{}, _ cli.Context) error {
 			pretty, err := descriptor.MarshalPretty(descriptor.DescriptorJSONSchema())
 			if err != nil {
 				return err
@@ -137,32 +139,34 @@ func descriptorSchemaCommand(stdout io.Writer) cli.Command {
 			stdout.Write(pretty)
 			return nil
 		},
-	}
+	})
+}
+
+type descriptorEnvOptions struct {
+	App        *string `cli:"app"`
+	Format     *string `cli:"format"`
+	FailureOut *string `cli:"failure-out"`
+	Repo       string  `cli:"repo"`
 }
 
 func descriptorEnvCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[descriptorEnvOptions](cli.Definition[descriptorEnvOptions]{
 		Name:    "descriptor-env",
 		Summary: "Emit KEY=VALUE lines for $GITHUB_ENV or $GITHUB_OUTPUT (--app, [--format])",
-		Options: map[string]cli.Option{
-			"app":         stringOpt(),
-			"format":      stringOpt(),
-			"failure-out": stringOpt(),
-			"repo":        stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
+		Run: func(options *descriptorEnvOptions, _ cli.Context) error {
 			format := "env"
-			if value, present := flags.OptStr("format"); present {
+			if options.Format != nil {
+				value := *options.Format
 				if value != "env" && value != "output" {
 					return &cli.UsageError{Message: "--format must be env or output"}
 				}
 				format = value
 			}
-			repo, err := repoFor(flags)
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
-			app, err := flags.Str("app")
+			app, err := cli.Require("app", options.App)
 			if err != nil {
 				return err
 			}
@@ -175,5 +179,5 @@ func descriptorEnvCommand(stdout io.Writer) cli.Command {
 			}
 			return nil
 		},
-	}
+	})
 }

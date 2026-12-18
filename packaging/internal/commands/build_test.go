@@ -73,14 +73,16 @@ func TestClassifyFailureBuildErrors(t *testing.T) {
 func TestClassifiedFailureUsesFailureMessageForFragment(t *testing.T) {
 	fragment := filepath.Join(t.TempDir(), "fragment.json")
 	var stdout, stderr bytes.Buffer
-	runner := cli.New([]cli.Command{{
+	type boomOptions struct {
+		FailureOut *string `cli:"failure-out"`
+	}
+	runner := cli.New([]cli.Command{cli.NewCommand[boomOptions](cli.Definition[boomOptions]{
 		Name:    "boom",
 		Summary: "classified failure",
-		Options: map[string]cli.Option{"failure-out": {Kind: cli.StringOption}},
-		Run: func(flags *cli.Flags, positionals []string) error {
+		Run: func(_ *boomOptions, _ cli.Context) error {
 			return &guard.GuardViolationError{Message: "full diagnostic", Fragment: "short fragment"}
 		},
-	}}, &stdout, &stderr)
+	})}, &stdout, &stderr)
 	runner.SetFailurePolicy(NewFailurePolicy())
 	code := runner.Run([]string{"boom", "--failure-out", fragment})
 	if code != 4 || !strings.Contains(stderr.String(), "full diagnostic") {

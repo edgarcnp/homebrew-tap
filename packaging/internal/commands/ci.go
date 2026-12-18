@@ -9,48 +9,50 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
 )
 
+type ciOptions struct {
+	Repo              string  `cli:"repo"`
+	FailureOut        *string `cli:"failure-out"`
+	App               *string `cli:"app"`
+	Requested         *string `cli:"requested"`
+	Tap               string  `cli:"tap"`
+	SourceDir         string  `cli:"source-dir"`
+	RequestedVersion  string  `cli:"requested-version"`
+	ForceBuild        bool    `cli:"force-build"`
+	Repository        string  `cli:"repository"`
+	SourceRepo        *string `cli:"source-repo"`
+	SourceOwner       *string `cli:"source-owner"`
+	RequestedApp      *string `cli:"requested-app"`
+	DetectResult      string  `cli:"detect-result"`
+	BuildResult       string  `cli:"build-result"`
+	PublishResult     string  `cli:"publish-result"`
+	PinCaskResult     string  `cli:"pin-cask-result"`
+	Skipped           bool    `cli:"skipped"`
+	RepairCask        bool    `cli:"repair-cask"`
+	NotReady          bool    `cli:"not-ready"`
+	Reason            string  `cli:"reason"`
+	ResolvedVersion   string  `cli:"resolved-version"`
+	CaskVersion       string  `cli:"cask-version"`
+	RequestID         string  `cli:"request-id"`
+	RunID             *string `cli:"run-id"`
+	RunAttempt        *string `cli:"run-attempt"`
+	FragmentsDir      string  `cli:"fragments-dir"`
+	DownloadOutcome   string  `cli:"download-outcome"`
+	DetectFailureCode string  `cli:"detect-failure-code"`
+	Output            *string `cli:"output"`
+	PublicOutput      *string `cli:"public-output"`
+	Tag               *string `cli:"tag"`
+	ReleaseCreated    bool    `cli:"release-created"`
+	ReleaseExists     bool    `cli:"release-exists"`
+	TagExists         bool    `cli:"tag-exists"`
+}
+
 func ciCommand(stdout, stderr io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[ciOptions](cli.Definition[ciOptions]{
 		Name:        "ci",
 		Summary:     "Run workflow-facing logic: plan-apps | matrix | source | detect | report | publish-rollback",
 		Positionals: true,
-		Options: map[string]cli.Option{
-			"repo":                stringOpt(),
-			"failure-out":         stringOpt(),
-			"app":                 stringOpt(),
-			"requested":           stringOpt(),
-			"tap":                 stringOpt(),
-			"source-dir":          stringOpt(),
-			"requested-version":   stringOpt(),
-			"force-build":         boolOpt(),
-			"repository":          stringOpt(),
-			"source-repo":         stringOpt(),
-			"source-owner":        stringOpt(),
-			"requested-app":       stringOpt(),
-			"detect-result":       stringOpt(),
-			"build-result":        stringOpt(),
-			"publish-result":      stringOpt(),
-			"pin-cask-result":     stringOpt(),
-			"skipped":             boolOpt(),
-			"repair-cask":         boolOpt(),
-			"not-ready":           boolOpt(),
-			"reason":              stringOpt(),
-			"resolved-version":    stringOpt(),
-			"cask-version":        stringOpt(),
-			"request-id":          stringOpt(),
-			"run-id":              stringOpt(),
-			"run-attempt":         stringOpt(),
-			"fragments-dir":       stringOpt(),
-			"download-outcome":    stringOpt(),
-			"detect-failure-code": stringOpt(),
-			"output":              stringOpt(),
-			"public-output":       stringOpt(),
-			"tag":                 stringOpt(),
-			"release-created":     boolOpt(),
-			"release-exists":      boolOpt(),
-			"tag-exists":          boolOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
+		Run: func(options *ciOptions, ctx cli.Context) error {
+			positionals := ctx.Positionals
 			if len(positionals) == 0 {
 				return &cli.UsageError{Message: "ci needs an action: plan-apps, matrix, source, detect, report, publish-rollback"}
 			}
@@ -60,27 +62,27 @@ func ciCommand(stdout, stderr io.Writer) cli.Command {
 			action := positionals[0]
 			switch action {
 			case "plan-apps":
-				if err := flags.OnlyOptions("ci plan-apps", "repo", "requested", "failure-out"); err != nil {
+				if err := ctx.OnlyOptions("ci plan-apps", "repo", "requested", "failure-out"); err != nil {
 					return err
 				}
-				return runPlanApps(flags, stdout, stderr)
+				return runPlanApps(options, stdout, stderr)
 			case "matrix":
-				if err := flags.OnlyOptions("ci matrix", "repo", "app", "failure-out"); err != nil {
+				if err := ctx.OnlyOptions("ci matrix", "repo", "app", "failure-out"); err != nil {
 					return err
 				}
-				return runMatrix(flags, stdout)
+				return runMatrix(options, stdout)
 			case "source":
-				if err := flags.OnlyOptions("ci source", "source-repo", "source-owner", "failure-out"); err != nil {
+				if err := ctx.OnlyOptions("ci source", "source-repo", "source-owner", "failure-out"); err != nil {
 					return err
 				}
-				return runSource(flags, stdout)
+				return runSource(options, stdout)
 			case "detect":
-				if err := flags.OnlyOptions("ci detect", "repo", "app", "tap", "source-dir", "requested-version", "force-build", "repository", "failure-out"); err != nil {
+				if err := ctx.OnlyOptions("ci detect", "repo", "app", "tap", "source-dir", "requested-version", "force-build", "repository", "failure-out"); err != nil {
 					return err
 				}
-				return runDetect(flags, stdout)
+				return runDetect(options, stdout)
 			case "report":
-				if err := flags.OnlyOptions("ci report",
+				if err := ctx.OnlyOptions("ci report",
 					"requested-app", "app", "detect-result", "build-result", "publish-result",
 					"pin-cask-result", "skipped", "repair-cask", "not-ready", "reason",
 					"resolved-version", "cask-version", "request-id", "run-id", "run-attempt",
@@ -88,25 +90,25 @@ func ciCommand(stdout, stderr io.Writer) cli.Command {
 					"public-output", "failure-out"); err != nil {
 					return err
 				}
-				return runReport(flags, stdout, stderr)
+				return runReport(options, stdout, stderr)
 			case "publish-rollback":
-				if err := flags.OnlyOptions("ci publish-rollback", "tag", "release-created", "release-exists", "tag-exists", "failure-out"); err != nil {
+				if err := ctx.OnlyOptions("ci publish-rollback", "tag", "release-created", "release-exists", "tag-exists", "failure-out"); err != nil {
 					return err
 				}
-				return runPublishRollback(flags, stdout, stderr)
+				return runPublishRollback(options, stdout, stderr)
 			default:
 				return &cli.UsageError{Message: "Unknown ci action: " + action}
 			}
 		},
-	}
+	})
 }
 
-func runPlanApps(flags *cli.Flags, stdout, stderr io.Writer) error {
-	repo, err := repoFor(flags)
+func runPlanApps(options *ciOptions, stdout, stderr io.Writer) error {
+	repo, err := repoFor(options.Repo)
 	if err != nil {
 		return err
 	}
-	requested, err := flags.Str("requested")
+	requested, err := cli.Require("requested", options.Requested)
 	if err != nil {
 		return err
 	}
@@ -123,12 +125,12 @@ func runPlanApps(flags *cli.Flags, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func runMatrix(flags *cli.Flags, stdout io.Writer) error {
-	repo, err := repoFor(flags)
+func runMatrix(options *ciOptions, stdout io.Writer) error {
+	repo, err := repoFor(options.Repo)
 	if err != nil {
 		return err
 	}
-	app, err := flags.Str("app")
+	app, err := cli.Require("app", options.App)
 	if err != nil {
 		return err
 	}
@@ -142,12 +144,12 @@ func runMatrix(flags *cli.Flags, stdout io.Writer) error {
 	return nil
 }
 
-func runSource(flags *cli.Flags, stdout io.Writer) error {
-	sourceRepo, err := flags.Str("source-repo")
+func runSource(options *ciOptions, stdout io.Writer) error {
+	sourceRepo, err := cli.Require("source-repo", options.SourceRepo)
 	if err != nil {
 		return err
 	}
-	sourceOwner, err := flags.Str("source-owner")
+	sourceOwner, err := cli.Require("source-owner", options.SourceOwner)
 	if err != nil {
 		return err
 	}
@@ -159,27 +161,23 @@ func runSource(flags *cli.Flags, stdout io.Writer) error {
 	return nil
 }
 
-func runDetect(flags *cli.Flags, stdout io.Writer) error {
-	repo, err := repoFor(flags)
+func runDetect(options *ciOptions, stdout io.Writer) error {
+	repo, err := repoFor(options.Repo)
 	if err != nil {
 		return err
 	}
-	app, err := flags.Str("app")
+	app, err := cli.Require("app", options.App)
 	if err != nil {
 		return err
 	}
-	tap, _ := flags.OptStr("tap")
-	sourceDir, _ := flags.OptStr("source-dir")
-	requested, _ := flags.OptStr("requested-version")
-	repository, _ := flags.OptStr("repository")
 	result, err := ci.Detect(context.Background(), ci.DetectOptions{
 		Repo:             repo,
 		App:              app,
-		TapDir:           tap,
-		SourceDir:        sourceDir,
-		RequestedVersion: requested,
-		ForceBuild:       flags.Bool("force-build"),
-		Repository:       repository,
+		TapDir:           options.Tap,
+		SourceDir:        options.SourceDir,
+		RequestedVersion: options.RequestedVersion,
+		ForceBuild:       options.ForceBuild,
+		Repository:       options.Repository,
 	}, ci.DetectDeps{})
 	if err != nil {
 		return err
@@ -194,13 +192,16 @@ func runDetect(flags *cli.Flags, stdout io.Writer) error {
 	return nil
 }
 
-func runReport(flags *cli.Flags, stdout, stderr io.Writer) error {
-	requestedApp, err := flags.Str("requested-app")
+func runReport(options *ciOptions, stdout, stderr io.Writer) error {
+	requestedApp, err := cli.Require("requested-app", options.RequestedApp)
 	if err != nil {
 		return err
 	}
-	detectedApp, _ := flags.OptStr("app")
-	rawRunID, err := flags.Str("run-id")
+	detectedApp := ""
+	if options.App != nil {
+		detectedApp = *options.App
+	}
+	rawRunID, err := cli.Require("run-id", options.RunID)
 	if err != nil {
 		return err
 	}
@@ -208,7 +209,7 @@ func runReport(flags *cli.Flags, stdout, stderr io.Writer) error {
 	if !ok {
 		return &cli.UsageError{Message: "--run-id must be a positive run number, got \"" + rawRunID + "\""}
 	}
-	rawRunAttempt, err := flags.Str("run-attempt")
+	rawRunAttempt, err := cli.Require("run-attempt", options.RunAttempt)
 	if err != nil {
 		return err
 	}
@@ -216,44 +217,37 @@ func runReport(flags *cli.Flags, stdout, stderr io.Writer) error {
 	if !ok {
 		return &cli.UsageError{Message: "--run-attempt must be a positive attempt number, got \"" + rawRunAttempt + "\""}
 	}
-	output, err := flags.Str("output")
+	output, err := cli.Require("output", options.Output)
 	if err != nil {
 		return err
 	}
-	publicOutput, publicPresent := flags.OptStr("public-output")
-	if publicPresent && publicOutput == "" {
-		return &cli.UsageError{Message: "--public-output must not be empty"}
+	publicOutput := ""
+	publicPresent := options.PublicOutput != nil
+	if publicPresent {
+		publicOutput = *options.PublicOutput
+		if publicOutput == "" {
+			return &cli.UsageError{Message: "--public-output must not be empty"}
+		}
 	}
-	detectResult, _ := flags.OptStr("detect-result")
-	buildResult, _ := flags.OptStr("build-result")
-	publishResult, _ := flags.OptStr("publish-result")
-	pinCaskResult, _ := flags.OptStr("pin-cask-result")
-	reason, _ := flags.OptStr("reason")
-	resolvedVersion, _ := flags.OptStr("resolved-version")
-	caskVersion, _ := flags.OptStr("cask-version")
-	requestID, _ := flags.OptStr("request-id")
-	fragmentsDir, _ := flags.OptStr("fragments-dir")
-	downloadOutcome, _ := flags.OptStr("download-outcome")
-	detectFailureCode, _ := flags.OptStr("detect-failure-code")
 	result, err := ci.WriteRunReport(ci.ReportOptions{
 		DetectedApp:       detectedApp,
 		RequestedApp:      requestedApp,
 		RunID:             runID,
 		RunAttempt:        runAttempt,
-		DetectResult:      detectResult,
-		BuildResult:       buildResult,
-		PublishResult:     publishResult,
-		PinCaskResult:     pinCaskResult,
-		Skipped:           flags.Bool("skipped"),
-		RepairCask:        flags.Bool("repair-cask"),
-		NotReady:          flags.Bool("not-ready"),
-		Reason:            reason,
-		ResolvedVersion:   resolvedVersion,
-		CaskVersion:       caskVersion,
-		RequestID:         requestID,
-		FragmentsDir:      fragmentsDir,
-		DownloadOutcome:   downloadOutcome,
-		DetectFailureCode: detectFailureCode,
+		DetectResult:      options.DetectResult,
+		BuildResult:       options.BuildResult,
+		PublishResult:     options.PublishResult,
+		PinCaskResult:     options.PinCaskResult,
+		Skipped:           options.Skipped,
+		RepairCask:        options.RepairCask,
+		NotReady:          options.NotReady,
+		Reason:            options.Reason,
+		ResolvedVersion:   options.ResolvedVersion,
+		CaskVersion:       options.CaskVersion,
+		RequestID:         options.RequestID,
+		FragmentsDir:      options.FragmentsDir,
+		DownloadOutcome:   options.DownloadOutcome,
+		DetectFailureCode: options.DetectFailureCode,
 		Output:            output,
 		PublicOutput:      publicOutput,
 	})
@@ -270,12 +264,12 @@ func runReport(flags *cli.Flags, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func runPublishRollback(flags *cli.Flags, stdout, stderr io.Writer) error {
-	tag, err := flags.Str("tag")
+func runPublishRollback(options *ciOptions, stdout, stderr io.Writer) error {
+	tag, err := cli.Require("tag", options.Tag)
 	if err != nil {
 		return err
 	}
-	plan := ci.PlanPublishRollback(tag, flags.Bool("release-created"), flags.Bool("release-exists"), flags.Bool("tag-exists"))
+	plan := ci.PlanPublishRollback(tag, options.ReleaseCreated, options.ReleaseExists, options.TagExists)
 	fmt.Fprintln(stderr, plan.Message)
 	fmt.Fprintln(stdout, plan.Action)
 	return nil

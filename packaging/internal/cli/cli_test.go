@@ -17,17 +17,48 @@ func runCLI(commands []cli.Command, argv []string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
+func placeholderCommand(name, summary string) cli.Command {
+	return cli.NewCommand[struct{}](cli.Definition[struct{}]{
+		Name:    name,
+		Summary: summary,
+	})
+}
+
 func demoCommands() []cli.Command {
 	return []cli.Command{
-		{Name: "demo", Summary: "Show demo"},
-		{Name: "list-apps", Summary: "List app ids"},
+		placeholderCommand("demo", "Show demo"),
+		placeholderCommand("list-apps", "List app ids"),
 	}
+}
+
+type dispatchOptions struct {
+	App    *string  `cli:"app"`
+	JSON   bool     `cli:"json"`
+	Tag    []string `cli:"tag"`
+	Unused *string  `cli:"unused"`
+}
+
+type requiredAppOptions struct {
+	App *string `cli:"app"`
+}
+
+type badOptions struct {
+	App  *string `cli:"app"`
+	JSON bool    `cli:"json"`
+}
+
+type onlyOptions struct {
+	Action *string `cli:"action"`
+	App    *string `cli:"app"`
+	JSON   bool    `cli:"json"`
+	Zeta   *string `cli:"zeta"`
+	Alpha  *string `cli:"alpha"`
 }
 
 func TestUsageFormatsCommandTable(t *testing.T) {
 	got := cli.Usage([]cli.Command{
-		{Name: "list-apps", Summary: "List app ids"},
-		{Name: "version-compare", Summary: "Compare versions"},
+		placeholderCommand("list-apps", "List app ids"),
+		placeholderCommand("version-compare", "Compare versions"),
 	})
 	want := "tapbuild <command> [flags]\n\nCommands:\n" +
 		"  list-apps          List app ids\n" +
@@ -87,31 +118,28 @@ func TestRunDispatchesWithParsedFlagsAndPositionals(t *testing.T) {
 	var app, unused string
 	var appPresent, unusedPresent, jsonFlag bool
 	var tags, positionals []string
-	commands := []cli.Command{{
-		Name:    "demo",
-		Summary: "Demo",
-		Options: map[string]cli.Option{
-			"app":    {Kind: cli.StringOption},
-			"json":   {Kind: cli.BoolOption},
-			"tag":    {Kind: cli.StringOption, Multiple: true},
-			"unused": {Kind: cli.StringOption},
-		},
+	commands := []cli.Command{cli.NewCommand[dispatchOptions](cli.Definition[dispatchOptions]{
+		Name:        "demo",
+		Summary:     "Demo",
 		Positionals: true,
-		Run: func(flags *cli.Flags, pos []string) error {
+		Run: func(options *dispatchOptions, ctx cli.Context) error {
 			called = true
 			var err error
-			app, err = flags.Str("app")
+			app, err = cli.Require("app", options.App)
 			if err != nil {
 				return err
 			}
-			appPresent = flags.Has("app")
-			unused, unusedPresent = flags.OptStr("unused")
-			jsonFlag = flags.Bool("json")
-			tags = flags.StrList("tag")
-			positionals = pos
+			appPresent = ctx.Has("app")
+			if options.Unused != nil {
+				unused = *options.Unused
+				unusedPresent = true
+			}
+			jsonFlag = options.JSON
+			tags = options.Tag
+			positionals = ctx.Positionals
 			return nil
 		},
-	}}
+	})}
 
 	code, stdout, stderr := runCLI(commands, []string{
 		"demo", "--app", "zed", "--json", "--tag", "one", "--tag=two", "pos1", "pos2",
@@ -141,15 +169,14 @@ func TestRunDispatchesWithParsedFlagsAndPositionals(t *testing.T) {
 
 func TestRunAcceptsEqualsStringValue(t *testing.T) {
 	var app string
-	commands := []cli.Command{{
-		Name:    "demo",
-		Options: map[string]cli.Option{"app": {Kind: cli.StringOption}},
-		Run: func(flags *cli.Flags, pos []string) error {
+	commands := []cli.Command{cli.NewCommand[requiredAppOptions](cli.Definition[requiredAppOptions]{
+		Name: "demo",
+		Run: func(options *requiredAppOptions, _ cli.Context) error {
 			var err error
-			app, err = flags.Str("app")
+			app, err = cli.Require("app", options.App)
 			return err
 		},
-	}}
+	})}
 	code, _, stderr := runCLI(commands, []string{"demo", "--app=zed"})
 	if code != 0 || stderr != "" {
 		t.Fatalf("code=%d stderr=%q, want success", code, stderr)
@@ -159,15 +186,36 @@ func TestRunAcceptsEqualsStringValue(t *testing.T) {
 	}
 }
 
+func TestRunTracksProvidedEmptyStringOption(t *testing.T) {
+	var present bool
+	var value string
+	commands := []cli.Command{cli.NewCommand[requiredAppOptions](cli.Definition[requiredAppOptions]{
+		Name: "demo",
+		Run: func(options *requiredAppOptions, ctx cli.Context) error {
+			present = ctx.Has("app")
+			if options.App != nil {
+				value = *options.App
+			}
+			return nil
+		},
+	})}
+	code, _, stderr := runCLI(commands, []string{"demo", "--app="})
+	if code != 0 || stderr != "" {
+		t.Fatalf("code=%d stderr=%q, want success", code, stderr)
+	}
+	if !present || value != "" {
+		t.Fatalf("present = %v, value = %q, want true, empty", present, value)
+	}
+}
+
 func TestRunMissingRequiredFlagIsUsageError(t *testing.T) {
-	commands := []cli.Command{{
-		Name:    "demo",
-		Options: map[string]cli.Option{"app": {Kind: cli.StringOption}},
-		Run: func(flags *cli.Flags, pos []string) error {
-			_, err := flags.Str("app")
+	commands := []cli.Command{cli.NewCommand[requiredAppOptions](cli.Definition[requiredAppOptions]{
+		Name: "demo",
+		Run: func(options *requiredAppOptions, _ cli.Context) error {
+			_, err := cli.Require("app", options.App)
 			return err
 		},
-	}}
+	})}
 	code, stdout, stderr := runCLI(commands, []string{"demo"})
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
@@ -181,14 +229,13 @@ func TestRunMissingRequiredFlagIsUsageError(t *testing.T) {
 }
 
 func TestRunEmptyRequiredFlagIsUsageError(t *testing.T) {
-	commands := []cli.Command{{
-		Name:    "demo",
-		Options: map[string]cli.Option{"app": {Kind: cli.StringOption}},
-		Run: func(flags *cli.Flags, pos []string) error {
-			_, err := flags.Str("app")
+	commands := []cli.Command{cli.NewCommand[requiredAppOptions](cli.Definition[requiredAppOptions]{
+		Name: "demo",
+		Run: func(options *requiredAppOptions, _ cli.Context) error {
+			_, err := cli.Require("app", options.App)
 			return err
 		},
-	}}
+	})}
 	code, _, stderr := runCLI(commands, []string{"demo", "--app="})
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
@@ -199,17 +246,13 @@ func TestRunEmptyRequiredFlagIsUsageError(t *testing.T) {
 }
 
 func TestRunRejectsBadOptionsAsUsageErrors(t *testing.T) {
-	base := []cli.Command{{
+	base := []cli.Command{cli.NewCommand[badOptions](cli.Definition[badOptions]{
 		Name: "demo",
-		Options: map[string]cli.Option{
-			"app":  {Kind: cli.StringOption},
-			"json": {Kind: cli.BoolOption},
-		},
-		Run: func(flags *cli.Flags, pos []string) error {
-			_, err := flags.Str("app")
+		Run: func(options *badOptions, _ cli.Context) error {
+			_, err := cli.Require("app", options.App)
 			return err
 		},
-	}}
+	})}
 	cases := []struct {
 		name string
 		argv []string
@@ -240,16 +283,15 @@ func TestRunRejectsBadOptionsAsUsageErrors(t *testing.T) {
 
 func TestRunDoubleDashEndsOptionParsing(t *testing.T) {
 	var positionals []string
-	commands := []cli.Command{{
+	commands := []cli.Command{cli.NewCommand[struct{}](cli.Definition[struct{}]{
 		Name:        "pos",
 		Summary:     "Positionals",
-		Options:     map[string]cli.Option{},
 		Positionals: true,
-		Run: func(flags *cli.Flags, pos []string) error {
-			positionals = pos
+		Run: func(_ *struct{}, ctx cli.Context) error {
+			positionals = ctx.Positionals
 			return nil
 		},
-	}}
+	})}
 	code, _, stderr := runCLI(commands, []string{"pos", "a", "--", "--flag", "b"})
 	if code != 0 || stderr != "" {
 		t.Fatalf("code=%d stderr=%q, want success", code, stderr)
@@ -260,12 +302,12 @@ func TestRunDoubleDashEndsOptionParsing(t *testing.T) {
 }
 
 func TestRunMapsGenericErrorToExit1(t *testing.T) {
-	commands := []cli.Command{{
+	commands := []cli.Command{cli.NewCommand[struct{}](cli.Definition[struct{}]{
 		Name: "demo",
-		Run: func(flags *cli.Flags, pos []string) error {
+		Run: func(_ *struct{}, _ cli.Context) error {
 			return errors.New("boom")
 		},
-	}}
+	})}
 	code, stdout, stderr := runCLI(commands, []string{"demo"})
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
@@ -279,12 +321,12 @@ func TestRunMapsGenericErrorToExit1(t *testing.T) {
 }
 
 func TestRunUsageErrorFromCommandExits2(t *testing.T) {
-	commands := []cli.Command{{
+	commands := []cli.Command{cli.NewCommand[struct{}](cli.Definition[struct{}]{
 		Name: "demo",
-		Run: func(flags *cli.Flags, pos []string) error {
+		Run: func(_ *struct{}, _ cli.Context) error {
 			return &cli.UsageError{Message: fmt.Sprintf("bad %s", "choice")}
 		},
-	}}
+	})}
 	code, _, stderr := runCLI(commands, []string{"demo"})
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
@@ -295,20 +337,65 @@ func TestRunUsageErrorFromCommandExits2(t *testing.T) {
 }
 
 func TestRunPositionalsNotAllowedByDefault(t *testing.T) {
-	commands := []cli.Command{{
+	commands := []cli.Command{cli.NewCommand[struct{}](cli.Definition[struct{}]{
 		Name: "demo",
-		Run: func(flags *cli.Flags, pos []string) error {
-			if len(pos) != 0 {
-				return fmt.Errorf("positionals = %v", pos)
-			}
+		Run: func(_ *struct{}, _ cli.Context) error {
 			return nil
 		},
-	}}
+	})}
 	code, _, stderr := runCLI(commands, []string{"demo", "--", "extra"})
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
 	if !strings.Contains(stderr, "unexpected argument: extra") {
 		t.Fatalf("stderr = %q", stderr)
+	}
+}
+
+func TestOnlyOptionsRejectsFirstUnexpectedFlag(t *testing.T) {
+	commands := []cli.Command{cli.NewCommand[onlyOptions](cli.Definition[onlyOptions]{
+		Name: "demo",
+		Run: func(options *onlyOptions, ctx cli.Context) error {
+			return ctx.OnlyOptions("cask read", "action", "app")
+		},
+	})}
+	code, _, stderr := runCLI(commands, []string{"demo", "--app", "zed", "--zeta", "z", "--alpha", "a", "--json"})
+	if code != 2 {
+		t.Fatalf("exit code = %d, want 2", code)
+	}
+	if stderr != "ERROR: option --alpha is not valid for cask read\n" {
+		t.Fatalf("stderr = %q", stderr)
+	}
+}
+
+func TestNewCommandPanicsOnInvalidOptions(t *testing.T) {
+	type missingTag struct {
+		App string
+	}
+	type unsupportedType struct {
+		Count int `cli:"count"`
+	}
+	type duplicateTag struct {
+		First  string `cli:"same"`
+		Second string `cli:"same"`
+	}
+	cases := []struct {
+		name string
+		run  func()
+	}{
+		{"missing tag", func() { _ = cli.NewCommand[missingTag](cli.Definition[missingTag]{}) }},
+		{"unsupported type", func() { _ = cli.NewCommand[unsupportedType](cli.Definition[unsupportedType]{}) }},
+		{"duplicate tag", func() { _ = cli.NewCommand[duplicateTag](cli.Definition[duplicateTag]{}) }},
+		{"non-struct", func() { _ = cli.NewCommand[string](cli.Definition[string]{}) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("expected panic")
+				}
+			}()
+			tc.run()
+		})
 	}
 }

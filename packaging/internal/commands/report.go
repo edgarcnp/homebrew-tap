@@ -29,29 +29,30 @@ func failureCodeList() string {
 	return strings.Join(codes, ", ")
 }
 
+type reportOptions struct {
+	App             *string  `cli:"app"`
+	Phase           *string  `cli:"phase"`
+	Stage           *string  `cli:"stage"`
+	Code            *string  `cli:"code"`
+	Reason          *string  `cli:"reason"`
+	RequestID       *string  `cli:"request-id"`
+	EventID         *string  `cli:"event-id"`
+	Message         *string  `cli:"message"`
+	RunID           *string  `cli:"run-id"`
+	RunAttempt      *string  `cli:"run-attempt"`
+	ResolvedVersion *string  `cli:"resolved-version"`
+	CaskVersion     *string  `cli:"cask-version"`
+	Evidence        []string `cli:"evidence"`
+	Output          *string  `cli:"output"`
+	PublicOutput    *string  `cli:"public-output"`
+}
+
 func reportCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[reportOptions](cli.Definition[reportOptions]{
 		Name:    "report",
 		Summary: "Write the machine-readable run record (--app, --phase, --stage, --message, --run-id, --run-attempt, --output, ...)",
-		Options: map[string]cli.Option{
-			"app":              stringOpt(),
-			"phase":            stringOpt(),
-			"stage":            stringOpt(),
-			"code":             stringOpt(),
-			"reason":           stringOpt(),
-			"request-id":       stringOpt(),
-			"event-id":         stringOpt(),
-			"message":          stringOpt(),
-			"run-id":           stringOpt(),
-			"run-attempt":      stringOpt(),
-			"resolved-version": stringOpt(),
-			"cask-version":     stringOpt(),
-			"evidence":         multiOpt(),
-			"output":           stringOpt(),
-			"public-output":    stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			input, output, publicOutput, publicPresent, err := parseReportInput(flags)
+		Run: func(options *reportOptions, _ cli.Context) error {
+			input, output, publicOutput, publicPresent, err := parseReportInput(options)
 			if err != nil {
 				return err
 			}
@@ -71,26 +72,28 @@ func reportCommand(stdout io.Writer) cli.Command {
 			}
 			return nil
 		},
-	}
+	})
 }
 
-func parseReportInput(flags *cli.Flags) (report.ReportInput, string, string, bool, error) {
-	phase, err := flags.Str("phase")
+func parseReportInput(options *reportOptions) (report.ReportInput, string, string, bool, error) {
+	phase, err := cli.Require("phase", options.Phase)
 	if err != nil {
 		return report.ReportInput{}, "", "", false, err
 	}
 	if !containsString(report.ReportPhases, phase) {
 		return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--phase must be one of " + strings.Join(report.ReportPhases, ", ")}
 	}
-	stage, err := flags.Str("stage")
+	stage, err := cli.Require("stage", options.Stage)
 	if err != nil {
 		return report.ReportInput{}, "", "", false, err
 	}
 	if !containsString(report.ReportStages, stage) {
 		return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--stage must be one of " + strings.Join(report.ReportStages, ", ")}
 	}
-	code, codePresent := flags.OptStr("code")
+	codePresent := options.Code != nil
+	code := ""
 	if codePresent {
+		code = *options.Code
 		if _, ok := report.FailureCodes[report.FailureCode(code)]; !ok {
 			return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--code must be one of " + failureCodeList()}
 		}
@@ -101,14 +104,18 @@ func parseReportInput(flags *cli.Flags) (report.ReportInput, string, string, boo
 	if phase != "failed" && codePresent {
 		return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--phase " + phase + " carries no --code"}
 	}
-	reason, reasonPresent := flags.OptStr("reason")
-	if reasonPresent && !containsString(report.ReportSkipReasons, reason) {
-		return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--reason must be one of " + strings.Join(report.ReportSkipReasons, ", ")}
+	reasonPresent := options.Reason != nil
+	reason := ""
+	if reasonPresent {
+		reason = *options.Reason
+		if !containsString(report.ReportSkipReasons, reason) {
+			return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--reason must be one of " + strings.Join(report.ReportSkipReasons, ", ")}
+		}
 	}
 	if reasonPresent && phase != "skipped" {
 		return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--phase " + phase + " carries no --reason"}
 	}
-	rawRunID, err := flags.Str("run-id")
+	rawRunID, err := cli.Require("run-id", options.RunID)
 	if err != nil {
 		return report.ReportInput{}, "", "", false, err
 	}
@@ -116,7 +123,7 @@ func parseReportInput(flags *cli.Flags) (report.ReportInput, string, string, boo
 	if !ok {
 		return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--run-id must be a positive run number, got \"" + rawRunID + "\""}
 	}
-	rawRunAttempt, err := flags.Str("run-attempt")
+	rawRunAttempt, err := cli.Require("run-attempt", options.RunAttempt)
 	if err != nil {
 		return report.ReportInput{}, "", "", false, err
 	}
@@ -124,19 +131,15 @@ func parseReportInput(flags *cli.Flags) (report.ReportInput, string, string, boo
 	if !ok {
 		return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--run-attempt must be a positive attempt number, got \"" + rawRunAttempt + "\""}
 	}
-	optional := func(value string, present bool) *string {
-		if !present || value == "" {
+	optional := func(value *string) *string {
+		if value == nil || *value == "" {
 			return nil
 		}
-		copied := value
+		copied := *value
 		return &copied
 	}
-	requestValue, requestPresent := flags.OptStr("request-id")
-	eventValue, eventPresent := flags.OptStr("event-id")
-	resolvedValue, resolvedPresent := flags.OptStr("resolved-version")
-	caskValue, caskPresent := flags.OptStr("cask-version")
 	evidence := map[string]string{}
-	for _, spec := range flags.StrList("evidence") {
+	for _, spec := range options.Evidence {
 		separator := strings.Index(spec, "=")
 		if separator <= 0 {
 			return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--evidence must be key=value, got \"" + spec + "\""}
@@ -154,26 +157,28 @@ func parseReportInput(flags *cli.Flags) (report.ReportInput, string, string, boo
 		}
 		evidence[key] = value
 	}
-	output, err := flags.Str("output")
+	output, err := cli.Require("output", options.Output)
 	if err != nil {
 		return report.ReportInput{}, "", "", false, err
 	}
-	publicOutput, publicPresent := flags.OptStr("public-output")
-	if publicPresent && publicOutput == "" {
-		return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--public-output must not be empty"}
-	}
-	if publicPresent && publicOutput != "" {
+	publicOutput := ""
+	publicPresent := options.PublicOutput != nil
+	if publicPresent {
+		publicOutput = *options.PublicOutput
+		if publicOutput == "" {
+			return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--public-output must not be empty"}
+		}
 		absPublic, _ := filepath.Abs(publicOutput)
 		absOutput, _ := filepath.Abs(output)
 		if absPublic == absOutput {
 			return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--public-output must differ from --output"}
 		}
 	}
-	app, err := flags.Str("app")
+	app, err := cli.Require("app", options.App)
 	if err != nil {
 		return report.ReportInput{}, "", "", false, err
 	}
-	message, err := flags.Str("message")
+	message, err := cli.Require("message", options.Message)
 	if err != nil {
 		return report.ReportInput{}, "", "", false, err
 	}
@@ -184,10 +189,10 @@ func parseReportInput(flags *cli.Flags) (report.ReportInput, string, string, boo
 		Phase:           phase,
 		Stage:           stage,
 		Message:         message,
-		RequestID:       optional(requestValue, requestPresent),
-		EventID:         optional(eventValue, eventPresent),
-		ResolvedVersion: optional(resolvedValue, resolvedPresent),
-		CaskVersion:     optional(caskValue, caskPresent),
+		RequestID:       optional(options.RequestID),
+		EventID:         optional(options.EventID),
+		ResolvedVersion: optional(options.ResolvedVersion),
+		CaskVersion:     optional(options.CaskVersion),
 		Evidence:        evidence,
 	}
 	if codePresent {
@@ -199,17 +204,18 @@ func parseReportInput(flags *cli.Flags) (report.ReportInput, string, string, boo
 	return input, output, publicOutput, publicPresent, nil
 }
 
+type retryPlanOptions struct {
+	ReportsDir *string `cli:"reports-dir"`
+	Attempt    *string `cli:"attempt"`
+	Conclusion *string `cli:"conclusion"`
+}
+
 func retryPlanCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[retryPlanOptions](cli.Definition[retryPlanOptions]{
 		Name:    "retry-plan",
 		Summary: "Decide whether a completed run's reports are worth a re-run (--reports-dir, --attempt N, --conclusion S); prints the plan JSON",
-		Options: map[string]cli.Option{
-			"reports-dir": stringOpt(),
-			"attempt":     stringOpt(),
-			"conclusion":  stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			rawAttempt, err := flags.Str("attempt")
+		Run: func(options *retryPlanOptions, _ cli.Context) error {
+			rawAttempt, err := cli.Require("attempt", options.Attempt)
 			if err != nil {
 				return err
 			}
@@ -217,14 +223,14 @@ func retryPlanCommand(stdout io.Writer) cli.Command {
 			if !ok {
 				return &cli.UsageError{Message: "--attempt must be a positive attempt number, got \"" + rawAttempt + "\""}
 			}
-			conclusion, err := flags.Str("conclusion")
+			conclusion, err := cli.Require("conclusion", options.Conclusion)
 			if err != nil {
 				return err
 			}
 			if !containsString(retry.RetryConclusions, conclusion) {
 				return &cli.UsageError{Message: "--conclusion must be one of " + strings.Join(retry.RetryConclusions, ", ")}
 			}
-			reportsDir, err := flags.Str("reports-dir")
+			reportsDir, err := cli.Require("reports-dir", options.ReportsDir)
 			if err != nil {
 				return err
 			}
@@ -239,5 +245,5 @@ func retryPlanCommand(stdout io.Writer) cli.Command {
 			stdout.Write(data)
 			return nil
 		},
-	}
+	})
 }

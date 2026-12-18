@@ -14,20 +14,21 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
 )
 
+type metadataOptions struct {
+	File  *string `cli:"file"`
+	Field *string `cli:"field"`
+}
+
 func metadataCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[metadataOptions](cli.Definition[metadataOptions]{
 		Name:    "metadata",
 		Summary: "Read a field from a metadata document (--file, --field)",
-		Options: map[string]cli.Option{
-			"file":  stringOpt(),
-			"field": stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			file, err := flags.Str("file")
+		Run: func(options *metadataOptions, _ cli.Context) error {
+			file, err := cli.Require("file", options.File)
 			if err != nil {
 				return err
 			}
-			field, err := flags.Str("field")
+			field, err := cli.Require("field", options.Field)
 			if err != nil {
 				return err
 			}
@@ -38,28 +39,29 @@ func metadataCommand(stdout io.Writer) cli.Command {
 			fmt.Fprintf(stdout, "%s\n", value)
 			return nil
 		},
-	}
+	})
+}
+
+type gateOptions struct {
+	App              *string `cli:"app"`
+	Tap              *string `cli:"tap"`
+	RequestedVersion *string `cli:"requested-version"`
+	ArtifactVersion  *string `cli:"artifact-version"`
+	ReleaseExists    bool    `cli:"release-exists"`
+	Force            bool    `cli:"force"`
+	Repo             string  `cli:"repo"`
 }
 
 func gateCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[gateOptions](cli.Definition[gateOptions]{
 		Name:    "gate",
 		Summary: "Print the cask gate decision (--app, --requested-version V, [--artifact-version V], [--release-exists], [--force], [--tap])",
-		Options: map[string]cli.Option{
-			"app":               stringOpt(),
-			"tap":               stringOpt(),
-			"requested-version": stringOpt(),
-			"artifact-version":  stringOpt(),
-			"release-exists":    boolOpt(),
-			"force":             boolOpt(),
-			"repo":              stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			repo, err := repoFor(flags)
+		Run: func(options *gateOptions, _ cli.Context) error {
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
-			app, err := flags.Str("app")
+			app, err := cli.Require("app", options.App)
 			if err != nil {
 				return err
 			}
@@ -67,24 +69,25 @@ func gateCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			state, err := cask.ReadCaskFile(caskFileFor(flags, repo, &descriptor.Descriptor{Kind: descriptor.KindAppImage, AppImage: loaded}))
+			state, err := cask.ReadCaskFile(caskFileFor(options.Tap, repo, &descriptor.Descriptor{Kind: descriptor.KindAppImage, AppImage: loaded}))
 			if err != nil {
 				return err
 			}
-			requested, err := flags.Str("requested-version")
+			requested, err := cli.Require("requested-version", options.RequestedVersion)
 			if err != nil {
 				return err
 			}
 			var artifact *string
-			if value, present := flags.OptStr("artifact-version"); present {
+			if options.ArtifactVersion != nil {
+				value := *options.ArtifactVersion
 				artifact = &value
 			}
 			decision := gate.PlanGate(gate.GateInput{
 				CaskVersion:      state.Version,
 				RequestedVersion: requested,
 				ArtifactVersion:  artifact,
-				ReleaseExists:    flags.Bool("release-exists"),
-				Force:            flags.Bool("force"),
+				ReleaseExists:    options.ReleaseExists,
+				Force:            options.Force,
 			})
 			lines := []string{
 				"cask_version=" + state.Version,
@@ -99,18 +102,19 @@ func gateCommand(stdout io.Writer) cli.Command {
 			}
 			return nil
 		},
-	}
+	})
+}
+
+type archOptions struct {
+	Arch *string `cli:"arch"`
 }
 
 func archCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[archOptions](cli.Definition[archOptions]{
 		Name:    "arch",
 		Summary: "Map an arch spelling to \"<deb-arch> <appimage-arch>\" (--arch amd64|arm64|x86_64|aarch64)",
-		Options: map[string]cli.Option{
-			"arch": stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			raw, err := flags.Str("arch")
+		Run: func(options *archOptions, _ cli.Context) error {
+			raw, err := cli.Require("arch", options.Arch)
 			if err != nil {
 				return err
 			}
@@ -121,17 +125,21 @@ func archCommand(stdout io.Writer) cli.Command {
 			fmt.Fprintf(stdout, "%s %s\n", architecture, arch.AppImageArch[architecture])
 			return nil
 		},
-	}
+	})
+}
+
+type versionCompareOptions struct {
+	Sort bool `cli:"sort"`
 }
 
 func versionCompareCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[versionCompareOptions](cli.Definition[versionCompareOptions]{
 		Name:        "version-compare",
 		Summary:     "Compare two Debian versions (-1|0|1), or sort them with --sort",
-		Options:     map[string]cli.Option{"sort": boolOpt()},
 		Positionals: true,
-		Run: func(flags *cli.Flags, positionals []string) error {
-			if flags.Bool("sort") {
+		Run: func(options *versionCompareOptions, ctx cli.Context) error {
+			positionals := ctx.Positionals
+			if options.Sort {
 				if len(positionals) == 0 {
 					return &cli.UsageError{Message: "version-compare --sort needs at least one version"}
 				}
@@ -154,5 +162,5 @@ func versionCompareCommand(stdout io.Writer) cli.Command {
 			fmt.Fprintf(stdout, "%d\n", int(order))
 			return nil
 		},
-	}
+	})
 }

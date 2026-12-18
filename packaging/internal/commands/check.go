@@ -8,19 +8,20 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
 )
 
+type checkOptions struct {
+	All  bool   `cli:"all"`
+	Repo string `cli:"repo"`
+}
+
 func checkCommand(stdout, stderr io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[checkOptions](cli.Definition[checkOptions]{
 		Name:    "check",
 		Summary: "Validate every descriptor, the schema projection and every cask (--all)",
-		Options: map[string]cli.Option{
-			"all":  boolOpt(),
-			"repo": stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			if !flags.Bool("all") {
+		Run: func(options *checkOptions, _ cli.Context) error {
+			if !options.All {
 				return &cli.UsageError{Message: "check needs --all"}
 			}
-			repo, err := repoFor(flags)
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
@@ -42,5 +43,5 @@ func checkCommand(stdout, stderr io.Writer) cli.Command {
 			}
 			return nil
 		},
-	}
+	})
 }

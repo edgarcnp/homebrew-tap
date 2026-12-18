@@ -349,17 +349,19 @@ func TestClassifiedFailureWritesFragment(t *testing.T) {
 	tmp := t.TempDir()
 	fragment := filepath.Join(tmp, "fragment.json")
 	var stdout, stderr bytes.Buffer
-	runner := cli.New([]cli.Command{{
+	type boomOptions struct {
+		FailureOut *string `cli:"failure-out"`
+	}
+	runner := cli.New([]cli.Command{cli.NewCommand[boomOptions](cli.Definition[boomOptions]{
 		Name:    "boom",
 		Summary: "return a classified failure",
-		Options: map[string]cli.Option{"failure-out": {Kind: cli.StringOption}},
-		Run: func(flags *cli.Flags, positionals []string) error {
+		Run: func(_ *boomOptions, _ cli.Context) error {
 			return &artifact.UpstreamUnavailableError{
 				Message:  "registry timed out",
 				Evidence: map[string]string{"status": "504"},
 			}
 		},
-	}}, &stdout, &stderr)
+	})}, &stdout, &stderr)
 	runner.SetFailurePolicy(NewFailurePolicy())
 	code := runner.Run([]string{"boom", "--failure-out", fragment})
 	if code != 3 || stdout.Len() != 0 || stderr.String() != "ERROR: registry timed out\n" {

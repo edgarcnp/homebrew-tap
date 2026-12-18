@@ -17,12 +17,7 @@ import (
 
 const maxSafeInteger int64 = 9007199254740991
 
-func stringOpt() cli.Option { return cli.Option{Kind: cli.StringOption} }
-func boolOpt() cli.Option   { return cli.Option{Kind: cli.BoolOption} }
-func multiOpt() cli.Option  { return cli.Option{Kind: cli.StringOption, Multiple: true} }
-
-func repoFor(flags *cli.Flags) (repo.Repo, error) {
-	explicit, _ := flags.OptStr("repo")
+func repoFor(explicit string) (repo.Repo, error) {
 	return repo.DiscoverRepo(explicit)
 }
 
@@ -33,10 +28,10 @@ func caskToken(d *descriptor.Descriptor) string {
 	return d.AppImage.Cask
 }
 
-func caskFileFor(flags *cli.Flags, repo repo.Repo, d *descriptor.Descriptor) string {
+func caskFileFor(tap *string, repo repo.Repo, d *descriptor.Descriptor) string {
 	root := repo.Root
-	if tap, present := flags.OptStr("tap"); present {
-		root = tap
+	if tap != nil {
+		root = *tap
 	}
 	return filepath.Join(root, "Casks", caskToken(d)+".rb")
 }

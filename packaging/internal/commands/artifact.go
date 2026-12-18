@@ -14,26 +14,27 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 )
 
+type resolveOptions struct {
+	App              *string `cli:"app"`
+	Arch             *string `cli:"arch"`
+	RequestedVersion *string `cli:"requested-version"`
+	OutputDir        *string `cli:"output-dir"`
+	Metadata         *string `cli:"metadata"`
+	MetadataOnly     bool    `cli:"metadata-only"`
+	FailureOut       *string `cli:"failure-out"`
+	Repo             string  `cli:"repo"`
+}
+
 func resolveCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[resolveOptions](cli.Definition[resolveOptions]{
 		Name:    "resolve",
 		Summary: "Resolve the requested version's metadata (--app, --arch <amd64|arm64>, --requested-version, --output-dir, --metadata, [--metadata-only], [--failure-out F])",
-		Options: map[string]cli.Option{
-			"app":               stringOpt(),
-			"arch":              stringOpt(),
-			"requested-version": stringOpt(),
-			"output-dir":        stringOpt(),
-			"metadata":          stringOpt(),
-			"metadata-only":     boolOpt(),
-			"failure-out":       stringOpt(),
-			"repo":              stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			repo, err := repoFor(flags)
+		Run: func(options *resolveOptions, _ cli.Context) error {
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
-			app, err := flags.Str("app")
+			app, err := cli.Require("app", options.App)
 			if err != nil {
 				return err
 			}
@@ -41,30 +42,29 @@ func resolveCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			archFlag, archPresent := flags.OptStr("arch")
 			if loaded.Kind == descriptor.KindFont {
-				if archPresent {
+				if options.Arch != nil {
 					return &cli.UsageError{Message: "--arch is unexpected for the arch-independent " + loaded.ID()}
 				}
-			} else if !archPresent {
+			} else if options.Arch == nil {
 				return &cli.UsageError{Message: "Missing required flag --arch"}
 			}
 			architecture := "amd64"
-			if archPresent {
-				architecture = archFlag
+			if options.Arch != nil {
+				architecture = *options.Arch
 			}
 			if architecture != "amd64" && architecture != "arm64" {
 				return &cli.UsageError{Message: "--arch must be one of amd64, arm64"}
 			}
-			requestedVersion, err := flags.Str("requested-version")
+			requestedVersion, err := cli.Require("requested-version", options.RequestedVersion)
 			if err != nil {
 				return err
 			}
-			outputDir, err := flags.Str("output-dir")
+			outputDir, err := cli.Require("output-dir", options.OutputDir)
 			if err != nil {
 				return err
 			}
-			metadataPath, err := flags.Str("metadata")
+			metadataPath, err := cli.Require("metadata", options.Metadata)
 			if err != nil {
 				return err
 			}
@@ -78,7 +78,7 @@ func resolveCommand(stdout io.Writer) cli.Command {
 				AllowPrerelease:  loaded.Kind == descriptor.KindFont && loaded.Font != nil && loaded.Font.Channel == "prerelease",
 				OutputDir:        outputDir,
 				MetadataPath:     metadataPath,
-				MetadataOnly:     flags.Bool("metadata-only"),
+				MetadataOnly:     options.MetadataOnly,
 				Token:            token,
 				RepoRoot:         repo.Root,
 			}
@@ -100,29 +100,30 @@ func resolveCommand(stdout io.Writer) cli.Command {
 			fmt.Fprintf(stdout, "%s\n", printed)
 			return nil
 		},
-	}
+	})
+}
+
+type neutralizeOptions struct {
+	App        *string `cli:"app"`
+	AppDir     *string `cli:"appdir"`
+	FailureOut *string `cli:"failure-out"`
+	Repo       string  `cli:"repo"`
 }
 
 func neutralizeCommand(stderr io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[neutralizeOptions](cli.Definition[neutralizeOptions]{
 		Name:    "neutralize",
 		Summary: "Neutralize the in-AppDir updater (--app, --appdir, [--failure-out F])",
-		Options: map[string]cli.Option{
-			"app":         stringOpt(),
-			"appdir":      stringOpt(),
-			"failure-out": stringOpt(),
-			"repo":        stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			appdir, err := flags.Str("appdir")
+		Run: func(options *neutralizeOptions, _ cli.Context) error {
+			appdir, err := cli.Require("appdir", options.AppDir)
 			if err != nil {
 				return err
 			}
-			repo, err := repoFor(flags)
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
-			app, err := flags.Str("app")
+			app, err := cli.Require("app", options.App)
 			if err != nil {
 				return err
 			}
@@ -151,24 +152,25 @@ func neutralizeCommand(stderr io.Writer) cli.Command {
 			}
 			return nil
 		},
-	}
+	})
+}
+
+type finalizeOptions struct {
+	App    *string `cli:"app"`
+	AppDir *string `cli:"appdir"`
+	Repo   string  `cli:"repo"`
 }
 
 func finalizeCommand(stderr io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[finalizeOptions](cli.Definition[finalizeOptions]{
 		Name:    "finalize",
 		Summary: "Write AppDir .env and install the runtime hook (--app, --appdir)",
-		Options: map[string]cli.Option{
-			"app":    stringOpt(),
-			"appdir": stringOpt(),
-			"repo":   stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			repo, err := repoFor(flags)
+		Run: func(options *finalizeOptions, _ cli.Context) error {
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
-			app, err := flags.Str("app")
+			app, err := cli.Require("app", options.App)
 			if err != nil {
 				return err
 			}
@@ -176,7 +178,7 @@ func finalizeCommand(stderr io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			appdir, err := flags.Str("appdir")
+			appdir, err := cli.Require("appdir", options.AppDir)
 			if err != nil {
 				return err
 			}
@@ -189,25 +191,26 @@ func finalizeCommand(stderr io.Writer) cli.Command {
 			}
 			return nil
 		},
-	}
+	})
+}
+
+type renderDesktopOptions struct {
+	App     *string `cli:"app"`
+	AppDir  *string `cli:"appdir"`
+	Version *string `cli:"version"`
+	Repo    string  `cli:"repo"`
 }
 
 func renderDesktopCommand(stdout io.Writer) cli.Command {
-	return cli.Command{
+	return cli.NewCommand[renderDesktopOptions](cli.Definition[renderDesktopOptions]{
 		Name:    "render-desktop",
 		Summary: "Render the desktop entry into the AppDir (--app, --version, --appdir)",
-		Options: map[string]cli.Option{
-			"app":     stringOpt(),
-			"appdir":  stringOpt(),
-			"version": stringOpt(),
-			"repo":    stringOpt(),
-		},
-		Run: func(flags *cli.Flags, positionals []string) error {
-			repo, err := repoFor(flags)
+		Run: func(options *renderDesktopOptions, _ cli.Context) error {
+			repo, err := repoFor(options.Repo)
 			if err != nil {
 				return err
 			}
-			app, err := flags.Str("app")
+			app, err := cli.Require("app", options.App)
 			if err != nil {
 				return err
 			}
@@ -215,11 +218,11 @@ func renderDesktopCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			appdir, err := flags.Str("appdir")
+			appdir, err := cli.Require("appdir", options.AppDir)
 			if err != nil {
 				return err
 			}
-			version, err := flags.Str("version")
+			version, err := cli.Require("version", options.Version)
 			if err != nil {
 				return err
 			}
@@ -230,5 +233,5 @@ func renderDesktopCommand(stdout io.Writer) cli.Command {
 			fmt.Fprintf(stdout, "%s\n", destination)
 			return nil
 		},
-	}
+	})
 }
