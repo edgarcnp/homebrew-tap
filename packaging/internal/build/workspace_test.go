@@ -142,13 +142,9 @@ func TestLauncherName(t *testing.T) {
 
 func TestInitWorkspaceDefaultsAndCleanup(t *testing.T) {
 	repoRoot := t.TempDir()
-	t.Setenv("TARGET_ARCH", "amd64")
-	t.Setenv("PACKAGE_VERSION", "1.2.3")
-	t.Setenv("WORK_DIR_OVERRIDE", "")
-	t.Setenv("DIST_DIR_OVERRIDE", "")
-	t.Setenv("APPIMAGE_APPDIR_OVERRIDE", "")
+	options := Options{TargetArch: "amd64", PackageVersion: "1.2.3"}
 	var stdout, stderr bytes.Buffer
-	ws, err := InitWorkspace(repo.Repo{Root: repoRoot}, workspaceDescriptor(), &stdout, &stderr)
+	ws, err := InitWorkspace(repo.Repo{Root: repoRoot}, workspaceDescriptor(), &stdout, &stderr, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,13 +177,15 @@ func TestInitWorkspaceOverrides(t *testing.T) {
 	}
 	distDir := filepath.Join(t.TempDir(), "dist")
 	appdir := filepath.Join(distDir, "custom.AppDir")
-	t.Setenv("TARGET_ARCH", "arm64")
-	t.Setenv("PACKAGE_VERSION", "1.0.0")
-	t.Setenv("WORK_DIR_OVERRIDE", workDir)
-	t.Setenv("DIST_DIR_OVERRIDE", distDir)
-	t.Setenv("APPIMAGE_APPDIR_OVERRIDE", appdir)
+	options := Options{
+		TargetArch:      "arm64",
+		PackageVersion:  "1.0.0",
+		WorkDirOverride: workDir,
+		DistDirOverride: distDir,
+		AppDirOverride:  appdir,
+	}
 	var stdout, stderr bytes.Buffer
-	ws, err := InitWorkspace(repo.Repo{Root: repoRoot}, workspaceDescriptor(), &stdout, &stderr)
+	ws, err := InitWorkspace(repo.Repo{Root: repoRoot}, workspaceDescriptor(), &stdout, &stderr, options)
 	if err != nil {
 		t.Fatal(err)
 	}

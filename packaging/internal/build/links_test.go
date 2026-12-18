@@ -342,24 +342,19 @@ func TestQuickSharunEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.QuickSharun.Env = &env
-	values, notes := QuickSharunEnv(d, func(string) string { return "" })
+	values, notes := QuickSharunEnv(d, "")
 	if values["ADD_HOOKS"] != "fix-namespaces.hook" || values["DEPLOY_OPENGL"] != "1" || values["DEPLOY_VULKAN"] != "1" {
 		t.Errorf("env = %v", values)
 	}
 	if len(notes) != 3 {
 		t.Errorf("notes = %v", notes)
 	}
-	values, _ = QuickSharunEnv(d, func(key string) string {
-		if key == "ADD_HOOKS" {
-			return "vulkan-check.hook"
-		}
-		return ""
-	})
+	values, _ = QuickSharunEnv(d, "vulkan-check.hook")
 	if values["ADD_HOOKS"] != "vulkan-check.hook:fix-namespaces.hook" {
 		t.Errorf("appended hooks = %q", values["ADD_HOOKS"])
 	}
 	empty := workspaceDescriptor()
-	values, notes = QuickSharunEnv(empty, func(string) string { return "" })
+	values, notes = QuickSharunEnv(empty, "")
 	if len(values) != 0 || len(notes) != 0 {
 		t.Errorf("empty env = %v notes = %v", values, notes)
 	}

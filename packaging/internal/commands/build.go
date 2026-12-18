@@ -28,7 +28,7 @@ func buildCommand(stdout, stderr io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			runErr := build.Build(context.Background(), repo, app, stdout, stderr)
+			runErr := build.Build(context.Background(), repo, app, stdout, stderr, build.OptionsFromEnv(os.Getenv))
 			if runErr == nil {
 				return nil
 			}

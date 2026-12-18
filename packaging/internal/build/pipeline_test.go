@@ -59,11 +59,10 @@ func resolveWorkspace(t *testing.T) *Workspace {
 }
 
 func TestResolvePayload(t *testing.T) {
-	t.Setenv("PACKAGE_VERSION", "1.2.3")
-	t.Setenv("REQUESTED_VERSION", "")
-	t.Setenv("GITHUB_TOKEN", "gh-token")
-	t.Setenv("GH_TOKEN", "fallback-token")
 	ws := resolveWorkspace(t)
+	ws.Options.PackageVersion = "1.2.3"
+	ws.Options.GitHubToken = "gh-token"
+	ws.Options.GHToken = "fallback-token"
 	payloadPath := "/work/payload.AppImage"
 	resolver := &fakeResolver{outcome: readyOutcome("1.2.3", payloadPath)}
 	if err := ResolvePayload(context.Background(), ws, resolver); err != nil {
@@ -84,10 +83,9 @@ func TestResolvePayload(t *testing.T) {
 		t.Errorf("stderr = %q", ws.Stderr.(*bytes.Buffer).String())
 	}
 
-	t.Setenv("GITHUB_TOKEN", "")
-	t.Setenv("PACKAGE_VERSION", "")
-	t.Setenv("REQUESTED_VERSION", "2.0.0")
 	ws2 := resolveWorkspace(t)
+	ws2.Options.RequestedVersion = "2.0.0"
+	ws2.Options.GHToken = "fallback-token"
 	resolver2 := &fakeResolver{outcome: readyOutcome("2.0.0", payloadPath)}
 	if err := ResolvePayload(context.Background(), ws2, resolver2); err != nil {
 		t.Fatal(err)
@@ -99,17 +97,15 @@ func TestResolvePayload(t *testing.T) {
 
 func TestResolvePayloadErrors(t *testing.T) {
 	ws := resolveWorkspace(t)
-	t.Setenv("PACKAGE_VERSION", "")
-	t.Setenv("REQUESTED_VERSION", "")
 	if err := ResolvePayload(context.Background(), ws, &fakeResolver{}); err == nil || !strings.Contains(err.Error(), "PACKAGE_VERSION or REQUESTED_VERSION") {
 		t.Errorf("missing version error = %v", err)
 	}
-	t.Setenv("PACKAGE_VERSION", "1.2.3")
-	t.Setenv("REQUESTED_VERSION", "1.2.4")
+	ws.Options.PackageVersion = "1.2.3"
+	ws.Options.RequestedVersion = "1.2.4"
 	if err := ResolvePayload(context.Background(), ws, &fakeResolver{}); err == nil || !strings.Contains(err.Error(), "!= REQUESTED_VERSION") {
 		t.Errorf("conflict error = %v", err)
 	}
-	t.Setenv("REQUESTED_VERSION", "")
+	ws.Options.RequestedVersion = ""
 	notReady := &fakeResolver{outcome: artifact.NotReady("release not found")}
 	err := ResolvePayload(context.Background(), ws, notReady)
 	var readyErr *artifact.NotReadyError
@@ -187,22 +183,20 @@ func TestBuildWorkspaceEndToEnd(t *testing.T) {
 	}, "\n"))
 
 	t.Setenv("PATH", stubDir+":"+os.Getenv("PATH"))
-	t.Setenv("APPIMAGETOOL", aitPath)
-	t.Setenv("WORK_DIR_OVERRIDE", workDir)
-	t.Setenv("DIST_DIR_OVERRIDE", distDir)
-	t.Setenv("APPIMAGE_APPDIR_OVERRIDE", "")
-	t.Setenv("TARGET_ARCH", "amd64")
-	t.Setenv("PACKAGE_VERSION", "1.2.3")
-	t.Setenv("REQUESTED_VERSION", "")
-	t.Setenv("GITHUB_TOKEN", "secret-token")
-	t.Setenv("GH_TOKEN", "other-token")
 	t.Setenv("EXTRACT_LOG", extractLog)
 	t.Setenv("QS_LOG", qsLog)
 	t.Setenv("AIT_LOG", aitLog)
 	t.Setenv("XVFB_MARKER", xvfbMark)
-	t.Setenv("SMOKE_TIMEOUT", "8")
-	t.Setenv("ADD_HOOKS", "")
-	t.Setenv("LD_LIBRARY_PATH", "")
+	options := Options{
+		TargetArch:      "amd64",
+		PackageVersion:  "1.2.3",
+		GitHubToken:     "secret-token",
+		GHToken:         "other-token",
+		WorkDirOverride: workDir,
+		DistDirOverride: distDir,
+		AppImageTool:    aitPath,
+		Smoke:           SmokeOptions{TimeoutSeconds: 8, DefunctSeconds: 3},
+	}
 
 	d := workspaceDescriptor()
 	d.Payload = descriptor.Payload{Kind: "appimage-tree", AppImageTree: &descriptor.AppImageTreePayload{Kind: "appimage-tree"}}
@@ -214,7 +208,7 @@ func TestBuildWorkspaceEndToEnd(t *testing.T) {
 
 	stderr := &bytes.Buffer{}
 	stdout := &bytes.Buffer{}
-	ws, err := InitWorkspace(repo.Repo{Root: repoRoot}, d, stdout, stderr)
+	ws, err := InitWorkspace(repo.Repo{Root: repoRoot}, d, stdout, stderr, options)
 	if err != nil {
 		t.Fatal(err)
 	}

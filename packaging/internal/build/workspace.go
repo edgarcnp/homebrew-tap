@@ -31,6 +31,7 @@ type Workspace struct {
 	PayloadPath    string
 	PayloadRoot    string
 	PackageVersion string
+	Options        Options
 	Runner         *Runner
 	Stdout         io.Writer
 	Stderr         io.Writer
@@ -165,7 +166,7 @@ func LauncherName(d *descriptor.AppImageDescriptor) (string, error) {
 }
 
 // InitWorkspace loads the build environment for one descriptor.
-func InitWorkspace(repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, stderr io.Writer) (*Workspace, error) {
+func InitWorkspace(repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, stderr io.Writer, options Options) (*Workspace, error) {
 	if stdout == nil {
 		stdout = os.Stdout
 	}
@@ -179,7 +180,7 @@ func InitWorkspace(repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, std
 	if err != nil {
 		return nil, err
 	}
-	architecture, err := TargetArchitecture(os.Getenv("TARGET_ARCH"))
+	architecture, err := TargetArchitecture(options.TargetArch)
 	if err != nil {
 		return nil, err
 	}
@@ -196,12 +197,13 @@ func InitWorkspace(repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, std
 		Architecture: architecture,
 		DebArch:      string(architecture),
 		AppImageArch: arch.AppImageArch[architecture],
+		Options:      options,
 		Stdout:       stdout,
 		Stderr:       stderr,
 	}
 	ws.Runner = &Runner{Stdout: stdout, Stderr: stderr}
 
-	if override := os.Getenv("WORK_DIR_OVERRIDE"); override != "" {
+	if override := options.WorkDirOverride; override != "" {
 		normalized, err := ValidateAbsoluteOverride(override, "WORK_DIR_OVERRIDE")
 		if err != nil {
 			return nil, err
@@ -222,7 +224,7 @@ func InitWorkspace(repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, std
 		}
 	}()
 
-	if override := os.Getenv("DIST_DIR_OVERRIDE"); override != "" {
+	if override := options.DistDirOverride; override != "" {
 		normalized, err := ValidateAbsoluteOverride(override, "DIST_DIR_OVERRIDE")
 		if err != nil {
 			return nil, err
@@ -231,11 +233,11 @@ func InitWorkspace(repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, std
 	} else {
 		ws.DistDir = filepath.Join(repoRoot, "dist")
 	}
-	ws.AppDir, err = ResolveAppDirOverride(repoRoot, ws.DistDir, os.Getenv("APPIMAGE_APPDIR_OVERRIDE"))
+	ws.AppDir, err = ResolveAppDirOverride(repoRoot, ws.DistDir, options.AppDirOverride)
 	if err != nil {
 		return nil, err
 	}
-	ws.PackageVersion = os.Getenv("PACKAGE_VERSION")
+	ws.PackageVersion = options.PackageVersion
 	if ws.PackageVersion != "" {
 		if err := ValidatePackageVersion(ws.PackageVersion); err != nil {
 			return nil, err

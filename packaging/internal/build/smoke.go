@@ -20,23 +20,6 @@ import (
 
 var loaderErrorPattern = regexp.MustCompile("symbol lookup error|undefined symbol|error while loading shared libraries|cannot open shared object|Cannot mount AppImage|AppRun not found|Failed to execute dwarfsextract")
 
-func parseSmokeSeconds(envName string, fallback int) int {
-	value := os.Getenv(envName)
-	if value == "" {
-		return fallback
-	}
-	for _, char := range value {
-		if char < '0' || char > '9' {
-			return fallback
-		}
-	}
-	parsed, err := strconv.Atoi(value)
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-
 func procStatFields(pid int) (state string, ppid int, ok bool) {
 	data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
 	if err != nil {
@@ -253,7 +236,7 @@ func killProcessGroup(cmd *exec.Cmd) {
 
 // SmokeTestAppImage runs the built AppImage headless and checks for loader and
 // unreaped-child failures.
-func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string, display string, ignoreDefunct []string, stderr io.Writer) error {
+func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string, display string, ignoreDefunct []string, options SmokeOptions, stderr io.Writer) error {
 	if stderr == nil {
 		stderr = os.Stderr
 	}
@@ -270,8 +253,9 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 			Fragment: "smoke test: AppImage is not executable",
 		}
 	}
-	timeoutSeconds := parseSmokeSeconds("SMOKE_TIMEOUT", 20)
-	defunctSeconds := parseSmokeSeconds("SMOKE_DEFUNCT_SECONDS", 3)
+	options = options.withDefaults()
+	timeoutSeconds := options.TimeoutSeconds
+	defunctSeconds := options.DefunctSeconds
 	fmt.Fprintf(stderr, "[INFO] Smoke testing: %s\n", appImage)
 
 	outputFile, err := os.CreateTemp("", "tapbuild-smoke.")

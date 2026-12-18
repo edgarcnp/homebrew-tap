@@ -134,17 +134,12 @@ func newPackFixture(t *testing.T) *packFixture {
 	writeStub(t, stubDir, "xvfb-run", xvfb)
 
 	t.Setenv("PATH", stubDir+":"+os.Getenv("PATH"))
-	t.Setenv("APPIMAGETOOL", aitPath)
 	t.Setenv("AIT_MODE", "create")
 	t.Setenv("QS_LOG", qsLog)
 	t.Setenv("AIT_LOG", aitLog)
 	t.Setenv("XVFB_MARKER", xvfbMark)
-	t.Setenv("LD_LIBRARY_PATH", "/ambient")
-	t.Setenv("ADD_HOOKS", "ambient.hook")
-	t.Setenv("SQUASHFS_METADATA_SIDECAR", "")
 	t.Setenv("GH_TOKEN", "gh")
 	t.Setenv("GITHUB_TOKEN", "github")
-	t.Setenv("SMOKE_TIMEOUT", "8")
 
 	d := workspaceDescriptor()
 	d.Payload = descriptor.Payload{Kind: "deb-files", DebFiles: &descriptor.DebFilesPayload{Kind: "deb-files", Files: []string{"usr/bin/app"}}}
@@ -167,8 +162,14 @@ func newPackFixture(t *testing.T) *packFixture {
 		DistDir:        distDir,
 		AppDir:         appDir,
 		PackageVersion: "1.2.3",
-		Stdout:         io.Discard,
-		Stderr:         stderr,
+		Options: Options{
+			AppImageTool:  aitPath,
+			AddHooks:      "ambient.hook",
+			LDLibraryPath: "/ambient",
+			Smoke:         SmokeOptions{TimeoutSeconds: 8, DefunctSeconds: 3},
+		},
+		Stdout: io.Discard,
+		Stderr: stderr,
 	}
 	ws.Runner = &Runner{Stdout: io.Discard, Stderr: stderr}
 	return &packFixture{
@@ -226,7 +227,7 @@ func TestPackSuccess(t *testing.T) {
 
 func TestPackHonorsSidecarOptOut(t *testing.T) {
 	f := newPackFixture(t)
-	t.Setenv("SQUASHFS_METADATA_SIDECAR", "0")
+	f.ws.Options.SquashfsMetadataSidecar = "0"
 	if err := RunPack(context.Background(), f.ws); err != nil {
 		t.Fatalf("RunPack error = %v\nstderr=%s", err, f.stderr.String())
 	}
@@ -239,7 +240,7 @@ func TestPackHonorsSidecarOptOut(t *testing.T) {
 func TestPackFailures(t *testing.T) {
 	t.Run("missing appimagetool", func(t *testing.T) {
 		f := newPackFixture(t)
-		t.Setenv("APPIMAGETOOL", "")
+		f.ws.Options.AppImageTool = ""
 		err := RunPack(context.Background(), f.ws)
 		if err == nil || !strings.Contains(err.Error(), "APPIMAGETOOL is not executable: <unset>") {
 			t.Errorf("error = %v", err)

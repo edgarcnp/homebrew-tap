@@ -37,8 +37,8 @@ func ResolvePayload(ctx context.Context, ws *Workspace, resolver Resolver) error
 	if resolver == nil {
 		resolver = DefaultResolver{}
 	}
-	packageVersion := os.Getenv("PACKAGE_VERSION")
-	requestedEnv := os.Getenv("REQUESTED_VERSION")
+	packageVersion := ws.Options.PackageVersion
+	requestedEnv := ws.Options.RequestedVersion
 	requestedVersion := packageVersion
 	if requestedVersion == "" {
 		requestedVersion = requestedEnv
@@ -51,9 +51,9 @@ func ResolvePayload(ctx context.Context, ws *Workspace, resolver Resolver) error
 	}
 	stderr := workspaceStderr(ws)
 	fmt.Fprintf(stderr, "[INFO] Resolving %s for %s\n", ws.AppID, ws.DebArch)
-	token := os.Getenv("GITHUB_TOKEN")
+	token := ws.Options.GitHubToken
 	if token == "" {
-		token = os.Getenv("GH_TOKEN")
+		token = ws.Options.GHToken
 	}
 	request := artifact.ResolveRequest{
 		Architecture:     ws.Architecture,
@@ -88,17 +88,17 @@ func ResolvePayload(ctx context.Context, ws *Workspace, resolver Resolver) error
 }
 
 // Build loads one app descriptor and runs the build pipeline.
-func Build(ctx context.Context, repo repo.Repo, app string, stdout, stderr io.Writer) error {
+func Build(ctx context.Context, repo repo.Repo, app string, stdout, stderr io.Writer, options Options) error {
 	d, err := descriptor.LoadAppImageDescriptor(repo, app)
 	if err != nil {
 		return err
 	}
-	return BuildApp(ctx, repo, d, stdout, stderr, nil)
+	return BuildApp(ctx, repo, d, stdout, stderr, nil, options)
 }
 
 // BuildApp initializes the workspace for a descriptor and builds it.
-func BuildApp(ctx context.Context, repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, stderr io.Writer, resolver Resolver) error {
-	ws, err := InitWorkspace(repo, d, stdout, stderr)
+func BuildApp(ctx context.Context, repo repo.Repo, d *descriptor.AppImageDescriptor, stdout, stderr io.Writer, resolver Resolver, options Options) error {
+	ws, err := InitWorkspace(repo, d, stdout, stderr, options)
 	if err != nil {
 		return err
 	}

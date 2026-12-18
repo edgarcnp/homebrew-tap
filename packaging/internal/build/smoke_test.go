@@ -66,7 +66,7 @@ func withSmokePath(t *testing.T, stubDir string) {
 func TestSmokeMissingAndNotExecutable(t *testing.T) {
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "missing.AppImage")
-	err := SmokeTestAppImage(context.Background(), missing, nil, "wayland", nil, io.Discard)
+	err := SmokeTestAppImage(context.Background(), missing, nil, "wayland", nil, DefaultSmokeOptions(), io.Discard)
 	var missingErr *ArtifactMissingError
 	if !errors.As(err, &missingErr) || missingErr.FailureMessage() != "smoke test: missing AppImage" {
 		t.Errorf("missing error = %#v", err)
@@ -75,7 +75,7 @@ func TestSmokeMissingAndNotExecutable(t *testing.T) {
 	if err := os.WriteFile(notExec, []byte("#!/bin/sh\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	err = SmokeTestAppImage(context.Background(), notExec, nil, "wayland", nil, io.Discard)
+	err = SmokeTestAppImage(context.Background(), notExec, nil, "wayland", nil, DefaultSmokeOptions(), io.Discard)
 	var notExecErr *ArtifactMissingError
 	if !errors.As(err, &notExecErr) || notExecErr.FailureMessage() != "smoke test: AppImage is not executable" {
 		t.Errorf("not executable error = %#v", err)
@@ -85,7 +85,7 @@ func TestSmokeMissingAndNotExecutable(t *testing.T) {
 func TestSmokeWestonMissing(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nsleep 0.1\n")
-	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, io.Discard)
+	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, DefaultSmokeOptions(), io.Discard)
 	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || guard.FailureMessage() != "smoke test: weston is missing" || !strings.Contains(err.Error(), "needs weston") {
 		t.Errorf("weston missing error = %#v", err)
@@ -96,10 +96,9 @@ func TestSmokeWestonExposesNoSocket(t *testing.T) {
 	stubDir := t.TempDir()
 	smokeScript(t, stubDir, "weston", "#!/bin/sh\nexit 1\n")
 	withSmokePath(t, stubDir)
-	t.Setenv("SMOKE_TIMEOUT", "8")
 	t.Setenv("TMPDIR", t.TempDir())
 	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nsleep 0.1\n")
-	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, io.Discard)
+	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, DefaultSmokeOptions(), io.Discard)
 	var guard *guard.GuardViolationError
 	if !errors.As(err, &guard) || guard.FailureMessage() != "smoke test: weston exposed no Wayland socket" || !strings.Contains(err.Error(), "did not expose a Wayland socket") {
 		t.Errorf("weston socket error = %#v", err)
@@ -110,10 +109,9 @@ func TestSmokeWaylandPassesAndCleansUp(t *testing.T) {
 	withSmokePath(t, westonStubDir(t))
 	workDir := t.TempDir()
 	t.Setenv("TMPDIR", workDir)
-	t.Setenv("SMOKE_TIMEOUT", "8")
 	var stderr bytes.Buffer
 	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nsleep 0.2\n")
-	if err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, &stderr); err != nil {
+	if err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, DefaultSmokeOptions(), &stderr); err != nil {
 		t.Fatalf("smoke error = %v stderr=%s", err, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "Smoke testing:") || !strings.Contains(stderr.String(), "Smoke test passed:") {
@@ -129,9 +127,8 @@ func TestSmokeXvfbBranch(t *testing.T) {
 	withSmokePath(t, westonStubDir(t))
 	marker := filepath.Join(t.TempDir(), "xvfb-used")
 	t.Setenv("XVFB_MARKER", marker)
-	t.Setenv("SMOKE_TIMEOUT", "8")
 	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nsleep 0.2\n")
-	if err := SmokeTestAppImage(context.Background(), app, nil, "xvfb", nil, io.Discard); err != nil {
+	if err := SmokeTestAppImage(context.Background(), app, nil, "xvfb", nil, DefaultSmokeOptions(), io.Discard); err != nil {
 		t.Fatalf("smoke error = %v", err)
 	}
 	if _, err := os.Stat(marker); err != nil {
@@ -141,9 +138,8 @@ func TestSmokeXvfbBranch(t *testing.T) {
 
 func TestSmokeLoaderErrors(t *testing.T) {
 	withSmokePath(t, westonStubDir(t))
-	t.Setenv("SMOKE_TIMEOUT", "8")
 	app := smokeApp(t, t.TempDir(), "#!/bin/sh\necho \"symbol lookup error: /lib/x.so.1: undefined symbol: foo\"\n")
-	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, io.Discard)
+	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, DefaultSmokeOptions(), io.Discard)
 	var smokeErr *SmokeFailedError
 	if !errors.As(err, &smokeErr) || smokeErr.FailureMessage() != "smoke test: loader errors" || !strings.Contains(err.Error(), "loader errors") {
 		t.Errorf("loader error = %#v", err)
@@ -155,8 +151,7 @@ func TestSmokeUnreapedChildAndIgnore(t *testing.T) {
 		t.Skip("python3 not available")
 	}
 	withSmokePath(t, westonStubDir(t))
-	t.Setenv("SMOKE_TIMEOUT", "4")
-	t.Setenv("SMOKE_DEFUNCT_SECONDS", "1")
+	options := SmokeOptions{TimeoutSeconds: 4, DefunctSeconds: 1}
 	app := smokeApp(t, t.TempDir(), strings.Join([]string{
 		"#!/bin/sh",
 		"exec python3 -c 'import os, time",
@@ -166,33 +161,43 @@ func TestSmokeUnreapedChildAndIgnore(t *testing.T) {
 		"time.sleep(30)'",
 		"",
 	}, "\n"))
-	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, io.Discard)
+	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, options, io.Discard)
 	var smokeErr *SmokeFailedError
 	if !errors.As(err, &smokeErr) || smokeErr.FailureMessage() != "smoke test: unreaped child" || !strings.Contains(err.Error(), "kept pid") {
 		t.Errorf("unreaped error = %#v", err)
 	}
-	if err := SmokeTestAppImage(context.Background(), app, nil, "wayland", []string{"sh"}, io.Discard); err != nil {
+	if err := SmokeTestAppImage(context.Background(), app, nil, "wayland", []string{"sh"}, options, io.Discard); err != nil {
 		t.Errorf("ignored defunct error = %v", err)
 	}
 }
 
 func TestSmokeNonzeroExitFails(t *testing.T) {
 	withSmokePath(t, westonStubDir(t))
-	t.Setenv("SMOKE_TIMEOUT", "8")
 	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nexit 1\n")
-	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, io.Discard)
+	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, DefaultSmokeOptions(), io.Discard)
 	var smokeErr *SmokeFailedError
 	if !errors.As(err, &smokeErr) || smokeErr.FailureMessage() != "smoke test: nonzero exit" || !strings.Contains(err.Error(), "exited with") {
 		t.Errorf("nonzero exit error = %#v", err)
 	}
 }
 
-func TestSmokeInvalidTimeoutFallsBack(t *testing.T) {
-	withSmokePath(t, westonStubDir(t))
-	t.Setenv("SMOKE_TIMEOUT", "not-a-number")
-	t.Setenv("SMOKE_DEFUNCT_SECONDS", "also-not")
-	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nexit 0\n")
-	if err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, io.Discard); err != nil {
-		t.Fatalf("smoke error = %v", err)
+func TestOptionsFromEnvSmokeFallback(t *testing.T) {
+	options := OptionsFromEnv(func(key string) string {
+		switch key {
+		case "SMOKE_TIMEOUT":
+			return "not-a-number"
+		case "SMOKE_DEFUNCT_SECONDS":
+			return "also-not"
+		case "SQUASHFS_METADATA_SIDECAR":
+			return ""
+		}
+		return ""
+	})
+	want := SmokeOptions{TimeoutSeconds: 20, DefunctSeconds: 3}
+	if options.Smoke != want {
+		t.Errorf("smoke options = %+v, want %+v", options.Smoke, want)
+	}
+	if options.metadataSidecar() != "1" {
+		t.Errorf("sidecar default = %q", options.metadataSidecar())
 	}
 }

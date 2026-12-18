@@ -34,7 +34,7 @@ func RunQuickSharun(ctx context.Context, ws *Workspace, targets []string, env ma
 	if configured != "" {
 		searchPath += ":" + configured
 	}
-	if ambient := os.Getenv("LD_LIBRARY_PATH"); ambient != "" && ambient != configured {
+	if ambient := ws.Options.LDLibraryPath; ambient != "" && ambient != configured {
 		searchPath += ":" + ambient
 	}
 	additions["LD_LIBRARY_PATH"] = searchPath
@@ -93,17 +93,13 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 	}
 	// quick-sharun exports this default for its own appimagetool call; the
 	// pipeline invokes appimagetool separately, so mirror the default here.
-	sidecar := os.Getenv("SQUASHFS_METADATA_SIDECAR")
-	if sidecar == "" {
-		sidecar = "1"
-	}
 	env := map[string]string{
 		"APPDIR":                    ws.AppDir,
 		"OUTPATH":                   ws.DistDir,
 		"OUTNAME":                   ws.PackageName + "-" + ws.PackageVersion + "-" + ws.AppImageArch + ".AppImage",
 		"ARCH":                      ws.AppImageArch,
 		"VERSION":                   ws.PackageVersion,
-		"SQUASHFS_METADATA_SIDECAR": sidecar,
+		"SQUASHFS_METADATA_SIDECAR": ws.Options.metadataSidecar(),
 	}
 	if err := os.MkdirAll(ws.DistDir, 0o755); err != nil {
 		return err
@@ -111,7 +107,7 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 	if _, err := exec.LookPath("quick-sharun"); err != nil {
 		return fmt.Errorf("quick-sharun is required.\nInstall the Anylinux tools (packaging/scripts/install-anylinux-tools.sh) or add it to PATH.")
 	}
-	appImageTool := os.Getenv("APPIMAGETOOL")
+	appImageTool := ws.Options.AppImageTool
 	if !appImageToolExecutable(appImageTool) {
 		display := appImageTool
 		if display == "" {
@@ -123,7 +119,7 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 	if err != nil {
 		return err
 	}
-	quickEnv, notes := QuickSharunEnv(d, os.Getenv)
+	quickEnv, notes := QuickSharunEnv(d, ws.Options.AddHooks)
 	quickSharunNotes(stderr, notes)
 	for key, value := range quickEnv {
 		env[key] = value
@@ -191,7 +187,7 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 	if d.Smoke != nil {
 		ignoreDefunct = d.Smoke.IgnoreDefunct
 	}
-	if err := SmokeTestAppImage(ctx, outputFile, launchArgs, display, ignoreDefunct, stderr); err != nil {
+	if err := SmokeTestAppImage(ctx, outputFile, launchArgs, display, ignoreDefunct, ws.Options.Smoke, stderr); err != nil {
 		return err
 	}
 	fmt.Fprintf(stderr, "[INFO] Built AppImage: %s\n", outputFile)

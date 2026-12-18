@@ -14,16 +14,13 @@ import (
 
 // QuickSharunEnv returns the descriptor's quick-sharun environment additions
 // and the log notes for them.
-func QuickSharunEnv(d *descriptor.AppImageDescriptor, getenv func(string) string) (map[string]string, []string) {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
+func QuickSharunEnv(d *descriptor.AppImageDescriptor, ambientHooks string) (map[string]string, []string) {
 	values := map[string]string{}
 	notes := []string{}
 	if d.QuickSharun.Hooks != nil && len(*d.QuickSharun.Hooks) > 0 {
 		hooks := strings.Join(*d.QuickSharun.Hooks, ":")
-		if existing := getenv("ADD_HOOKS"); existing != "" {
-			hooks = existing + ":" + hooks
+		if ambientHooks != "" {
+			hooks = ambientHooks + ":" + hooks
 		}
 		values["ADD_HOOKS"] = hooks
 		notes = append(notes, "quick-sharun ADD_HOOKS="+hooks)
