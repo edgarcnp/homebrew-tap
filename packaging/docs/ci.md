@@ -90,9 +90,15 @@ gates, reports, retry plans, releases, and the `internal/contract` workflow,
 action and shell-script contracts (those build `tapbuild` in `TestMain` and need
 `bash`). `gofmt -l .` and
 `go vet ./...` are part of the same gate. The push/PR workflow's
-`go-engine` job installs the pinned toolchain through `install-go.sh` and
-runs all three plus `go build ./cmd/tapbuild`. The signature tests need
-`gpg`/`gpgv` (the `gnupg` package).
+`go-engine` job sets up the pinned toolchain through the caching
+`setup-packaging` action and runs all three plus `go build ./cmd/tapbuild`.
+The signature tests need `gpg`/`gpgv` (the `gnupg` package).
+
+CI caches the extracted Go toolchain under `$RUNNER_TEMP/tapbuild-go-<version>`,
+keyed by runner OS, architecture and the version in `packaging/go.mod`, so
+`install-go.sh` skips the download on a cache hit. Only trusted refs and
+same-repository PRs save the cache; fork PRs restore only. Container jobs whose
+image already carries the matching Go toolchain bypass the cache.
 
 `packaging/scripts/check-tools.sh` builds `packaging/bin/tapbuild` (unless
 `TAPBUILD_BIN` names a binary) and runs `tapbuild check --all`: every descriptor, its CI

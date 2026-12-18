@@ -451,3 +451,34 @@ func TestBuildWorkflowContract(t *testing.T) {
 		t.Error("workflow still reads source/dist, but tapbuild writes dist under TAPBUILD_REPO_ROOT")
 	}
 }
+
+func TestGoToolchainCacheContract(t *testing.T) {
+	root := testutil.RepoRoot(t)
+	for _, file := range []string{
+		".github/actions/setup-packaging/action.yml",
+		".github/workflows/tests.yml",
+		".github/workflows/cask-smoke.yml",
+	} {
+		text := readContractFile(t, root, file)
+		for _, want := range []string{
+			"actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0",
+			"actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0",
+			"path: ${{ runner.temp }}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}",
+			"key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-go-${{ steps.go-toolchain.outputs.version }}",
+			"steps.go-cache.outputs.cache-hit != 'true'",
+			"github.event.pull_request.head.repo.full_name == github.repository",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s missing %q", file, want)
+			}
+		}
+	}
+	tests := readContractFile(t, root, ".github/workflows/tests.yml")
+	engineIndex := strings.Index(tests, "  go-engine:")
+	if engineIndex < 0 {
+		t.Fatal("tests.yml has no go-engine job")
+	}
+	if !strings.Contains(tests[engineIndex:], "uses: ./.github/actions/setup-packaging") {
+		t.Error("go-engine does not use the caching setup-packaging action")
+	}
+}

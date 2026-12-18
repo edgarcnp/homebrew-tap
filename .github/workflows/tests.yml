@@ -77,6 +77,33 @@ jobs:
           path: ${{ steps.set-up-homebrew.outputs.gems-path }}
           key: ${{ matrix.os }}-rubygems-${{ steps.set-up-homebrew.outputs.gems-hash }}
 
+      - name: Resolve the Go toolchain
+        id: go-toolchain
+        env:
+          TAP_REPO: ${{ github.repository }}
+        run: |
+          cd "$(brew --repository "$TAP_REPO")"
+          version="$(awk '$1 == "go" {print $2; exit}' packaging/go.mod)"
+          needs_cache=true
+          if command -v go >/dev/null 2>&1 &&
+            [[ "$(go env GOVERSION 2>/dev/null || true)" == "go${version}" ]]
+          then
+            needs_cache=false
+          fi
+          {
+            echo "version=${version}"
+            echo "needs_cache=${needs_cache}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Restore the Go toolchain
+        id: go-cache
+        if: steps.go-toolchain.outputs.needs_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+          key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+
       - name: Check packaging tools
         env:
           TAP_REPO: ${{ github.repository }}
@@ -86,6 +113,20 @@ jobs:
           # app.json. No AppImage build; the Go tapbuild binary is built on demand.
           cd "$(brew --repository "$TAP_REPO")"
           packaging/scripts/check-tools.sh
+
+      - name: Save the Go toolchain
+        # Same-repo PRs and main pushes may save; fork PRs only restore, so a
+        # fork cannot poison the toolchain cache main later restores.
+        if: >-
+          steps.go-toolchain.outputs.needs_cache == 'true' &&
+          steps.go-cache.outputs.cache-hit != 'true' &&
+          (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+          key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-go-${{ steps.go-toolchain.outputs.version }}
 
       - name: Shellcheck packaging scripts
         env:
@@ -152,11 +193,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Go
-        run: |
-          toolchain="${RUNNER_TEMP}/go-toolchain"
-          bash packaging/scripts/install-go.sh "${toolchain}"
-          echo "${toolchain}/go/bin" >> "${GITHUB_PATH}"
+      - uses: ./.github/actions/setup-packaging
       - name: Test the Go packaging engine
         run: |
           cd packaging

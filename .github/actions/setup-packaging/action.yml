@@ -14,6 +14,30 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Resolve the Go toolchain
+      id: go-toolchain
+      shell: bash
+      working-directory: ${{ inputs.dir }}
+      run: |
+        version="$(awk '$1 == "go" {print $2; exit}' packaging/go.mod)"
+        needs_cache=true
+        if command -v go >/dev/null 2>&1 &&
+          [[ "$(go env GOVERSION 2>/dev/null || true)" == "go${version}" ]]
+        then
+          needs_cache=false
+        fi
+        {
+          echo "version=${version}"
+          echo "needs_cache=${needs_cache}"
+        } >> "${GITHUB_OUTPUT}"
+    - name: Restore the Go toolchain
+      id: go-cache
+      if: steps.go-toolchain.outputs.needs_cache == 'true'
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-go-${{ steps.go-toolchain.outputs.version }}
     - name: Build the packaging CLI
       shell: bash
       working-directory: ${{ inputs.dir }}
@@ -21,3 +45,21 @@ runs:
         bash packaging/scripts/setup-tapbuild.sh .
         echo "TAPBUILD_REPO_ROOT=${PWD}" >> "${GITHUB_ENV}"
         echo "${PWD}/packaging/bin" >> "${GITHUB_PATH}"
+        toolchain="${RUNNER_TEMP}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}"
+        if [[ -x "${toolchain}/go/bin/go" ]]
+        then
+          echo "${toolchain}/go/bin" >> "${GITHUB_PATH}"
+        fi
+    - name: Save the Go toolchain
+      # Same-repo PRs and trusted refs may save; fork PRs only restore, so a
+      # fork cannot poison the toolchain cache main later restores.
+      if: >-
+        steps.go-toolchain.outputs.needs_cache == 'true' &&
+        steps.go-cache.outputs.cache-hit != 'true' &&
+        (github.event_name != 'pull_request' ||
+        github.event.pull_request.head.repo.full_name == github.repository)
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-go-${{ steps.go-toolchain.outputs.version }}

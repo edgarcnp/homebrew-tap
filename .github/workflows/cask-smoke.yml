@@ -40,15 +40,63 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install all casks and verify declared binaries, fonts and one desktop entry
+      - name: Resolve the Go toolchain
+        id: go-toolchain
+        env:
+          TAP_REPO: ${{ github.repository }}
+        run: |
+          cd "$(brew --repository "$TAP_REPO")"
+          version="$(awk '$1 == "go" {print $2; exit}' packaging/go.mod)"
+          needs_cache=true
+          if command -v go >/dev/null 2>&1 &&
+            [[ "$(go env GOVERSION 2>/dev/null || true)" == "go${version}" ]]
+          then
+            needs_cache=false
+          fi
+          {
+            echo "version=${version}"
+            echo "needs_cache=${needs_cache}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Restore the Go toolchain
+        id: go-cache
+        if: steps.go-toolchain.outputs.needs_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+          key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+
+      - name: Build the packaging CLI
         env:
           TAP_REPO: ${{ github.repository }}
         run: |
           tap_dir="$(brew --repository "$TAP_REPO")"
           cd "$tap_dir"
           bash packaging/scripts/setup-tapbuild.sh .
-          export PATH="$tap_dir/packaging/bin:$PATH"
-          export TAPBUILD_REPO_ROOT="$tap_dir"
+          echo "TAPBUILD_REPO_ROOT=${tap_dir}" >> "${GITHUB_ENV}"
+          echo "${tap_dir}/packaging/bin" >> "${GITHUB_PATH}"
+
+      - name: Save the Go toolchain
+        # Same-repo PRs and trusted refs may save; fork PRs only restore, so a
+        # fork cannot poison the toolchain cache main later restores.
+        if: >-
+          steps.go-toolchain.outputs.needs_cache == 'true' &&
+          steps.go-cache.outputs.cache-hit != 'true' &&
+          (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+          key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+
+      - name: Install all casks and verify declared binaries, fonts and one desktop entry
+        env:
+          TAP_REPO: ${{ github.repository }}
+        run: |
+          tap_dir="$(brew --repository "$TAP_REPO")"
+          cd "$tap_dir"
           # Homebrew loads casks by name only: a path or a Ruby source file is
           # refused, and a bare token would resolve against homebrew/cask
           # first, so every lookup here names this tap as well.
