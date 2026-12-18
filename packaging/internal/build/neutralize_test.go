@@ -120,6 +120,33 @@ func TestNeutralizePatchesTextAndELF(t *testing.T) {
 	}
 }
 
+func TestNeutralizePreservesPatchedFileMode(t *testing.T) {
+	appDir := t.TempDir()
+	writeTestFile(t, appDir, "bin/little-genius", elfWith(testEndpoint))
+	binary := filepath.Join(appDir, "bin/little-genius")
+	if err := os.Chmod(binary, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NeutralizeUpdater(descriptorWith(descriptor.UpdaterConfig{
+		PatchEndpoint: &descriptor.EndpointPatch{
+			From:              testEndpoint,
+			TextReplacement:   "update.invalid",
+			BinaryReplacement: testBinaryReplacement,
+			Targets:           descriptor.PatchTargets{Paths: []string{"bin/little-genius"}},
+		},
+	}), appDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Errorf("patched mode = %o, want 755", info.Mode().Perm())
+	}
+}
+
 func TestNeutralizeSkipsNodeModulesButScansIt(t *testing.T) {
 	appDir := t.TempDir()
 	writeTestFile(t, appDir, "node_modules/dep/index.js", []byte(testEndpoint))

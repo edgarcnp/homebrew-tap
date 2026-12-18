@@ -155,7 +155,7 @@ func patchEndpoint(appDirPath string, patch *descriptor.EndpointPatch, report *N
 		if elf && len(updated) != len(original) {
 			return fmt.Errorf("ELF patch changed the size of %s: %d -> %d", file, len(original), len(updated))
 		}
-		if err := writeFileInside(appDirPath, file, updated, 0o644); err != nil {
+		if err := writeFileInside(appDirPath, file, updated, info.Mode().Perm()); err != nil {
 			return err
 		}
 		report.PatchedFiles = append(report.PatchedFiles, file)
