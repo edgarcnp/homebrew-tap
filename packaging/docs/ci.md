@@ -96,9 +96,11 @@ The signature tests need `gpg`/`gpgv` (the `gnupg` package).
 
 CI caches the extracted Go toolchain under `$RUNNER_TEMP/tapbuild-go-<version>`,
 keyed by runner OS, architecture and the version in `packaging/go.mod`, so
-`install-go.sh` skips the download on a cache hit. Only trusted refs and
-same-repository PRs save the cache; fork PRs restore only. Container jobs whose
-image already carries the matching Go toolchain bypass the cache.
+`install-go.sh` skips the download on a cache hit. It also caches `GOCACHE`
+under `$RUNNER_TEMP/tapbuild-gocache-<version>` with the same key, so later
+jobs reuse the compiled Go packages. Only trusted refs and same-repository PRs
+save either cache; fork PRs restore only. Container jobs whose image already
+carries the matching Go toolchain bypass the toolchain cache.
 
 `packaging/scripts/check-tools.sh` builds `packaging/bin/tapbuild` (unless
 `TAPBUILD_BIN` names a binary) and runs `tapbuild check --all`: every descriptor, its CI

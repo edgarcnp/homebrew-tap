@@ -482,3 +482,42 @@ func TestGoToolchainCacheContract(t *testing.T) {
 		t.Error("go-engine does not use the caching setup-packaging action")
 	}
 }
+
+func TestGoBuildCacheContract(t *testing.T) {
+	root := testutil.RepoRoot(t)
+	cachePath := "path: ${{ runner.temp }}/tapbuild-gocache-${{ steps.go-toolchain.outputs.version }}"
+	cacheKey := "key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-gocache-${{ steps.go-toolchain.outputs.version }}"
+	cacheEnv := "GOCACHE: ${{ runner.temp }}/tapbuild-gocache-${{ steps.go-toolchain.outputs.version }}"
+	for _, file := range []string{
+		".github/actions/setup-packaging/action.yml",
+		".github/workflows/tests.yml",
+		".github/workflows/cask-smoke.yml",
+	} {
+		text := readContractFile(t, root, file)
+		for _, want := range []string{
+			"actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0",
+			"actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0",
+			cachePath,
+			cacheKey,
+			cacheEnv,
+			"steps.go-build-cache.outputs.cache-hit != 'true'",
+			"github.event.pull_request.head.repo.full_name == github.repository",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s missing %q", file, want)
+			}
+		}
+	}
+	setup := readContractFile(t, root, ".github/actions/setup-packaging/action.yml")
+	if !strings.Contains(setup, `echo "GOCACHE=${GOCACHE}" >> "${GITHUB_ENV}"`) {
+		t.Error("setup-packaging does not export GOCACHE to later steps")
+	}
+	tests := readContractFile(t, root, ".github/workflows/tests.yml")
+	if !strings.Contains(workflowStepBody(t, tests, "Check packaging tools"), cacheEnv) {
+		t.Error("test-bot does not build with the Go build cache")
+	}
+	caskSmoke := readContractFile(t, root, ".github/workflows/cask-smoke.yml")
+	if !strings.Contains(workflowStepBody(t, caskSmoke, "Build the packaging CLI"), cacheEnv) {
+		t.Error("cask-smoke does not build with the Go build cache")
+	}
+}

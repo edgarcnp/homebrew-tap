@@ -38,18 +38,40 @@ runs:
       with:
         path: ${{ runner.temp }}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}
         key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-go-${{ steps.go-toolchain.outputs.version }}
+    - name: Restore the Go build cache
+      id: go-build-cache
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/tapbuild-gocache-${{ steps.go-toolchain.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-gocache-${{ steps.go-toolchain.outputs.version }}
     - name: Build the packaging CLI
       shell: bash
       working-directory: ${{ inputs.dir }}
+      env:
+        GOCACHE: ${{ runner.temp }}/tapbuild-gocache-${{ steps.go-toolchain.outputs.version }}
       run: |
         bash packaging/scripts/setup-tapbuild.sh .
         echo "TAPBUILD_REPO_ROOT=${PWD}" >> "${GITHUB_ENV}"
         echo "${PWD}/packaging/bin" >> "${GITHUB_PATH}"
+        echo "GOCACHE=${GOCACHE}" >> "${GITHUB_ENV}"
         toolchain="${RUNNER_TEMP}/tapbuild-go-${{ steps.go-toolchain.outputs.version }}"
         if [[ -x "${toolchain}/go/bin/go" ]]
         then
           echo "${toolchain}/go/bin" >> "${GITHUB_PATH}"
         fi
+    - name: Save the Go build cache
+      # Same-repo PRs and trusted refs may save; fork PRs only restore, so a
+      # fork cannot poison the cache main later restores.
+      if: >-
+        steps.go-build-cache.outputs.cache-hit != 'true' &&
+        (github.event_name != 'pull_request' ||
+        github.event.pull_request.head.repo.full_name == github.repository)
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/tapbuild-gocache-${{ steps.go-toolchain.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-tapbuild-gocache-${{ steps.go-toolchain.outputs.version }}
     - name: Save the Go toolchain
       # Same-repo PRs and trusted refs may save; fork PRs only restore, so a
       # fork cannot poison the toolchain cache main later restores.
