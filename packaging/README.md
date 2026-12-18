@@ -31,7 +31,8 @@ packaging/
   internal/debversion/     Debian version parsing, ordering and sorting
   internal/metadata/       metadata.json validation, read and write
   internal/guard/          path, host, pattern and input guards
-  internal/orderedjson/    ordered JSON parsing/encoding and marshal helpers
+  internal/orderedjson/    ordered JSON parsing, encoding and lookup
+  internal/jscompat/       JavaScript-compatible JSON wire helpers
   internal/atomicfile/     atomic file writes
   internal/repo/           repository root discovery and layout paths
   internal/placeholder/    placeholder substitution
@@ -63,7 +64,7 @@ packaging/
 `internal/` is a library with no import-time side effects; `internal/commands`
 holds the thin CLI adapters and command table. The folders group by role, not
 file kind — the shared primitives (`arch`, `debversion`, `metadata`, `guard`,
-`orderedjson`, `atomicfile`, `repo`, `placeholder`) know nothing about a cask,
+`orderedjson`, `jscompat`, `atomicfile`, `repo`, `placeholder`) know nothing about a cask,
 `descriptor/` owns the `app.json` types and invariants, `build/` implements the
 descriptor-driven build steps, `artifact/` resolves upstream sources. Go tests
 live beside each package as `*_test.go`; `internal/contract` holds the

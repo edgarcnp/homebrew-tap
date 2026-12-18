@@ -1,7 +1,6 @@
 package cask
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -24,46 +23,37 @@ type State struct {
 	FontSHA256 string
 }
 
-// MarshalJSON renders the cask state as the CLI's read output.
+type stateArchHashesJSON struct {
+	Arm64 *string `json:"arm64,omitempty"`
+	Amd64 *string `json:"amd64,omitempty"`
+}
+
+type appImageStateJSON struct {
+	Kind    string              `json:"kind"`
+	Version string              `json:"version"`
+	SHA256  stateArchHashesJSON `json:"sha256"`
+}
+
+type fontStateJSON struct {
+	Kind    string `json:"kind"`
+	Version string `json:"version"`
+	SHA256  string `json:"sha256"`
+}
+
+// MarshalJSON renders the cask state as the CLI's read output, keeping the
+// pinned arm64 hash before amd64.
 func (s State) MarshalJSON() ([]byte, error) {
-	var buffer bytes.Buffer
-	version, err := json.Marshal(s.Version)
-	if err != nil {
-		return nil, err
-	}
 	if s.Kind == "font" {
-		hash, err := json.Marshal(s.FontSHA256)
-		if err != nil {
-			return nil, err
-		}
-		buffer.WriteString("{\"kind\":\"font\",\"version\":")
-		buffer.Write(version)
-		buffer.WriteString(",\"sha256\":")
-		buffer.Write(hash)
-		buffer.WriteByte('}')
-		return buffer.Bytes(), nil
+		return json.Marshal(fontStateJSON{Kind: "font", Version: s.Version, SHA256: s.FontSHA256})
 	}
-	buffer.WriteString("{\"kind\":\"appimage\",\"version\":")
-	buffer.Write(version)
-	buffer.WriteString(",\"sha256\":{")
-	wrote := false
-	for _, arch := range []arch.Architecture{arch.Arm64, arch.Amd64} {
-		hash, ok := s.SHA256[arch]
-		if !ok {
-			continue
-		}
-		if wrote {
-			buffer.WriteByte(',')
-		}
-		wrote = true
-		key, _ := json.Marshal(string(arch))
-		value, _ := json.Marshal(hash)
-		buffer.Write(key)
-		buffer.WriteByte(':')
-		buffer.Write(value)
+	hashes := stateArchHashesJSON{}
+	if value, ok := s.SHA256[arch.Arm64]; ok {
+		hashes.Arm64 = &value
 	}
-	buffer.WriteString("}}")
-	return buffer.Bytes(), nil
+	if value, ok := s.SHA256[arch.Amd64]; ok {
+		hashes.Amd64 = &value
+	}
+	return json.Marshal(appImageStateJSON{Kind: "appimage", Version: s.Version, SHA256: hashes})
 }
 
 var (

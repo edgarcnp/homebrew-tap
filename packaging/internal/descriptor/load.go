@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
@@ -182,7 +183,7 @@ type DescriptorExport struct {
 
 // DescriptorExportOf builds the CI projection.
 func DescriptorExportOf(descriptor *AppImageDescriptor) DescriptorExport {
-	architectures, _ := orderedjson.MarshalJSONCompact(descriptor.Architectures)
+	architectures, _ := jscompat.MarshalCompact(descriptor.Architectures)
 	return DescriptorExport{
 		ID:            descriptor.ID,
 		Name:          descriptor.AppName,
@@ -236,7 +237,7 @@ func DescriptorLines(descriptor *AppImageDescriptor, format string) []string {
 
 // MarshalPretty renders any value as two-space pretty JSON plus newline.
 func MarshalPretty(value any) ([]byte, error) {
-	compact, err := orderedjson.MarshalJSONCompact(value)
+	compact, err := jscompat.MarshalCompact(value)
 	if err != nil {
 		return nil, err
 	}

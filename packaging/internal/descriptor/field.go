@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
@@ -11,7 +12,7 @@ import (
 // text, objects and arrays as compact JSON. A missing field or JSON null
 // reports false.
 func LookupField(d Descriptor, field string) (string, bool, error) {
-	compact, err := orderedjson.MarshalJSONCompact(d)
+	compact, err := jscompat.MarshalCompact(d)
 	if err != nil {
 		return "", false, err
 	}
@@ -31,7 +32,7 @@ func LookupField(d Descriptor, field string) (string, bool, error) {
 	case json.Number:
 		return typed.String(), true, nil
 	default:
-		encoded, err := orderedjson.MarshalJSONCompact(value)
+		encoded, err := jscompat.MarshalCompact(value)
 		if err != nil {
 			return "", false, err
 		}

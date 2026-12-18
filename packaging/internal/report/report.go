@@ -9,12 +9,11 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 )
 
 // The API's phases.
@@ -156,10 +155,6 @@ func containsString(values []string, value string) bool {
 	return false
 }
 
-func utf16Length(value string) int {
-	return len(utf16.Encode([]rune(value)))
-}
-
 func truncateToBytes(value string, max int) string {
 	used := 0
 	end := 0
@@ -187,7 +182,7 @@ func assertCorrelationID(value, label string, echo bool) (string, error) {
 	if _, err := guard.SingleLine(value, label); err != nil {
 		return "", err
 	}
-	if utf16Length(value) > correlationIDMaxLen {
+	if jscompat.UTF16Len(value) > correlationIDMaxLen {
 		return "", fmt.Errorf("%s is longer than %d characters", label, correlationIDMaxLen)
 	}
 	if !correlationIDPattern.MatchString(value) {
@@ -387,7 +382,7 @@ func BuildReport(input ReportInput) (RunReport, error) {
 			record.Evidence[key] = value
 		}
 	}
-	body, err := orderedjson.MarshalJSONIndent(record)
+	body, err := jscompat.MarshalIndent(record)
 	if err != nil {
 		return RunReport{}, err
 	}
@@ -399,7 +394,7 @@ func BuildReport(input ReportInput) (RunReport, error) {
 
 // WriteReport writes the record atomically and returns the path it wrote.
 func WriteReport(outputPath string, record RunReport) (string, error) {
-	data, err := orderedjson.MarshalJSONIndent(record)
+	data, err := jscompat.MarshalIndent(record)
 	if err != nil {
 		return "", err
 	}
@@ -418,7 +413,7 @@ func RedactReport(record RunReport) RunReport {
 
 // WritePublicReport writes the redacted public copy atomically.
 func WritePublicReport(outputPath string, record RunReport) (string, error) {
-	data, err := orderedjson.MarshalJSONIndent(RedactReport(record))
+	data, err := jscompat.MarshalIndent(RedactReport(record))
 	if err != nil {
 		return "", err
 	}
@@ -478,7 +473,7 @@ func WriteFailureFragment(outputPath string, failure FailureFragment) (string, e
 	if err := ValidateFailureFragment(fragment); err != nil {
 		return "", err
 	}
-	data, err := orderedjson.MarshalJSONCompact(fragment)
+	data, err := jscompat.MarshalCompact(fragment)
 	if err != nil {
 		return "", err
 	}

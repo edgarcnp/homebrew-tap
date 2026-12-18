@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/retry"
 )
@@ -238,7 +238,7 @@ func retryPlanCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
-			data, err := orderedjson.MarshalJSONIndent(plan)
+			data, err := jscompat.MarshalIndent(plan)
 			if err != nil {
 				return err
 			}

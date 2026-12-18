@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 )
 
 // MaxYAMLBytes caps the electron-builder update yml.
@@ -91,7 +92,7 @@ func ParseUpdateYML(body, expectedVersion, expectedAsset string) (UpdateYML, err
 		return UpdateYML{}, fmt.Errorf("update yml sha512 is not a base64 SHA-512: %s...", snippet)
 	}
 	sizeValue, err := strconv.ParseFloat(first["size"], 64)
-	if err != nil || math.IsNaN(sizeValue) || math.IsInf(sizeValue, 0) || math.Trunc(sizeValue) != sizeValue || sizeValue <= 0 || sizeValue > float64(guard.MaxPayloadBytes) || sizeValue > float64(maxSafeInteger) {
+	if err != nil || math.IsNaN(sizeValue) || math.IsInf(sizeValue, 0) || math.Trunc(sizeValue) != sizeValue || sizeValue <= 0 || sizeValue > float64(guard.MaxPayloadBytes) || sizeValue > float64(jscompat.MaxSafeInteger) {
 		return UpdateYML{}, fmt.Errorf("update yml size is not a sane byte count: %s", first["size"])
 	}
 	return UpdateYML{SHA512: sha512, Size: int64(sizeValue)}, nil

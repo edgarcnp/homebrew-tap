@@ -15,6 +15,7 @@ import (
 	"strconv"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/report"
 )
 
@@ -124,11 +125,6 @@ func PlanRetry(items []RetryItem, attempt int64, conclusion string, maxAttempts 
 	return result(items, attempt, limit, true, "retryable", &action, delay), nil
 }
 
-func isSafeInteger(value int64) bool {
-	const maxSafe = int64(9007199254740991)
-	return value >= -maxSafe && value <= maxSafe
-}
-
 func numberToInt64(value any) (int64, bool) {
 	switch v := value.(type) {
 	case json.Number:
@@ -136,14 +132,14 @@ func numberToInt64(value any) (int64, bool) {
 		if err != nil {
 			return 0, false
 		}
-		return parsed, isSafeInteger(parsed)
+		return parsed, jscompat.IsSafeInteger(parsed)
 	case float64:
-		if math.Trunc(v) != v || v > 9007199254740991 || v < -9007199254740991 {
+		if math.Trunc(v) != v || v > float64(jscompat.MaxSafeInteger) || v < -float64(jscompat.MaxSafeInteger) {
 			return 0, false
 		}
 		return int64(v), true
 	case int64:
-		return v, isSafeInteger(v)
+		return v, jscompat.IsSafeInteger(v)
 	default:
 		return 0, false
 	}
@@ -209,7 +205,7 @@ func retryDelay(record map[string]any, file string) (*int, error) {
 	}
 	if evidence, ok := record["evidence"].(map[string]any); ok {
 		if raw, ok := evidence["retry_after_seconds"].(string); ok && digitsOnly.MatchString(raw) {
-			if seconds, err := strconv.ParseInt(raw, 10, 64); err == nil && isSafeInteger(seconds) {
+			if seconds, err := strconv.ParseInt(raw, 10, 64); err == nil && jscompat.IsSafeInteger(seconds) {
 				current := 0
 				if delay != nil {
 					current = *delay

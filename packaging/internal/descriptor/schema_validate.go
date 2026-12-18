@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
@@ -126,10 +126,6 @@ func containsValue(values []string, value string) bool {
 	return false
 }
 
-func utf16Len(value string) int {
-	return len(utf16.Encode([]rune(value)))
-}
-
 func validateSchema(schema *Schema, value any, path []string) (any, *Issue) {
 	switch schema.Kind {
 	case schemaString:
@@ -137,7 +133,7 @@ func validateSchema(schema *Schema, value any, path []string) (any, *Issue) {
 		if !ok {
 			return nil, invalidType("string", value, path)
 		}
-		if schema.MinLength > 0 && utf16Len(text) < schema.MinLength {
+		if schema.MinLength > 0 && jscompat.UTF16Len(text) < schema.MinLength {
 			return nil, &Issue{
 				Path:    path,
 				Code:    "too_small",

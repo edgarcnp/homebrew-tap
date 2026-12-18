@@ -11,11 +11,10 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/release"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
-
-const maxSafeInteger int64 = 9007199254740991
 
 func repoFor(explicit string) (repo.Repo, error) {
 	return repo.DiscoverRepo(explicit)
@@ -38,7 +37,7 @@ func caskFileFor(tap *string, repo repo.Repo, d descriptor.Descriptor) string {
 
 func parsePositiveInt64(raw string) (int64, bool) {
 	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value <= 0 || value > maxSafeInteger {
+	if err != nil || value <= 0 || !jscompat.IsSafeInteger(value) {
 		return 0, false
 	}
 	return value, true
@@ -46,7 +45,7 @@ func parsePositiveInt64(raw string) (int64, bool) {
 
 func parseNonNegativeInt(raw string) (int, bool) {
 	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value < 0 || value > maxSafeInteger {
+	if err != nil || value < 0 || !jscompat.IsSafeInteger(value) {
 		return 0, false
 	}
 	return int(value), true

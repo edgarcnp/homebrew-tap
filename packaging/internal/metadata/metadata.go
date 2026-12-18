@@ -12,7 +12,7 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
-	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 )
 
 // Metadata is the document artifact resolvers emit and the build pipeline
@@ -152,7 +152,7 @@ func MetadataURL(metadata Metadata) string {
 }
 
 func WriteMetadata(metadataPath string, metadata Metadata) error {
-	data, err := orderedjson.MarshalJSONIndent(metadata)
+	data, err := jscompat.MarshalIndent(metadata)
 	if err != nil {
 		return err
 	}

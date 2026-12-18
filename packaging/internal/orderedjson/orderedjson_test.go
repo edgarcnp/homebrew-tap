@@ -7,33 +7,6 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/orderedjson"
 )
 
-func TestMarshalJSONHelpers(t *testing.T) {
-	value := map[string]string{"key": "a<b"}
-	indented, err := orderedjson.MarshalJSONIndent(value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := string(indented), "{\n  \"key\": \"a<b\"\n}\n"; got != want {
-		t.Errorf("MarshalJSONIndent = %q, want %q", got, want)
-	}
-	compact, err := orderedjson.MarshalJSONCompact(value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := string(compact), "{\"key\":\"a<b\"}"; got != want {
-		t.Errorf("MarshalJSONCompact = %q, want %q", got, want)
-	}
-	ordered := orderedjson.NewOrderedMap()
-	ordered.Set("key", "a&b<c>")
-	encodedOrdered, err := orderedjson.MarshalJSONCompact(ordered)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := string(encodedOrdered), "{\"key\":\"a&b<c>\"}"; got != want {
-		t.Errorf("MarshalJSONCompact(OrderedMap) = %q, want %q", got, want)
-	}
-}
-
 func TestOrderedMapAndEncoding(t *testing.T) {
 	m := orderedjson.NewOrderedMap()
 	m.Set("b", json.Number("2"))
@@ -56,12 +29,12 @@ func TestOrderedMapAndEncoding(t *testing.T) {
 	list := []any{true, nil, "x"}
 	object.Set("a", list)
 	object.Set("empty", orderedjson.NewOrderedMap())
-	encoded, err := orderedjson.MarshalJSONCompact(object)
+	encoded, err := object.MarshalJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := string(encoded), "{\"z\":1,\"a\":[true,null,\"x\"],\"empty\":{}}"; got != want {
-		t.Errorf("MarshalJSONCompact(OrderedMap) = %q, want %q", got, want)
+		t.Errorf("OrderedMap.MarshalJSON = %q, want %q", got, want)
 	}
 	pretty, err := orderedjson.EncodeOrderedJSON(object, "\t")
 	if err != nil {

@@ -12,10 +12,9 @@ import (
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/jscompat"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
 )
-
-const maxSafeInteger int64 = 9007199254740991
 
 // ResolveRequest is one artifact resolution request.
 type ResolveRequest struct {
@@ -123,19 +122,19 @@ func numberToInt64(value any) (int64, bool) {
 	switch typed := value.(type) {
 	case json.Number:
 		parsed, err := typed.Int64()
-		if err != nil || parsed > maxSafeInteger || parsed < -maxSafeInteger {
+		if err != nil || !jscompat.IsSafeInteger(parsed) {
 			return 0, false
 		}
 		return parsed, true
 	case float64:
-		if math.IsNaN(typed) || math.IsInf(typed, 0) || math.Trunc(typed) != typed || typed > float64(maxSafeInteger) || typed < -float64(maxSafeInteger) {
+		if math.IsNaN(typed) || math.IsInf(typed, 0) || math.Trunc(typed) != typed || typed > float64(jscompat.MaxSafeInteger) || typed < -float64(jscompat.MaxSafeInteger) {
 			return 0, false
 		}
 		return int64(typed), true
 	case int:
 		return int64(typed), true
 	case int64:
-		if typed > maxSafeInteger || typed < -maxSafeInteger {
+		if !jscompat.IsSafeInteger(typed) {
 			return 0, false
 		}
 		return typed, true
