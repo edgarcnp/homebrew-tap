@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -186,9 +187,7 @@ type limitedWriter struct {
 func (w *limitedWriter) Write(p []byte) (int, error) {
 	original := len(p)
 	if !w.loaderSeen && len(p) > 0 {
-		combined := make([]byte, 0, len(w.scanTail)+len(p))
-		combined = append(combined, w.scanTail...)
-		combined = append(combined, p...)
+		combined := slices.Concat(w.scanTail, p)
 		if loc := loaderErrorPattern.FindIndex(combined); loc != nil {
 			w.loaderSeen = true
 			start := bytes.LastIndexByte(combined[:loc[0]], '\n') + 1
