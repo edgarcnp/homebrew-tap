@@ -553,3 +553,81 @@ func TestTestsWorkflowLintSetupContract(t *testing.T) {
 		t.Error("actionlint step does not verify the pinned tarball SHA-256")
 	}
 }
+
+func TestReleaseAndBuilderPinningHardening(t *testing.T) {
+	root := testutil.RepoRoot(t)
+	updateCask := readContractFile(t, root, ".github/actions/update-cask/action.yml")
+	download := strings.Index(updateCask, "gh release download")
+	freshFetch := strings.Index(updateCask, `fresh_release_json="$(gh api`)
+	if download < 0 || freshFetch < 0 || freshFetch < download {
+		t.Error("update-cask must re-fetch the release after downloading assets")
+	}
+	for _, want := range []string{
+		`fresh_release_id`,
+		`release_id`,
+		`uploader}" != "github-actions[bot]"`,
+		`digest}" != "${computed}"`,
+		`computed="sha256:$(sha256sum`,
+	} {
+		if !strings.Contains(updateCask, want) {
+			t.Errorf("update-cask missing post-download check %q", want)
+		}
+	}
+	builder := readContractFile(t, root, ".github/workflows/builder.yml")
+	pinStep := workflowStepBody(t, builder, "Commit and push the pin")
+	if !strings.Contains(pinStep, "git fetch origin main") || !strings.Contains(pinStep, "git rev-parse origin/main") || !strings.Contains(pinStep, `"${GITHUB_SHA}"`) {
+		t.Error("builder pin step must compare origin/main with GITHUB_SHA")
+	}
+	if strings.Contains(pinStep, "git rebase") {
+		t.Error("builder pin step must not rebase an image built for an older commit onto newer main")
+	}
+	if strings.Index(pinStep, "git fetch origin main") > strings.Index(pinStep, "git push origin HEAD:main") {
+		t.Error("builder pin step must check main before pushing")
+	}
+}
+
+func TestWorkflowSecretAndActionHardening(t *testing.T) {
+	root := testutil.RepoRoot(t)
+	report := readContractFile(t, root, ".github/actions/deliver-report/action.yml")
+	tokenFailure := regexp.MustCompile(`(?s)could not obtain an OIDC token.*?continue`).MatchString(report)
+	if !tokenFailure {
+		t.Error("deliver-report must retry the next attempt when OIDC token acquisition fails")
+	}
+	if strings.Contains(report, "API response body (first 512 bytes)") {
+		t.Error("deliver-report must not log API response bodies")
+	}
+	setup := readContractFile(t, root, ".github/actions/setup-packaging/action.yml")
+	if !regexp.MustCompile(`\^\[0-9\]\+\\\.\[0-9\]\+`).MatchString(setup) {
+		t.Error("setup-packaging must validate the go.mod Go version before using it")
+	}
+	buildStart := strings.Index(setup, "- name: Build the packaging CLI")
+	if buildStart < 0 {
+		t.Fatal("setup-packaging has no Build the packaging CLI step")
+	}
+	buildStep := setup[buildStart:]
+	if end := strings.Index(buildStep[len("- name:"):], "\n    - "); end >= 0 {
+		buildStep = buildStep[:len("- name:")+end]
+	}
+	if !strings.Contains(buildStep, "TOOLCHAIN_VERSION: ${{ steps.go-toolchain.outputs.version }}") {
+		t.Error("setup-packaging must pass the toolchain version through env")
+	}
+	runStart := strings.Index(buildStep, "run: |")
+	if runStart < 0 {
+		t.Fatal("setup-packaging Build step has no run script")
+	}
+	if strings.Contains(buildStep[runStart:], "${{") {
+		t.Error("setup-packaging run script must not interpolate the toolchain version")
+	}
+	cleanup := readContractFile(t, root, ".github/workflows/cleanup.yml")
+	if !strings.Contains(cleanup, `gh release delete --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag -- "${tag}"`) {
+		t.Error("cleanup must put -- before the release tag")
+	}
+	caskSmoke := readContractFile(t, root, ".github/workflows/cask-smoke.yml")
+	if strings.Contains(caskSmoke, "--privileged") {
+		t.Error("cask-smoke must not run the cask install container privileged")
+	}
+	publish := readContractFile(t, root, ".github/workflows/publish.yml")
+	if !strings.Contains(publish, "Require main") {
+		t.Error("publish must guard secrets behind a main-ref check")
+	}
+}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cask"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/repo"
 )
 
@@ -42,8 +43,13 @@ func CheckAll(repo repo.Repo) (CheckResult, error) {
 			caskToken = value.Cask
 		case *descriptor.AppImageDescriptor:
 			caskToken = value.Cask
-			_ = descriptor.DescriptorLines(value, "env")
-			_ = descriptor.DescriptorLines(value, "output")
+			for _, format := range []string{"env", "output"} {
+				for _, line := range descriptor.DescriptorLines(value, format) {
+					if _, err := guard.SingleLine(line, "descriptor projection"); err != nil {
+						result.Problems = append(result.Problems, fmt.Sprintf("%s: %s", app, err))
+					}
+				}
+			}
 			if value.WaylandBackend == "" && value.WaylandOnly {
 				result.Warnings = append(result.Warnings, fmt.Sprintf("warning: apps/%s/app.json declares no waylandBackend (auto, gdk, electron or moz)", app))
 			}

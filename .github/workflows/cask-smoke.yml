@@ -33,7 +33,6 @@ jobs:
     timeout-minutes: 30
     container:
       image: ghcr.io/homebrew/brew:latest@sha256:3f1d6ee0083487832c9949b57e282a6c42d6a6ffd6f95bc43b2e7a175197922c
-      options: --privileged
     steps:
       - name: Set up Homebrew
         uses: Homebrew/actions/setup-homebrew@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
@@ -47,6 +46,10 @@ jobs:
         run: |
           cd "$(brew --repository "$TAP_REPO")"
           version="$(awk '$1 == "go" {print $2; exit}' packaging/go.mod)"
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "invalid Go version in packaging/go.mod: ${version}" >&2
+            exit 1
+          fi
           needs_cache=true
           if command -v go >/dev/null 2>&1 &&
             [[ "$(go env GOVERSION 2>/dev/null || true)" == "go${version}" ]]

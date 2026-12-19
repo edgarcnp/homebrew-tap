@@ -65,7 +65,7 @@ type DetectResult struct {
 
 func rejectUnsafeOutput(field, value string) error {
 	if strings.ContainsAny(value, "\r\n\x00") {
-		return failure("GUARD_VIOLATION", 1, "%s contains a line break or NUL", field)
+		return failure("GUARD_VIOLATION", 4, "%s contains a line break or NUL", field)
 	}
 	return nil
 }
@@ -211,12 +211,12 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 			doc = read
 		}
 		if doc.Version != requested {
-			return DetectResult{}, failure("UPSTREAM_CONFLICT", 1, "resolved version does not match the requested version")
+			return DetectResult{}, failure("UPSTREAM_CONFLICT", 7, "resolved version does not match the requested version")
 		}
 		if version == "" {
 			version = doc.Version
 		} else if version != doc.Version {
-			return DetectResult{}, failure("UPSTREAM_CONFLICT", 1, "upstream serves a different version per architecture")
+			return DetectResult{}, failure("UPSTREAM_CONFLICT", 7, "upstream serves a different version per architecture")
 		}
 		upstreamSHA256[architecture] = doc.SHA256
 		upstreamURL[architecture] = metadata.MetadataURL(doc)
@@ -230,13 +230,13 @@ func Detect(ctx context.Context, opts DetectOptions, deps DetectDeps) (DetectRes
 		result.UpstreamURLArm64 = upstreamURL["arm64"]
 	}
 	if version != "" && !tagSafeVersion.MatchString(version) {
-		return DetectResult{}, failure("GUARD_VIOLATION", 1, "requested version is not tag-safe")
+		return DetectResult{}, failure("GUARD_VIOLATION", 4, "requested version is not tag-safe")
 	}
 	releaseExists := false
 	if version != "" {
 		exists, lookupErr := deps.ReleaseExists(ctx, loaded.TagPrefix+version)
 		if lookupErr != nil {
-			return DetectResult{}, failure("UPSTREAM_UNAVAILABLE", 1, "could not determine whether release %s%s exists", loaded.TagPrefix, version)
+			return DetectResult{}, failure("UPSTREAM_UNAVAILABLE", 3, "could not determine whether release %s%s exists", loaded.TagPrefix, version)
 		}
 		releaseExists = exists
 	}

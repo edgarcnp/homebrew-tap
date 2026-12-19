@@ -198,6 +198,11 @@ jobs:
             exit 0
           fi
           gh auth setup-git
+          git fetch origin main
+          if [[ "$(git rev-parse origin/main)" != "${GITHUB_SHA}" ]]; then
+            echo "warning: main advanced to $(git rev-parse origin/main) after ${GITHUB_SHA}; the image was built from an older commit, so not pinning it" >&2
+            exit 1
+          fi
           git config gpg.format openpgp
           git config user.name "${GPG_NAME}"
           git config user.email "${GPG_EMAIL}"
@@ -205,20 +210,11 @@ jobs:
           git config commit.gpgsign true
           git add packaging/builder/pins.json
           git commit -S -m "chore(ci): pin the builder image to ${tag}"
-          for _ in 1 2 3 4 5; do
-            if git push origin HEAD:main; then
-              echo "pinned the builder image to ${tag}"
-              exit 0
-            fi
-            # A concurrent cask pin may advance main; rebase and retry.
-            sleep 10
-            git fetch origin main
-            git rebase FETCH_HEAD
-            # A rebase replays the commit without its signature; branch
-            # protection rejects an unsigned commit, so sign it again.
-            git commit --amend --no-edit -S
-          done
-          echo "could not push the builder image pin after 5 attempts" >&2
+          if git push origin HEAD:main; then
+            echo "pinned the builder image to ${tag}"
+            exit 0
+          fi
+          echo "warning: could not push the builder image pin (main may have advanced beyond ${GITHUB_SHA}); not rebasing an image built for an older commit" >&2
           exit 1
       # Prune only after the new pin is on main. A failed pin must never leave
       # pins.json pointing at a deleted image. Each image is one manifest

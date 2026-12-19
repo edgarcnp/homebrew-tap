@@ -124,6 +124,6 @@ jobs:
           while IFS= read -r tag
           do
             printf 'deleting %s\n' "${tag}"
-            gh release delete "${tag}" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag
+            gh release delete --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag -- "${tag}"
           done < "${work}/stale"
           echo "deleted the listed releases" >> "${GITHUB_STEP_SUMMARY}"

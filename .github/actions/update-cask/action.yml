@@ -57,6 +57,7 @@ runs:
         # must both be the bot.
         tag="${TAG_PREFIX}${PACKAGE_VERSION}"
         release_json="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}")"
+        release_id="$(jq -r '.id // ""' <<<"${release_json}")"
         release_author="$(jq -r '.author.login // ""' <<<"${release_json}")"
         release_draft="$(jq -r '.draft // false' <<<"${release_json}")"
         release_prerelease="$(jq -r '.prerelease // false' <<<"${release_json}")"
@@ -81,11 +82,30 @@ runs:
         downloaded=(assets/*)
         shopt -u nullglob
         [ "${#downloaded[@]}" -gt 0 ] || { echo "no release assets downloaded for ${tag}" >&2; exit 1; }
+        # Re-read the release after the download: the uploaded bytes must match
+        # the digest of an asset the bot still owns in the release we verified.
+        # Checking metadata fetched before the download would leave a TOCTOU
+        # window where a replaced asset gets hashed into the cask.
+        fresh_release_json="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}")"
+        fresh_release_id="$(jq -r '.id // ""' <<<"${fresh_release_json}")"
+        fresh_release_author="$(jq -r '.author.login // ""' <<<"${fresh_release_json}")"
+        fresh_release_draft="$(jq -r '.draft // false' <<<"${fresh_release_json}")"
+        fresh_release_prerelease="$(jq -r '.prerelease // false' <<<"${fresh_release_json}")"
+        if [[ "${fresh_release_id}" != "${release_id}" \
+          || "${fresh_release_author}" != "github-actions[bot]" \
+          || "${fresh_release_draft}" == "true" \
+          || "${fresh_release_prerelease}" == "true" ]]; then
+          echo "warning: release ${tag} changed while pinning the cask (id=${fresh_release_id}, author=${fresh_release_author}, draft=${fresh_release_draft}, prerelease=${fresh_release_prerelease}); not pinning cask, rebuild required" >&2
+          exit 1
+        fi
         for asset in "${downloaded[@]}"; do
           asset_name="$(basename -- "${asset}")"
-          uploader="$(jq -r --arg name "${asset_name}" '.assets[] | select(.name == $name) | .uploader.login // ""' <<<"${release_json}")"
-          if [[ "${uploader}" != "github-actions[bot]" ]]; then
-            echo "warning: release asset ${asset_name} was not uploaded by github-actions[bot] (uploader=${uploader}); not pinning cask, rebuild required" >&2
+          match_count="$(jq --arg name "${asset_name}" '[.assets[] | select(.name == $name)] | length' <<<"${fresh_release_json}")"
+          uploader="$(jq -r --arg name "${asset_name}" '.assets[] | select(.name == $name) | .uploader.login // ""' <<<"${fresh_release_json}")"
+          digest="$(jq -r --arg name "${asset_name}" '.assets[] | select(.name == $name) | .digest // ""' <<<"${fresh_release_json}")"
+          computed="sha256:$(sha256sum "${asset}" | awk '{print $1}')"
+          if [[ "${match_count}" != "1" || "${uploader}" != "github-actions[bot]" || "${digest}" != "${computed}" ]]; then
+            echo "warning: release asset ${asset_name} failed post-download verification (matches=${match_count}, uploader=${uploader}, digest=${digest}, computed=${computed}); not pinning cask, rebuild required" >&2
             exit 1
           fi
         done

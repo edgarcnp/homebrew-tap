@@ -217,7 +217,7 @@ func TestDetectNotReadyAndConflicts(t *testing.T) {
 		},
 	})
 	var failure *Failure
-	if !errors.As(err, &failure) || failure.Code != "UPSTREAM_CONFLICT" || failure.Message != "resolved version does not match the requested version" {
+	if !errors.As(err, &failure) || failure.Code != "UPSTREAM_CONFLICT" || failure.ExitCode != 7 || failure.Message != "resolved version does not match the requested version" {
 		t.Errorf("conflict = %#v", err)
 	}
 }
@@ -232,7 +232,7 @@ func TestDetectRejectsUnsafeOutputValues(t *testing.T) {
 		},
 	})
 	var failure *Failure
-	if !errors.As(err, &failure) || failure.Code != "GUARD_VIOLATION" {
+	if !errors.As(err, &failure) || failure.Code != "GUARD_VIOLATION" || failure.ExitCode != 4 {
 		t.Errorf("requested version injection = %#v", err)
 	}
 
@@ -244,7 +244,7 @@ func TestDetectRejectsUnsafeOutputValues(t *testing.T) {
 		},
 		ReleaseExists: func(context.Context, string) (bool, error) { return false, nil },
 	})
-	if !errors.As(err, &failure) || failure.Code != "GUARD_VIOLATION" {
+	if !errors.As(err, &failure) || failure.Code != "GUARD_VIOLATION" || failure.ExitCode != 4 {
 		t.Errorf("metadata injection = %#v", err)
 	}
 }
@@ -258,7 +258,7 @@ func TestDetectGuardAndReleaseFailure(t *testing.T) {
 		},
 	})
 	var failure *Failure
-	if !errors.As(err, &failure) || failure.Code != "GUARD_VIOLATION" || failure.Message != "requested version is not tag-safe" {
+	if !errors.As(err, &failure) || failure.Code != "GUARD_VIOLATION" || failure.ExitCode != 4 || failure.Message != "requested version is not tag-safe" {
 		t.Errorf("guard = %#v", err)
 	}
 	_, err = Detect(context.Background(), detectOptions(repo, "1.33.1"), DetectDeps{
@@ -267,7 +267,7 @@ func TestDetectGuardAndReleaseFailure(t *testing.T) {
 		},
 		ReleaseExists: func(context.Context, string) (bool, error) { return false, errors.New("gh failed") },
 	})
-	if !errors.As(err, &failure) || failure.Code != "UPSTREAM_UNAVAILABLE" || failure.Message != "could not determine whether release zed-v1.33.1 exists" {
+	if !errors.As(err, &failure) || failure.Code != "UPSTREAM_UNAVAILABLE" || failure.ExitCode != 3 || failure.Message != "could not determine whether release zed-v1.33.1 exists" {
 		t.Errorf("release lookup = %#v", err)
 	}
 }

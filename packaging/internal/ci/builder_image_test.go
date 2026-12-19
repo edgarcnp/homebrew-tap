@@ -129,4 +129,27 @@ func TestVerifyBuilderImageValidatesRefsBeforeDocker(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "sha tag does not belong to ghcr.io/edgarcnp/tapbuild-base") {
 		t.Errorf("sha tag error = %v", err)
 	}
+	err = VerifyBuilderImage(context.Background(), "/nonexistent-docker", pinned, "ghcr.io/edgarcnp/tapbuild-base:sha-1234567", "0123456789abcdef", "source")
+	if err == nil || !strings.Contains(err.Error(), "does not name commit 0123456") {
+		t.Errorf("sha commit binding error = %v", err)
+	}
+	err = VerifyBuilderImage(context.Background(), "/nonexistent-docker", "ghcr.io/edgarcnp/other:2026.12.07.108@"+pinTestDigest, "ghcr.io/edgarcnp/other:sha-0123456", "0123456789abcdef", "source")
+	if err == nil || !strings.Contains(err.Error(), "not a tapbuild-base builder image reference") {
+		t.Errorf("foreign image error = %v", err)
+	}
+}
+
+func TestPinBuilderImageRejectsMalformedJSON(t *testing.T) {
+	content := "{ \"image\": \"" + pinTestOldRef + "\",\n"
+	file := writePinsFixture(t, content)
+	if err := PinBuilderImage(file, pinTestNewRef, ""); err == nil || !strings.Contains(err.Error(), "not valid JSON") {
+		t.Errorf("malformed JSON error = %v", err)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != content {
+		t.Errorf("malformed pins file changed: %q", data)
+	}
 }

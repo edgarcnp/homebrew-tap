@@ -3,6 +3,7 @@ package ci
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,6 +33,13 @@ func PinBuilderImage(pinsFile, imageRef, owner string) error {
 	matches := builderPinRefPattern.FindAllIndex(data, -1)
 	if len(matches) != 1 {
 		return fmt.Errorf("expected exactly one image reference in %s, found %d", pinsFile, len(matches))
+	}
+	var pinsDocument map[string]any
+	if err := json.Unmarshal(data, &pinsDocument); err != nil {
+		return fmt.Errorf("%s is not valid JSON: %w", pinsFile, err)
+	}
+	if _, ok := pinsDocument["image"].(string); !ok {
+		return fmt.Errorf("%s must have a string image field", pinsFile)
 	}
 	if owner == "" {
 		if existing := builderPinOwnerPattern.FindSubmatch(data); existing != nil {
@@ -63,11 +71,21 @@ func VerifyBuilderImage(ctx context.Context, docker, pinnedRef, shaRef, commit, 
 	if match == nil {
 		return fmt.Errorf("not a pinned image reference: %s", pinnedRef)
 	}
+	if !builderImagePattern.MatchString(pinnedRef) {
+		return fmt.Errorf("not a tapbuild-base builder image reference: %s", pinnedRef)
+	}
 	name := match[1]
 	version := match[2]
 	digest := "sha256:" + match[3]
 	if !strings.HasPrefix(shaRef, name+":sha-") {
 		return fmt.Errorf("sha tag does not belong to %s: %s", name, shaRef)
+	}
+	shortCommit := commit
+	if len(shortCommit) > 7 {
+		shortCommit = shortCommit[:7]
+	}
+	if shaRef != name+":sha-"+shortCommit {
+		return fmt.Errorf("sha tag %s does not name commit %s", shaRef, shortCommit)
 	}
 	if _, err := dockerOutput(ctx, docker, "pull", pinnedRef); err != nil {
 		return err
