@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/atomicfile"
@@ -55,10 +56,7 @@ func PinBuilderImage(pinsFile, imageRef, owner string) error {
 		return fmt.Errorf("image ref is not a pinned tapbuild-base reference: %s", imageRef)
 	}
 	replacement := []byte("\"image\": \"" + imageRef + "\"")
-	updated := make([]byte, 0, len(data)+len(replacement))
-	updated = append(updated, data[:matches[0][0]]...)
-	updated = append(updated, replacement...)
-	updated = append(updated, data[matches[0][1]:]...)
+	updated := slices.Concat(data[:matches[0][0]], replacement, data[matches[0][1]:])
 	return atomicfile.Write(pinsFile, updated, info.Mode().Perm())
 }
 
