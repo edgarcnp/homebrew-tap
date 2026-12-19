@@ -86,8 +86,9 @@ no failure fragment. A classified failure exits 3 (upstream unavailable), 4
 conflict) and, when the caller passed `--failure-out`, leaves the run-record
 fragment there. Every other failure exits 1, which the record reports
 UNCLASSIFIED. `tapbuild ci` is the workflow-facing layer: its commands print
-`GITHUB_OUTPUT` lines except `publish-rollback`, which prints the action
-token on stdout and its human message on stderr.
+`GITHUB_OUTPUT` lines except `report` (prints the written output path on stdout
+and warnings/landed files on stderr) and `publish-rollback` (prints the action
+token on stdout and its human message on stderr).
 
 ## The run record
 
@@ -111,7 +112,9 @@ report and stable across delivery retries: delivery lives in
 (audience `api.edgarcnp.dev`) for every attempt — a token may deliver one body
 — and retries 429/5xx with the same body while 401, 413, 415 and 422 are
 permanent. The API accepts tokens only from `refs/heads/main`,
-`workflow_dispatch` runs of `dispatch.yml`, `build.yml` or `build-appimage.yml`.
+`workflow_dispatch` runs of `dispatch.yml` or `build.yml`, and `workflow_call`
+runs through `build.yml`/`dispatch.yml` (the reusable `build-appimage.yml`
+itself declares only `workflow_call`).
 
 A manual run has no request id, so it uploads its artifact but stays out of the
 API's inbox. A manual run with no requested version resolves the cask pin. A

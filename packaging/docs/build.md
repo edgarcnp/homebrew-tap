@@ -27,12 +27,15 @@ The Go pipeline (`tapbuild build --app <app>`, invoked by the `apps/<app>/build.
    hicolor tree. The root name is the one that reaches a user: Homebrew's
    `app_image` artifact installs every root `*.desktop`, so a second name there
    is a second launcher.
-7. **pack** — `quick-sharun` (generates AppRun, bundles the runtime closure
-   including glibc and ld-linux), sidecar reconciliation, the bundled-loader
-   shim for a bundle's `libexec/` binaries, `tapbuild finalize` (AppDir `.env` +
-   runtime hook), the descriptor's `appDirLinks`, pkgforge `appimagetool`, the
-   desktop-entry gate (the packed image's root must carry
-   `<launcher>.desktop` and nothing else), then the smoke test. A closure that
+7. **pack** — stashes `hostHelpers` outside the AppDir, runs `quick-sharun`
+   (generates AppRun, bundles the runtime closure including glibc and ld-linux),
+   restores `hostHelpers`, reconciles sharun sidecars, re-points
+   `quickSharun.targets` at their `bin/<name>` wrappers, adds the bundled-loader
+   shim for a bundle's `libexec/` binaries, runs `tapbuild finalize` (AppDir
+   `.env` + runtime hook), creates the descriptor's `appDirLinks` and links
+   AppDir entries, removes any stale output and runs pkgforge `appimagetool`,
+   then the desktop-entry gate (the packed image's root must carry
+   `<launcher>.desktop` and nothing else) and the smoke test. A closure that
    needs a soname the build environment does not carry aborts as
    `MISSING_PAYLOAD_LIB`, and the record names the sonames it could not resolve.
 
@@ -135,10 +138,9 @@ both — including what `quick-sharun` downloads for itself at build time. Only
 
 Each check lives in one place:
 
-- **Hosts** — every download validates the final URL's protocol and host
-  against a pinned allow-list (intermediate redirect hops are not inspected; the
-  runtime follows the chain). GitHub asset hosts come from one shared list, so
-  an artifact resolver cannot forget an edge host.
+- **Hosts** — every download validates the initial URL and every redirect hop's
+  protocol and host against a pinned allow-list. GitHub asset hosts come from
+  one shared list, so an artifact resolver cannot forget an edge host.
 - **Content** — size caps, a SHA-256 for every payload, a SHA-512 cross-check
   for the AppImage update yml, and a detached-signature verification for the
   Mozilla release tarball, with constant-time digest comparison and atomic

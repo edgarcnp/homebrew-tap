@@ -39,14 +39,14 @@ Invocation: `tapbuild <command> [flags]`.
 | `release-prune` | `--prefix` `--keep` tags... | Print stale release versions (dpkg order, oldest first) for tags under `--prefix`; keep newest N; info line on stderr. |
 | `release-cleanup` | `--prefix` (repeatable) tags... | Print tags whose version/prefix is outside every current tag prefix; info line on stderr. |
 | `release-notes` | `--app` `--asset-dir` [`--upstream arch=SHA=URL`]... [`--output`] | Print release-notes Markdown or write it to `--output`. `--upstream` spec is `amd64\|arm64=<64 hex>=<https URL>`; duplicate arch is a usage error. |
-| `cask` | [`--action read\|check\|set-version`] [`--app`] [`--tap`] [`--version`] [`--sha256`] [`--sha256-x86-64`] [`--sha256-arm-64`] | Default action `read`, default tap `.`. `read` prints cask JSON state; `check` without `--app` checks all apps and fails on any problem; `set-version` updates version/checksums per descriptor arches (font: `--sha256` only; appimage: arch flags per shipped arch) and prints the cask path. |
+| `cask` | [`--action read\|check\|set-version`] [`--app`] [`--tap`] [`--version`] [`--sha256`] [`--sha256-x86-64`] [`--sha256-arm-64`] | Default action `read`, default tap is the discovered repository root (`--tap` overrides). `read` prints cask JSON state; `check` without `--app` checks all apps and fails on any problem; `set-version` updates version/checksums per descriptor arches (font: `--sha256` only; appimage: arch flags per shipped arch) and prints the cask path. |
 | `neutralize` | `--app` `--appdir` [`--failure-out`] | Disable the app's updater in the AppDir and run the residual scan; log `[INFO]`/`[WARN]` lines; surviving endpoint is `UPDATER_RESIDUAL` exit 6. AppImage apps only. |
 | `finalize` | `--app` `--appdir` | Write updater `.env`, the app's runtime hook, and the Wayland-only hook (`bin/00-wayland-only.hook` with backend lines); log `[INFO]` notes. AppImage apps only. |
 | `render-desktop` | `--app` `--version` `--appdir` | Render the desktop entry to `<appdir>/<launcherId>.desktop` and print that path. AppImage apps only. |
 | `arch` | `--arch` | Map `amd64\|x86_64` to `amd64` and `arm64\|aarch64` to `arm64`; print `<deb-arch> <appimage-arch>` (e.g. `amd64 x86_64`, `arm64 aarch64`). |
 | `version-compare` | [`--sort`] versions... | Without `--sort` compare exactly two Debian versions and print `-1`, `0` or `1`; with `--sort` print all arguments in ascending dpkg order, one per line. |
 | `build` | `--app` [`--repo`] [`--failure-out`] | Run the Go build pipeline for one AppImage app: resolve, extract, stage, neutralize, render desktop, install icon, pack/finalize/desktop gate/smoke gate. Classified failures write the fragment to `--failure-out` (or `TAPBUILD_FAILURE_OUT` when the flag is absent); typed not-ready exits 8 with no fragment. |
-| `ci` | `plan-apps --requested NAME|all`, `matrix --app`, `source --source-repo --source-owner`, `detect --app [--tap] [--source-dir] [--requested-version] [--force-build] [--repository]`, `report --requested-app [--app] --run-id --run-attempt --output ...`, `publish-rollback --tag [--release-created] [--release-exists] [--tag-exists]` | Workflow-facing logic moved out of YAML: plan the build app list, select the pinned builder image and matrix, choose the source repository, resolve/gate across architectures, merge failure fragments into the run record, and decide publish rollback. Outputs `GITHUB_OUTPUT` lines except `publish-rollback` (prints the action; message on stderr). |
+| `ci` | `plan-apps --requested NAME|all`, `matrix --app`, `source --source-repo --source-owner`, `detect --app [--tap] [--source-dir] [--requested-version] [--force-build] [--repository]`, `report --requested-app [--app] --run-id --run-attempt --output ...`, `publish-rollback --tag [--release-created] [--release-exists] [--tag-exists]` | Workflow-facing logic moved out of YAML: plan the build app list, select the pinned builder image and matrix, choose the source repository, resolve/gate across architectures, merge failure fragments into the run record, and decide publish rollback. Outputs `GITHUB_OUTPUT` lines except `report` (prints the written output path on stdout; warnings/landed files on stderr) and `publish-rollback` (prints the action; message on stderr). |
 | `check` | `--all` [`--repo`] | Validate every descriptor, exercise the AppImage CI projection, export the JSON Schema and check every cask against its descriptor. Prints `checked <app>`; warnings on stderr; problems exit 1. |
 | `check-desktop-entries` | `--app` [`--applications-dir D`] [`--repo D`] | Require exactly one installed desktop entry for the app: the launcher entry (or the payload entry's basename when `caskDesktopEntry` is set), matched by the app's binaries or AppImage. Prints `ok <app>: <entry>`; failures exit 1 with the diagnostic on stderr. |
 | `pin-builder-image` | `--pins-file F` `--image-ref R` | Rewrite the single `"image"` ref in `pins.json` after validating the owner (`GITHUB_REPOSITORY_OWNER` or the file's existing owner, lowercased) and the pinned `ghcr.io/<owner>/tapbuild-base:<date>.<run>@sha256:<64 hex>` shape. A failure leaves the file untouched. |
@@ -157,7 +157,7 @@ volatile).
 ### 3.3 Failure fragment
 
 JSON object `{"code","message","stage"?,"evidence"?}` written atomically
-(`0600`) to `--failure-out` (no trailing newline captured). Sites may write
+(`0600`) to `--failure-out` (with a trailing newline). Sites may write
 it directly; the CLI writes `code`/`message`/`evidence` on a classified
 exception. Golden fixture: `packaging/testdata/contract/failure-fragment.json`
 (produced by a `DescriptorError`, exit 1).
@@ -208,7 +208,7 @@ Entry points and stage contract:
   binary `${TAPBUILD_BIN:-<tap>/packaging/bin/tapbuild} build --app <app-id>` and
   fails clearly when that binary is missing. Build the binary with
   `packaging/scripts/setup-tapbuild.sh`. Descriptor `sourceDir` is
-  `packaging/apps/<app>` and `buildCommand` is `./build.sh`. CI runs
+  `packaging/apps/<app>` and `buildCommand` is enforced to be `./build.sh`. CI runs
   `bash -c "$BUILD_COMMAND"` from `sourceDir`.
 - Go pipeline command: `tapbuild build --app <app-id> [--repo <root>]
   [--failure-out <path>]`. It embeds the Wayland-only hook from
@@ -219,8 +219,9 @@ Entry points and stage contract:
 - Stage order: init (load/validate descriptor, arch, dirs, guards)
   → resolve (writes `metadata.json`; pins `PACKAGE_VERSION`)
   → extract → stage → neutralize → render desktop → install icon → pack
-  (quick-sharun, sidecar reconciliation, host helpers, libexec shim,
-  `finalize`, appDirLinks, appimagetool, desktop-name gate, smoke gate).
+  (stash host helpers, quick-sharun, restore host helpers, sidecar
+  reconciliation, runtime-target links, libexec shim, `finalize`, `appDirLinks`,
+  AppDir-entry links, appimagetool, desktop-name gate, smoke gate).
   The resolver token is never passed to child processes.
 - Output AppImage naming: `<package>-<version>-<appimage_arch>.AppImage`
   (`dist/` by default; `DIST_DIR_OVERRIDE` overrides). Per-arch packaging:
@@ -230,7 +231,7 @@ Environment contract consumed by the pipeline/workflows:
 
 | Variable | Meaning |
 | --- | --- |
-| `TARGET_ARCH` | Requested target arch spelling (`amd64`, `arm64`, `x86_64`, `aarch64`); defaults to `uname -m`. |
+| `TARGET_ARCH` | Requested target arch spelling (`amd64`, `arm64`, `x86_64`, `aarch64`); defaults to the host Go architecture (`runtime.GOARCH`). |
 | `PACKAGE_VERSION` | Requested/resolved version; required in the build pipeline. |
 | `REQUESTED_VERSION` | Dispatch-requested version (fallback when `PACKAGE_VERSION` unset); if both are set they must match. |
 | `GH_TOKEN` / `GITHUB_TOKEN` | GitHub API token; only resolve needs it, and it must be unset before extracting/running untrusted payloads. |
@@ -240,7 +241,7 @@ Environment contract consumed by the pipeline/workflows:
 | `WORK_DIR_OVERRIDE`, `DIST_DIR_OVERRIDE`, `APPIMAGE_APPDIR_OVERRIDE` | Absolute path overrides validated by the build workspace. |
 | `APPIMAGETOOL` | Path to pkgforge uruntime appimagetool. |
 | `SQUASHFS_METADATA_SIDECAR` | Passed to appimagetool; defaults to `1` when unset or empty (mirroring quick-sharun), set `0` to omit the SquashFS metadata sidecar; descriptor `quickSharun.env` may override. |
-| `SMOKE_TIMEOUT` (default 20 s), `SMOKE_DEFUNCT_SECONDS` (default 3 s), `SMOKE_IGNORE_DEFUNCT` | Smoke-gate timeouts and ignored defunct process names (descriptor `smoke.ignoreDefunct`). |
+| `SMOKE_TIMEOUT` (default 20 s), `SMOKE_DEFUNCT_SECONDS` (default 3 s) | Smoke-gate timeouts; ignored defunct process names come from descriptor `smoke.ignoreDefunct`. |
 
 External tools the build pipeline invokes: `dpkg-deb`, `tar`, `unzip`,
 `gpg`/`gpgv`, `quick-sharun` and `get-debloated-pkgs` (pinned in
@@ -264,9 +265,9 @@ local docs) pass/export the repo root explicitly.
   token from `ACTIONS_ID_TOKEN_REQUEST_URL`/`ACTIONS_ID_TOKEN_REQUEST_TOKEN`.
   One token may deliver one body; retries reuse body and `event_id` with a new
   token. Only `refs/heads/main` and `workflow_dispatch` runs of
-  `dispatch.yml`, `build.yml` and `build-appimage.yml` are accepted by
-  the API allowlist (a new workflow posting events needs the API allowlist
-  extended first).
+  `dispatch.yml` or `build.yml` (and `workflow_call` runs they invoke, including
+  the reusable `build-appimage.yml`) are accepted by the API allowlist (a new
+  workflow posting events needs the API allowlist extended first).
 - Delivery is best-effort (`continue-on-error`) and must never fail a build;
   429/5xx retry with backoff capped 120 s, 401/413/415/422 permanent.
 - `request_id` stays in the POSTed record and is redacted in the public

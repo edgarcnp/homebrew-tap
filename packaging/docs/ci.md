@@ -49,7 +49,7 @@ add no trust).
 
 Unit tests do not exercise `quick-sharun`, `appimagetool` or the smoke test.
 A main push runs the fast `check-tools.sh` and test gates; the full
-**Pipeline smoke (build only)** workflow is manual, because six AppImage builds
+**Pipeline smoke (build only)** workflow is manual, because five AppImage builds
 are expensive. Run it before releasing a change that touches the descriptor
 schema, the staging stages, or the pack/smoke path. It builds one app per
 artifact/payload family with `publish: false` and `force_build: true`:
