@@ -134,7 +134,7 @@ func numberToInt64(value any) (int64, bool) {
 		}
 		return parsed, jscompat.IsSafeInteger(parsed)
 	case float64:
-		if math.Trunc(v) != v || v > float64(jscompat.MaxSafeInteger) || v < -float64(jscompat.MaxSafeInteger) {
+		if math.Trunc(v) != v || math.Abs(v) >= 1<<53 {
 			return 0, false
 		}
 		return int64(v), true

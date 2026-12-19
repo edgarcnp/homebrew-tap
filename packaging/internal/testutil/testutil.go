@@ -55,7 +55,36 @@ func RepoWithBuilderPin(t testing.TB, image string) string {
 	if err := os.MkdirAll(appsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(RepoRoot(t), "packaging", "apps", "zed"), filepath.Join(appsDir, "zed")); err != nil {
+	source := filepath.Join(RepoRoot(t), "packaging", "apps", "zed")
+	err := filepath.WalkDir(source, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(source, path)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		target := filepath.Join(appsDir, "zed", rel)
+		if entry.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, info.Mode().Perm())
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	builderDir := filepath.Join(root, "packaging", "builder")

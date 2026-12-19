@@ -124,6 +124,14 @@ func TestSelectRelease(t *testing.T) {
 	})
 	_, err = SelectRelease(badDigestClient, "https://api.github.com/repos/zed-industries/zed", "zed-linux-{appimage_arch}.tar.gz", "v", "1.28.1", arch.Amd64, "", false)
 	assertNotReady(t, err, "has no zed-linux-x86_64.tar.gz with a SHA-256 digest")
+	doubleVClient := testClient(func(rawURL string) (*FetchResponse, error) {
+		return jsonResponseFor(rawURL, []any{map[string]any{
+			"tag_name": "vv1.28.1", "draft": false, "prerelease": false,
+			"assets": assets(strings.Repeat("a", 64), 10),
+		}})
+	})
+	_, err = SelectRelease(doubleVClient, "https://api.github.com/repos/zed-industries/zed", "zed-linux-{appimage_arch}.tar.gz", "v", "1.28.1", arch.Amd64, "", false)
+	assertNotReady(t, err, "no published release carries v1.28.1")
 }
 
 func TestFetchReleaseListPagination(t *testing.T) {
@@ -240,6 +248,28 @@ func TestParseUpdateYML(t *testing.T) {
 	if _, err := ParseUpdateYML("version: 1.0.0\n", "1.0.0", "x"); err == nil || !strings.Contains(err.Error(), "missing path") {
 		t.Errorf("missing path error = %v", err)
 	}
+	conflictCases := []struct {
+		name    string
+		body    string
+		version string
+		asset   string
+	}{
+		{"version", body, "0.0.110", "Freebuff-0.0.109-linux-x86_64.AppImage"},
+		{"asset", body, "0.0.109", "Other.AppImage"},
+		{"sha512 mismatch", strings.Replace(body, "sha512: "+sha512+"\nreleaseDate", "sha512: "+strings.Repeat("B", 86)+"==\nreleaseDate", 1), "0.0.109", "Freebuff-0.0.109-linux-x86_64.AppImage"},
+		{"sha512 odd length", strings.ReplaceAll(body, sha512, strings.Repeat("A", 87)+"="), "0.0.109", "Freebuff-0.0.109-linux-x86_64.AppImage"},
+		{"size", strings.Replace(body, "size: 1234567", "size: 0", 1), "0.0.109", "Freebuff-0.0.109-linux-x86_64.AppImage"},
+		{"missing path", "version: 1.0.0\n", "1.0.0", "x"},
+	}
+	for _, tc := range conflictCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ParseUpdateYML(tc.body, tc.version, tc.asset)
+			var conflict *UpstreamConflictError
+			if !errors.As(err, &conflict) {
+				t.Fatalf("error = %v, want UpstreamConflictError", err)
+			}
+		})
+	}
 }
 
 func repoRootForTest(t *testing.T) string {
@@ -278,6 +308,25 @@ func TestMozillaReleaseSignature(t *testing.T) {
 	}
 	if err := VerifyDetachedSignature(tampered, signature, fixtureKey, fingerprint, dir); err == nil || !strings.Contains(err.Error(), "signature verification failed") {
 		t.Errorf("tampered signature error = %v", err)
+	}
+	firstKey, err := os.ReadFile(fixtureKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondKey, err := os.ReadFile(filepath.Join(fixtureDir, "second-key.asc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	combinedKey := filepath.Join(dir, "combined-key.asc")
+	if err := os.WriteFile(combinedKey, append(append([]byte{}, firstKey...), secondKey...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	secondSignature := filepath.Join(fixtureDir, "payload-second.txt.asc")
+	if err := VerifyDetachedSignature(payload, secondSignature, combinedKey, fingerprint, dir); err == nil {
+		t.Errorf("signature by another key in the bundled key file verified for pinned fingerprint")
+	}
+	if err := VerifyDetachedSignature(payload, secondSignature, combinedKey, "4C9845764808778785F28FF39AEC35D9C173404B", dir); err != nil {
+		t.Errorf("signature by second pinned key = %v", err)
 	}
 }
 
@@ -377,6 +426,21 @@ func TestResolveWithMozillaRelease(t *testing.T) {
 
 	if _, err := ResolveKeyPath(root, "../escape"); err == nil || !strings.Contains(err.Error(), "inside the tap repository") {
 		t.Errorf("escape key path error = %v", err)
+	}
+	linkRepo := t.TempDir()
+	linkDir := filepath.Join(linkRepo, "keys")
+	if err := os.MkdirAll(linkDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outsideKey := filepath.Join(t.TempDir(), "key.asc")
+	if err := os.WriteFile(outsideKey, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outsideKey, filepath.Join(linkDir, "key.asc")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ResolveKeyPath(linkRepo, "keys/key.asc"); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("symlink key path error = %v", err)
 	}
 }
 

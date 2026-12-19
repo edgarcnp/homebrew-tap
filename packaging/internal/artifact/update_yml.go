@@ -18,7 +18,7 @@ var (
 	updateYMLTop       = regexp.MustCompile("^(version|path|sha512):\\s*(.*)\\s*$")
 	updateYMLFileEntry = regexp.MustCompile("^ {2}- url:\\s*(\\S+)\\s*$")
 	updateYMLFileField = regexp.MustCompile("^ {4}(sha512|size|blockMapSize):\\s*(\\S+)\\s*$")
-	updateYMLSHA512    = regexp.MustCompile("^[A-Za-z0-9+/]{86}==?$")
+	updateYMLSHA512    = regexp.MustCompile("^[A-Za-z0-9+/]{86}==$")
 	updateYMLLineBreak = regexp.MustCompile("\\r?\\n")
 )
 
@@ -28,10 +28,17 @@ type UpdateYML struct {
 	Size   int64
 }
 
+func updateYMLConflict(message string) error {
+	return &UpstreamConflictError{
+		Message:  message,
+		Evidence: map[string]string{"reason": "update_yml_invalid"},
+	}
+}
+
 // ParseUpdateYML parses the electron-builder update yml and cross-checks it.
 func ParseUpdateYML(body, expectedVersion, expectedAsset string) (UpdateYML, error) {
 	if len(body) > MaxYAMLBytes {
-		return UpdateYML{}, fmt.Errorf("update yml too large")
+		return UpdateYML{}, updateYMLConflict("update yml too large")
 	}
 	top := map[string]string{}
 	files := []map[string]string{}
@@ -62,26 +69,38 @@ func ParseUpdateYML(body, expectedVersion, expectedAsset string) (UpdateYML, err
 	}
 	for _, key := range []string{"version", "path", "sha512"} {
 		if _, present := top[key]; !present {
-			return UpdateYML{}, fmt.Errorf("update yml missing %s", key)
+			return UpdateYML{}, updateYMLConflict(fmt.Sprintf("update yml missing %s", key))
 		}
 	}
 	if len(files) == 0 {
-		return UpdateYML{}, fmt.Errorf("update yml has no files entries")
+		return UpdateYML{}, updateYMLConflict("update yml has no files entries")
 	}
-	first := files[0]
+	var first map[string]string
+	for _, entry := range files {
+		if entry["url"] != expectedAsset {
+			continue
+		}
+		if first != nil {
+			return UpdateYML{}, updateYMLConflict("update yml has duplicate files entries for " + expectedAsset)
+		}
+		first = entry
+	}
+	if first == nil {
+		return UpdateYML{}, updateYMLConflict(fmt.Sprintf("update yml asset %s/%s does not match expected %s", top["path"], files[0]["url"], expectedAsset))
+	}
 	for _, key := range []string{"sha512", "size"} {
 		if _, present := first[key]; !present {
-			return UpdateYML{}, fmt.Errorf("update yml files entry missing %s", key)
+			return UpdateYML{}, updateYMLConflict(fmt.Sprintf("update yml files entry missing %s", key))
 		}
 	}
 	if top["version"] != expectedVersion {
-		return UpdateYML{}, fmt.Errorf("update yml version %s does not match tag version %s", top["version"], expectedVersion)
+		return UpdateYML{}, updateYMLConflict(fmt.Sprintf("update yml version %s does not match tag version %s", top["version"], expectedVersion))
 	}
-	if top["path"] != expectedAsset || first["url"] != expectedAsset {
-		return UpdateYML{}, fmt.Errorf("update yml asset %s/%s does not match expected %s", top["path"], first["url"], expectedAsset)
+	if top["path"] != expectedAsset {
+		return UpdateYML{}, updateYMLConflict(fmt.Sprintf("update yml asset %s/%s does not match expected %s", top["path"], first["url"], expectedAsset))
 	}
 	if top["sha512"] != first["sha512"] {
-		return UpdateYML{}, fmt.Errorf("update yml top-level sha512 disagrees with the files entry")
+		return UpdateYML{}, updateYMLConflict("update yml top-level sha512 disagrees with the files entry")
 	}
 	sha512 := first["sha512"]
 	if !updateYMLSHA512.MatchString(sha512) {
@@ -89,11 +108,11 @@ func ParseUpdateYML(body, expectedVersion, expectedAsset string) (UpdateYML, err
 		if len(snippet) > 16 {
 			snippet = snippet[:16]
 		}
-		return UpdateYML{}, fmt.Errorf("update yml sha512 is not a base64 SHA-512: %s...", snippet)
+		return UpdateYML{}, updateYMLConflict(fmt.Sprintf("update yml sha512 is not a base64 SHA-512: %s...", snippet))
 	}
 	sizeValue, err := strconv.ParseFloat(first["size"], 64)
 	if err != nil || math.IsNaN(sizeValue) || math.IsInf(sizeValue, 0) || math.Trunc(sizeValue) != sizeValue || sizeValue <= 0 || sizeValue > float64(guard.MaxPayloadBytes) || sizeValue > float64(jscompat.MaxSafeInteger) {
-		return UpdateYML{}, fmt.Errorf("update yml size is not a sane byte count: %s", first["size"])
+		return UpdateYML{}, updateYMLConflict(fmt.Sprintf("update yml size is not a sane byte count: %s", first["size"]))
 	}
 	return UpdateYML{SHA512: sha512, Size: int64(sizeValue)}, nil
 }

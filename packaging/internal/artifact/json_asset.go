@@ -4,7 +4,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -56,6 +55,9 @@ func SelectJSONAsset(body any, artifact *descriptor.JSONAssetArtifact, requested
 			Message: fmt.Sprintf("update document has no %s", artifact.VersionField),
 		}
 	}
+	if _, err := guard.SingleLine(version, fmt.Sprintf("update document %s", artifact.VersionField)); err != nil {
+		return JSONAssetSelection{}, err
+	}
 	if version != requestedVersion {
 		return JSONAssetSelection{}, &NotReadyError{
 			Message: fmt.Sprintf("update document publishes %s; requested %s", version, requestedVersion),
@@ -84,15 +86,6 @@ func SelectJSONAsset(body any, artifact *descriptor.JSONAssetArtifact, requested
 		return JSONAssetSelection{}, err
 	}
 	return JSONAssetSelection{Version: version, URL: assetURL.String(), SHA256: sha}, nil
-}
-
-func jsExtname(pathname string) string {
-	base := path.Base(pathname)
-	ext := path.Ext(pathname)
-	if ext == base && strings.HasPrefix(base, ".") {
-		return ""
-	}
-	return ext
 }
 
 // ResolveWithJSONAsset resolves a JSON-asset artifact.
@@ -152,10 +145,7 @@ func ResolveWithJSONAsset(client *Client, artifact *descriptor.JSONAssetArtifact
 	if err := guard.HostAllowed(assetURL, artifact.DownloadHosts, "update document asset"); err != nil {
 		return ResolveOutcome{}, err
 	}
-	extension := jsExtname(assetURL.Path)
-	if strings.HasSuffix(assetURL.Path, ".tar.gz") {
-		extension = ".tar.gz"
-	}
+	extension := assetExtension(assetURL.Path)
 	label := fmt.Sprintf("%s_%s_%s%s", artifact.PackageName, selected.Version, request.Architecture, extension)
 	payload, err := FetchVerified(client, assetURL.String(), FetchVerifiedOptions{
 		AllowedHosts: artifact.DownloadHosts,

@@ -177,6 +177,17 @@ func TestJSONAssetSelectionAndResolve(t *testing.T) {
 	if _, err := SelectJSONAsset(document, artifact, "../escape"); err == nil || !strings.Contains(err.Error(), "requested version") {
 		t.Errorf("traversal version error = %v", err)
 	}
+	multiline := map[string]any{"productVersion": "1.146.0\nnext", "url": document["url"], "sha256hash": document["sha256hash"]}
+	if _, err := SelectJSONAsset(multiline, artifact, "1.147.0"); err == nil || !strings.Contains(err.Error(), "newlines or NUL") {
+		t.Errorf("multiline version error = %v", err)
+	}
+	outDir := t.TempDir()
+	if _, err := ResolveWithJSONAsset(testClient(func(string) (*FetchResponse, error) {
+		t.Error("invalid architecture reached fetch")
+		return nil, nil
+	}), artifact, ResolveRequest{Architecture: "amd64/../x", RequestedVersion: "1.146.0", OutputDir: outDir, MetadataPath: filepath.Join(outDir, "metadata.json"), MetadataOnly: true}); err == nil || !strings.Contains(err.Error(), "Unsupported architecture") {
+		t.Errorf("invalid architecture error = %v", err)
+	}
 
 	for _, field := range []string{"productVersion", "url", "sha256hash"} {
 		body := map[string]any{

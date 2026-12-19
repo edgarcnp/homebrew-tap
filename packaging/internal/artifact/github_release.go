@@ -101,8 +101,21 @@ func SelectRelease(client *Client, repository, assetNameTemplate, tagPrefix, req
 		if !ok || !strings.HasPrefix(tag, tagPrefix) {
 			continue
 		}
-		version, err := NormalizeTagVersion(strings.TrimPrefix(tag, tagPrefix))
-		if err != nil || version != requestedVersion {
+		rawVersion := strings.TrimPrefix(tag, tagPrefix)
+		var version string
+		var err error
+		if tagPrefix == "v" {
+			version = rawVersion
+			if err := guard.Matches(version, guard.DebVersion, "release tag version"); err != nil {
+				continue
+			}
+		} else {
+			version, err = NormalizeTagVersion(rawVersion)
+			if err != nil {
+				continue
+			}
+		}
+		if version != requestedVersion {
 			continue
 		}
 		expected := placeholder.SubstitutePlaceholders(assetNameTemplate, map[string]string{

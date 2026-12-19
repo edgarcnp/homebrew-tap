@@ -84,10 +84,14 @@ func ResolveKeyPath(repoRoot, keyPath string) (string, error) {
 		resolved = filepath.Join(rootAbs, resolved)
 	}
 	resolved = filepath.Clean(resolved)
-	if resolved != rootAbs && !strings.HasPrefix(resolved, rootAbs+string(filepath.Separator)) {
+	if resolved == rootAbs || !strings.HasPrefix(resolved, rootAbs+string(filepath.Separator)) {
 		return "", fmt.Errorf("release key path must be inside the tap repository: %s", keyPath)
 	}
-	info, err := os.Stat(resolved)
+	resolved, err = guard.Inside(resolved, rootAbs, "release key path")
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(resolved)
 	if err != nil {
 		return "", err
 	}
@@ -170,7 +174,7 @@ func VerifyDetachedSignature(dataPath, signaturePath, keyPath, expectedFingerpri
 	if err != nil {
 		return err
 	}
-	_, stderr, runErr := runExternal(30*time.Second, "gpgv", []string{"--keyring", keyringPath, signaturePath, dataPath}, nil)
+	stdout, stderr, runErr := runExternal(30*time.Second, "gpgv", []string{"--status-fd=1", "--keyring", keyringPath, signaturePath, dataPath}, nil)
 	if runErr != nil {
 		var exitErr *exec.ExitError
 		if errors.As(runErr, &exitErr) {
@@ -179,6 +183,27 @@ func VerifyDetachedSignature(dataPath, signaturePath, keyPath, expectedFingerpri
 			}
 		}
 		return fmt.Errorf("Release signature verification failed: %s", runErr.Error())
+	}
+	expected := strings.ToUpper(expectedFingerprint)
+	signedByExpected := false
+	for _, line := range strings.Split(string(stdout), "\n") {
+		line = strings.TrimRight(line, "\r")
+		if !strings.HasPrefix(line, "[GNUPG:] VALIDSIG ") {
+			continue
+		}
+		fields := strings.Fields(strings.TrimPrefix(line, "[GNUPG:] VALIDSIG "))
+		if len(fields) == 0 {
+			continue
+		}
+		if strings.ToUpper(fields[0]) == expected || strings.ToUpper(fields[len(fields)-1]) == expected {
+			signedByExpected = true
+			break
+		}
+	}
+	if !signedByExpected {
+		return &SignatureVerificationError{
+			Message: fmt.Sprintf("Release signature verification failed: signature was not made by the pinned key %s", expected),
+		}
 	}
 	return nil
 }
@@ -254,10 +279,7 @@ func ResolveWithMozillaRelease(client *Client, artifact *descriptor.MozillaRelea
 		}
 		return ResolveOutcome{}, err
 	}
-	extension := jsExtname(parsedURL.Path)
-	if strings.HasSuffix(parsedURL.Path, ".tar.xz") {
-		extension = ".tar.xz"
-	}
+	extension := assetExtension(parsedURL.Path)
 	verifyDir, err := os.MkdirTemp(output.OutputDir, ".verify-*")
 	if err != nil {
 		return ResolveOutcome{}, err

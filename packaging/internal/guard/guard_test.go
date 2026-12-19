@@ -2,6 +2,7 @@ package guard_test
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,10 +24,12 @@ func TestGuards(t *testing.T) {
 		t.Fatalf("AssertHTTPSURL = %v, %v", u, err)
 	}
 	for raw, want := range map[string]string{
-		"http://example.com/x":      "must be https",
-		"https://example.com/x?y=1": "query or fragment",
-		"https://example.com/x#y":   "query or fragment",
-		"not a url":                 "Invalid url",
+		"http://example.com/x":           "must be https",
+		"https://example.com/x?y=1":      "query or fragment",
+		"https://example.com/x?":         "query or fragment",
+		"https://example.com/x#y":        "query or fragment",
+		"https://user:pass@example.com/": "user info",
+		"not a url":                      "Invalid url",
 	} {
 		if _, err := guard.AssertHTTPSURL(raw, "url"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("AssertHTTPSURL(%q) error = %v, want %q", raw, err, want)
@@ -41,6 +44,25 @@ func TestGuards(t *testing.T) {
 		if _, err := guard.Inside(bad, parent, "metadataPath"); err == nil || !strings.Contains(err.Error(), "must be inside") {
 			t.Errorf("Inside(%q) error = %v", bad, err)
 		}
+	}
+	if _, err := guard.Inside(parent, parent, "metadataPath"); err == nil || !strings.Contains(err.Error(), "not the directory itself") {
+		t.Errorf("Inside(parent) error = %v", err)
+	}
+	symlinkParent := t.TempDir()
+	external := t.TempDir()
+	linkDir := filepath.Join(symlinkParent, "link")
+	if err := os.Symlink(external, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := guard.Inside(filepath.Join(linkDir, "meta.json"), symlinkParent, "metadataPath"); err == nil || !strings.Contains(err.Error(), "contains a symlink") {
+		t.Errorf("Inside symlink parent error = %v", err)
+	}
+	linkFile := filepath.Join(symlinkParent, "meta.json")
+	if err := os.Symlink(filepath.Join(external, "meta.json"), linkFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := guard.Inside(linkFile, symlinkParent, "metadataPath"); err == nil || !strings.Contains(err.Error(), "contains a symlink") {
+		t.Errorf("Inside symlink child error = %v", err)
 	}
 	if err := guard.SameLength("abc", "xyz", "patch"); err != nil {
 		t.Fatal(err)
@@ -92,5 +114,27 @@ func TestGuards(t *testing.T) {
 	}
 	if err := guard.Matches("v1.2.3", guard.SafeReference, "tag"); err != nil {
 		t.Errorf("Matches valid = %v", err)
+	}
+}
+
+func TestTokenFreeEnvStripsCredentialsAndWorkflowControls(t *testing.T) {
+	environ := []string{
+		"PATH=/usr/bin",
+		"GH_TOKEN=gh",
+		"GITHUB_TOKEN=github",
+		"GH_ENTERPRISE_TOKEN=enterprise",
+		"GITHUB_ENTERPRISE_TOKEN=github-enterprise",
+		"gh_token=lowercase",
+		"ACTIONS_RUNTIME_TOKEN=runtime",
+		"ACTIONS_ID_TOKEN_REQUEST_URL=https://example.invalid",
+		"GITHUB_ENV=/tmp/env",
+		"GITHUB_OUTPUT=/tmp/output",
+		"GITHUB_PATH=/tmp/path",
+		"GITHUB_STEP_SUMMARY=/tmp/summary",
+		"HOME=/home/builder",
+	}
+	got := guard.TokenFreeEnv(environ)
+	if len(got) != 2 || got[0] != "PATH=/usr/bin" || got[1] != "HOME=/home/builder" {
+		t.Errorf("TokenFreeEnv = %v", got)
 	}
 }

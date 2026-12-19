@@ -8,7 +8,9 @@ import (
 	"io"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/arch"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
@@ -65,8 +67,12 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &statusErr) && statusErr.Status == 404
 }
 
-// PrepareOutput creates the output directory and checks metadata containment.
+// PrepareOutput validates the request and creates the output directory with
+// metadata containment.
 func PrepareOutput(request ResolveRequest) (ResolvedOutput, error) {
+	if _, ok := arch.ArchitectureValue(request.Architecture); !ok {
+		return ResolvedOutput{}, fmt.Errorf("Unsupported architecture: %s", request.Architecture)
+	}
 	outputDir, err := filepath.Abs(request.OutputDir)
 	if err != nil {
 		return ResolvedOutput{}, err
@@ -127,7 +133,7 @@ func numberToInt64(value any) (int64, bool) {
 		}
 		return parsed, true
 	case float64:
-		if math.IsNaN(typed) || math.IsInf(typed, 0) || math.Trunc(typed) != typed || typed > float64(jscompat.MaxSafeInteger) || typed < -float64(jscompat.MaxSafeInteger) {
+		if math.IsNaN(typed) || math.IsInf(typed, 0) || math.Trunc(typed) != typed || math.Abs(typed) >= 1<<53 {
 			return 0, false
 		}
 		return int64(typed), true
@@ -149,6 +155,26 @@ func positiveSizeValue(value any, max int64, label string) (int64, error) {
 		return 0, fmt.Errorf("%s is not a sane byte count: %s", label, jsString(value))
 	}
 	return size, nil
+}
+
+func jsExtname(pathname string) string {
+	base := path.Base(pathname)
+	ext := path.Ext(pathname)
+	if ext == base && strings.HasPrefix(base, ".") {
+		return ""
+	}
+	return ext
+}
+
+// assetExtension preserves compound tarball extensions instead of only the
+// final dotted suffix.
+func assetExtension(pathname string) string {
+	for _, suffix := range []string{".tar.gz", ".tar.xz", ".tar.zst"} {
+		if strings.HasSuffix(pathname, suffix) {
+			return suffix
+		}
+	}
+	return jsExtname(pathname)
 }
 
 func makeMetadata(packageName, version string, architecture arch.Architecture, repositoryPath, sha256 string, size int64, repository string, path *string) metadata.Metadata {

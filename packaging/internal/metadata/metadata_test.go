@@ -46,6 +46,8 @@ func TestMetadata(t *testing.T) {
 		{"repositoryPath backslash", func(m map[string]any) { m["repositoryPath"] = "pool\\a" }, "Unsafe metadata.repositoryPath"},
 		{"repositoryPath dot segment", func(m map[string]any) { m["repositoryPath"] = "pool/./a" }, "Unsafe metadata.repositoryPath"},
 		{"repositoryPath empty segment", func(m map[string]any) { m["repositoryPath"] = "pool//a" }, "Unsafe metadata.repositoryPath"},
+		{"repositoryPath encoded dot", func(m map[string]any) { m["repositoryPath"] = "pool/%2e%2e/a" }, "Unsafe metadata.repositoryPath"},
+		{"repositoryPath encoded slash", func(m map[string]any) { m["repositoryPath"] = "pool/a%2fb" }, "Unsafe metadata.repositoryPath"},
 		{"path newline", func(m map[string]any) { m["path"] = "/tmp/a\nversion=evil" }, "newlines or NUL"},
 		{"repository http", func(m map[string]any) { m["repository"] = "http://example.com" }, "must be https"},
 		{"version", func(m map[string]any) { m["version"] = "v1" }, "Invalid metadata.version"},
@@ -92,6 +94,15 @@ func TestMetadata(t *testing.T) {
 	}
 	if got, err := metadata.ReadMetadataField(file, "path"); err != nil || got != file {
 		t.Errorf("null path field = %q, %v; want metadata path %q", got, err, file)
+	}
+	bad := md
+	bad.RepositoryPath = ""
+	badFile := filepath.Join(dir, "bad.json")
+	if err := metadata.WriteMetadata(badFile, bad); err == nil || !strings.Contains(err.Error(), "repositoryPath") {
+		t.Errorf("WriteMetadata invalid error = %v", err)
+	}
+	if _, err := os.Stat(badFile); !os.IsNotExist(err) {
+		t.Errorf("WriteMetadata wrote invalid metadata: %v", err)
 	}
 	valid := validMetadata()
 	valid["repositoryPath"] = "pool/a..b/code.deb"

@@ -3,6 +3,7 @@ package guard
 import (
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -65,7 +66,10 @@ func AssertHTTPSURL(raw, label string) (*url.URL, error) {
 	if parsed.Scheme != "https" {
 		return nil, fmt.Errorf("%s must be https (got %s:): %s", label, parsed.Scheme, raw)
 	}
-	if parsed.RawQuery != "" || parsed.Fragment != "" {
+	if parsed.User != nil {
+		return nil, fmt.Errorf("%s must not contain user info: %s", label, raw)
+	}
+	if parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
 		return nil, fmt.Errorf("%s must not contain a query or fragment: %s", label, raw)
 	}
 	return parsed, nil
@@ -82,7 +86,8 @@ func HostAllowed(u *url.URL, allowed []string, label string) error {
 	return &GuardViolationError{Message: fmt.Sprintf("Unexpected %s host (%s)", label, u.Host)}
 }
 
-// Inside resolves child and parent and requires containment.
+// Inside resolves child and parent, requires containment, and rejects existing
+// symlink components (including the parent or child itself).
 func Inside(child, parent, label string) (string, error) {
 	resolvedChild, err := filepath.Abs(child)
 	if err != nil {
@@ -94,8 +99,39 @@ func Inside(child, parent, label string) (string, error) {
 	}
 	resolvedChild = filepath.Clean(resolvedChild)
 	resolvedParent = filepath.Clean(resolvedParent)
-	if resolvedChild != resolvedParent && !strings.HasPrefix(resolvedChild, resolvedParent+string(filepath.Separator)) {
+	if resolvedChild == resolvedParent {
+		return "", fmt.Errorf("%s must be inside %s, not the directory itself", label, resolvedParent)
+	}
+	if !strings.HasPrefix(resolvedChild, resolvedParent+string(filepath.Separator)) {
 		return "", fmt.Errorf("%s must be inside %s", label, resolvedParent)
+	}
+	if info, err := os.Lstat(resolvedParent); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("%s root is a symlink: %s", label, resolvedParent)
+		}
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	rel, err := filepath.Rel(resolvedParent, resolvedChild)
+	if err != nil {
+		return "", err
+	}
+	current := resolvedParent
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if err != nil {
+			if os.IsNotExist(err) {
+				break
+			}
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("%s path contains a symlink: %s", label, current)
+		}
 	}
 	return resolvedChild, nil
 }
@@ -116,7 +152,8 @@ func SameLength(from, to, label string) error {
 	return nil
 }
 
-// TokenFreeEnv copies an environment without GitHub tokens.
+// TokenFreeEnv copies an environment without GitHub credentials or workflow
+// control variables that untrusted build and smoke commands must not inherit.
 func TokenFreeEnv(environ []string) []string {
 	out := make([]string, 0, len(environ))
 	for _, entry := range environ {
@@ -124,7 +161,13 @@ func TokenFreeEnv(environ []string) []string {
 		if index := strings.IndexByte(entry, '='); index >= 0 {
 			key = entry[:index]
 		}
-		if key == "GH_TOKEN" || key == "GITHUB_TOKEN" {
+		upper := strings.ToUpper(key)
+		if strings.HasPrefix(upper, "ACTIONS_") {
+			continue
+		}
+		switch upper {
+		case "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
+			"GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_PATH", "GITHUB_STEP_SUMMARY":
 			continue
 		}
 		out = append(out, entry)

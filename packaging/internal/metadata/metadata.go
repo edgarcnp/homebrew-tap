@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -152,6 +153,22 @@ func MetadataURL(metadata Metadata) string {
 }
 
 func WriteMetadata(metadataPath string, metadata Metadata) error {
+	var rawPath any
+	if metadata.Path != nil {
+		rawPath = *metadata.Path
+	}
+	if _, err := AssertMetadata(map[string]any{
+		"package":        metadata.Package,
+		"version":        metadata.Version,
+		"architecture":   metadata.Architecture,
+		"repositoryPath": metadata.RepositoryPath,
+		"sha256":         metadata.SHA256,
+		"size":           metadata.Size,
+		"repository":     metadata.Repository,
+		"path":           rawPath,
+	}, "metadata"); err != nil {
+		return err
+	}
 	data, err := jscompat.MarshalIndent(metadata)
 	if err != nil {
 		return err
@@ -186,6 +203,10 @@ func safeRepositoryPath(value string) bool {
 	}
 	for _, segment := range strings.Split(value, "/") {
 		if segment == "" || segment == "." || segment == ".." {
+			return false
+		}
+		decoded, err := url.PathUnescape(segment)
+		if err != nil || decoded == "" || decoded == "." || decoded == ".." || strings.ContainsAny(decoded, "/\\") {
 			return false
 		}
 	}
