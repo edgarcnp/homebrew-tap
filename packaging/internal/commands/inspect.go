@@ -11,6 +11,7 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/debversion"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/gate"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/metadata"
 )
 
@@ -77,9 +78,15 @@ func gateCommand(stdout io.Writer) cli.Command {
 			if err != nil {
 				return err
 			}
+			if _, err := guard.SingleLine(requested, "requested version"); err != nil {
+				return &guard.GuardViolationError{Message: err.Error()}
+			}
 			var artifact *string
 			if options.ArtifactVersion != nil {
 				value := *options.ArtifactVersion
+				if _, err := guard.SingleLine(value, "artifact version"); err != nil {
+					return &guard.GuardViolationError{Message: err.Error()}
+				}
 				artifact = &value
 			}
 			decision := gate.PlanGate(gate.GateInput{
@@ -98,6 +105,9 @@ func gateCommand(stdout io.Writer) cli.Command {
 				"repair_cask=" + strconv.FormatBool(decision.Action == gate.ActionRepairCask),
 			}
 			for _, line := range lines {
+				if _, err := guard.SingleLine(line, "gate output"); err != nil {
+					return &guard.GuardViolationError{Message: err.Error()}
+				}
 				fmt.Fprintf(stdout, "%s\n", line)
 			}
 			return nil
@@ -152,7 +162,7 @@ func versionCompareCommand(stdout io.Writer) cli.Command {
 				}
 				return nil
 			}
-			if len(positionals) < 2 {
+			if len(positionals) != 2 {
 				return &cli.UsageError{Message: "version-compare needs two version arguments"}
 			}
 			order, err := debversion.CompareDebVersions(positionals[0], positionals[1])

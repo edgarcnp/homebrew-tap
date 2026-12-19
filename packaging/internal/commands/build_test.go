@@ -92,4 +92,10 @@ func TestClassifiedFailureUsesFailureMessageForFragment(t *testing.T) {
 	if parsed["message"] != "short fragment" {
 		t.Errorf("fragment message = %v", parsed["message"])
 	}
+	stdout.Reset()
+	stderr.Reset()
+	code = runner.Run([]string{"boom", "--failure-out", ""})
+	if code != 2 || !strings.Contains(stderr.String(), "--failure-out must not be empty") {
+		t.Errorf("empty failure-out = (%d, %q)", code, stderr.String())
+	}
 }

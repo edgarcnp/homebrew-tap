@@ -152,6 +152,13 @@ func TestReleaseNotesCommand(t *testing.T) {
 			code: 2,
 			want: "ERROR: --upstream must be <arch>=<sha256>=<url>, got \"amd64=short\"\n",
 		},
+		{
+			name: "empty output",
+			args: []string{"release-notes", "--app", "zed", "--asset-dir", assets,
+				"--output", ""},
+			code: 2,
+			want: "ERROR: --output must not be empty\n",
+		},
 	}
 	for _, tc := range validation {
 		code, stdout, stderr := runCommand(t, tc.args...)
@@ -293,6 +300,12 @@ func TestCaskSetVersion(t *testing.T) {
 		{
 			name: "missing x86-64",
 			args: []string{"cask", "--action", "set-version", "--app", "zed", "--version", "1.0"},
+			code: 2,
+			want: "ERROR: Missing required flag --sha256-x86-64\n",
+		},
+		{
+			name: "empty x86-64",
+			args: []string{"cask", "--action", "set-version", "--app", "zed", "--version", "1.0", "--sha256-x86-64", ""},
 			code: 2,
 			want: "ERROR: Missing required flag --sha256-x86-64\n",
 		},

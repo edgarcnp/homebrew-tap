@@ -284,10 +284,16 @@ func (c *CLI) failCommand(err error, parsed *invocation) int {
 		verdict = c.policy.Classify(err)
 	}
 	if verdict != nil && verdict.Code != "" {
-		if outputPath, present := rawStringOption(parsed.values, "failure-out"); present && c.policy.WriteFragment != nil {
-			if writeErr := c.policy.WriteFragment(outputPath, err, verdict); writeErr != nil {
-				fmt.Fprintf(c.stderr, "ERROR: %s\n", writeErr.Error())
-				return 1
+		if outputPath, present := rawStringOption(parsed.values, "failure-out"); present {
+			if outputPath == "" {
+				fmt.Fprintln(c.stderr, "ERROR: --failure-out must not be empty")
+				return 2
+			}
+			if c.policy.WriteFragment != nil {
+				if writeErr := c.policy.WriteFragment(outputPath, err, verdict); writeErr != nil {
+					fmt.Fprintf(c.stderr, "ERROR: %s\n", writeErr.Error())
+					return 1
+				}
 			}
 		}
 	}

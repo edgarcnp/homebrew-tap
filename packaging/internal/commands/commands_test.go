@@ -302,6 +302,15 @@ func TestGateCommand(t *testing.T) {
 	if code != 1 || stdout != "" || !strings.Contains(stderr, "is a font app") {
 		t.Errorf("gate font = (%d, %q, %q)", code, stdout, stderr)
 	}
+	for _, args := range [][]string{
+		{"gate", "--app", "zed", "--requested-version", "1.0\nnext_key=injected"},
+		{"gate", "--app", "zed", "--requested-version", "1.0", "--artifact-version", "1.0\nnext_key=injected"},
+	} {
+		code, stdout, stderr = runCommand(t, args...)
+		if code != 4 || stdout != "" || !strings.Contains(stderr, "must not contain newlines or NUL bytes") {
+			t.Errorf("gate injection %v = (%d, %q, %q)", args, code, stdout, stderr)
+		}
+	}
 }
 
 func TestArchCommand(t *testing.T) {
@@ -347,6 +356,10 @@ func TestVersionCompareCommand(t *testing.T) {
 	code, stdout, stderr = runCommand(t, "version-compare", "1.0.0")
 	if code != 2 || stdout != "" || stderr != "ERROR: version-compare needs two version arguments\n" {
 		t.Errorf("one arg = (%d, %q, %q)", code, stdout, stderr)
+	}
+	code, stdout, stderr = runCommand(t, "version-compare", "1.0.0", "2.0.0", "0.1.0")
+	if code != 2 || stdout != "" || stderr != "ERROR: version-compare needs two version arguments\n" {
+		t.Errorf("three args = (%d, %q, %q)", code, stdout, stderr)
 	}
 	code, stdout, stderr = runCommand(t, "version-compare", "v1.0.0", "1.0.0")
 	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "ERROR: ") {
@@ -456,6 +469,14 @@ func TestCIReportCommand(t *testing.T) {
 	code, _, stderr = runCommand(t, "ci", "report", "--requested-app", "zed", "--run-id", "42", "--run-attempt", "1", "--output", output, "--public-output", "")
 	if code != 2 || stderr != "ERROR: --public-output must not be empty\n" {
 		t.Errorf("report empty public output = (%d, %q)", code, stderr)
+	}
+	same := filepath.Join(dir, "same-report.json")
+	code, _, stderr = runCommand(t, "ci", "report", "--requested-app", "zed", "--run-id", "42", "--run-attempt", "1", "--output", same, "--public-output", same)
+	if code != 2 || stderr != "ERROR: --public-output must differ from --output\n" {
+		t.Errorf("report same public output = (%d, %q)", code, stderr)
+	}
+	if _, err := os.Stat(same); !os.IsNotExist(err) {
+		t.Errorf("same public output wrote %s: %v", same, err)
 	}
 }
 

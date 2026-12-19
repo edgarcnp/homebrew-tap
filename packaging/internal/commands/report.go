@@ -21,6 +21,21 @@ func containsString(values []string, value string) bool {
 	return false
 }
 
+func requireDistinctOutputPaths(output, publicOutput string) error {
+	absOutput, err := filepath.Abs(output)
+	if err != nil {
+		return err
+	}
+	absPublic, err := filepath.Abs(publicOutput)
+	if err != nil {
+		return err
+	}
+	if absOutput == absPublic {
+		return &cli.UsageError{Message: "--public-output must differ from --output"}
+	}
+	return nil
+}
+
 func failureCodeList() string {
 	codes := make([]string, len(report.FailureCodeOrder))
 	for index, code := range report.FailureCodeOrder {
@@ -168,10 +183,8 @@ func parseReportInput(options *reportOptions) (report.ReportInput, string, strin
 		if publicOutput == "" {
 			return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--public-output must not be empty"}
 		}
-		absPublic, _ := filepath.Abs(publicOutput)
-		absOutput, _ := filepath.Abs(output)
-		if absPublic == absOutput {
-			return report.ReportInput{}, "", "", false, &cli.UsageError{Message: "--public-output must differ from --output"}
+		if err := requireDistinctOutputPaths(output, publicOutput); err != nil {
+			return report.ReportInput{}, "", "", false, err
 		}
 	}
 	app, err := cli.Require("app", options.App)

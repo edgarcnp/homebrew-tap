@@ -439,6 +439,9 @@ func ValidateFailureFragment(fragment FailureFragment) error {
 	if fragment.Stage != "" && !containsString(ReportStages, fragment.Stage) {
 		return fmt.Errorf("Unknown fragment stage: %s", fragment.Stage)
 	}
+	if fragment.Message == "" {
+		return fmt.Errorf("Fragment message must not be empty")
+	}
 	if strings.ContainsAny(fragment.Message, "\r\n\x00") {
 		return fmt.Errorf("Fragment message must be a single line")
 	}

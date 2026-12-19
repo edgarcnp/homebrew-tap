@@ -7,6 +7,7 @@ import (
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/ci"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/cli"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 type ciOptions struct {
@@ -157,6 +158,9 @@ func runSource(options *ciOptions, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if _, err := guard.SingleLine(selected, "selected source repository"); err != nil {
+		return &guard.GuardViolationError{Message: err.Error()}
+	}
 	fmt.Fprintf(stdout, "repo=%s\n", selected)
 	return nil
 }
@@ -227,6 +231,9 @@ func runReport(options *ciOptions, stdout, stderr io.Writer) error {
 		publicOutput = *options.PublicOutput
 		if publicOutput == "" {
 			return &cli.UsageError{Message: "--public-output must not be empty"}
+		}
+		if err := requireDistinctOutputPaths(output, publicOutput); err != nil {
+			return err
 		}
 	}
 	result, err := ci.WriteRunReport(ci.ReportOptions{

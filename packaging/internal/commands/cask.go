@@ -199,7 +199,7 @@ func caskSetVersion(options *caskOptions, stdout io.Writer) error {
 	} {
 		shipped := containsString(appImage.Architectures, entry.architecture)
 		if shipped {
-			if entry.value == nil {
+			if entry.value == nil || *entry.value == "" {
 				return &cli.UsageError{Message: "Missing required flag --" + entry.flag}
 			}
 			sha256[arch.Architecture(entry.architecture)] = *entry.value

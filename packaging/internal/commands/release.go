@@ -116,6 +116,9 @@ func releaseNotesCommand(stdout io.Writer) cli.Command {
 				return err
 			}
 			if options.Output != nil {
+				if *options.Output == "" {
+					return &cli.UsageError{Message: "--output must not be empty"}
+				}
 				if err := atomicfile.Write(*options.Output, []byte(notes), 0o644); err != nil {
 					return err
 				}

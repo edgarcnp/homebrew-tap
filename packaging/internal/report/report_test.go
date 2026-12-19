@@ -336,6 +336,12 @@ func TestFailureFragmentGoldenAndFlattening(t *testing.T) {
 		t.Errorf("bad stage error = %v", err)
 	}
 	if _, err := report.WriteFailureFragment(flattened, report.FailureFragment{
+		Code:    "UNCLASSIFIED",
+		Message: "",
+	}); err == nil || !strings.Contains(err.Error(), "must not be empty") {
+		t.Errorf("empty message error = %v", err)
+	}
+	if _, err := report.WriteFailureFragment(flattened, report.FailureFragment{
 		Code:    "NOT_A_CODE",
 		Message: "x",
 	}); err == nil || !strings.Contains(err.Error(), "Unknown failure code") {
