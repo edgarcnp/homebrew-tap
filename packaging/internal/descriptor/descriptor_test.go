@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -263,6 +264,9 @@ func TestNegativeAppImageValidation(t *testing.T) {
 		{"missing appName", func(c map[string]any) { delete(c, "appName") }, "appName: Invalid input: expected string, received undefined"},
 		{"sourceDir absolute", func(c map[string]any) { c["sourceDir"] = "/etc" }, "must be a repository-relative path"},
 		{"sourceDir parent", func(c map[string]any) { c["sourceDir"] = "../../etc" }, "must be a repository-relative path"},
+		{"sourceDir dot segment", func(c map[string]any) { c["sourceDir"] = "./packaging/apps/vscode" }, "must be a repository-relative path"},
+		{"sourceDir empty segment", func(c map[string]any) { c["sourceDir"] = "packaging//apps/vscode" }, "must be a repository-relative path"},
+		{"buildCommand arbitrary shell", func(c map[string]any) { c["buildCommand"] = "bash -c evil" }, "buildCommand must be ./build.sh"},
 		{"binaryTargets empty", func(c map[string]any) { c["binaryTargets"] = []any{} }, "binaryTargets: Too small"},
 		{"tagPrefix invalid", func(c map[string]any) { c["tagPrefix"] = "bad prefix" }, "tagPrefix: must be a safe reference"},
 		{"assetPrefix mismatch", func(c map[string]any) { c["assetPrefix"] = "code" }, "assetPrefix (code) must equal cask (vscode)"},
@@ -311,6 +315,34 @@ func TestNegativeAppImageValidation(t *testing.T) {
 	}
 }
 
+func TestDescriptorSchemaMakesDefaultsOptional(t *testing.T) {
+	data, err := json.Marshal(descriptor.DescriptorJSONSchema())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	branches := doc["oneOf"].([]any)
+	if len(branches) != 2 {
+		t.Fatalf("branches = %d, want 2", len(branches))
+	}
+	checkOptional := func(branch any, field string) {
+		t.Helper()
+		required := map[string]bool{}
+		for _, value := range branch.(map[string]any)["required"].([]any) {
+			required[value.(string)] = true
+		}
+		if required[field] {
+			t.Errorf("schema requires %q even though the loader defaults it", field)
+		}
+	}
+	checkOptional(branches[0], "kind")
+	checkOptional(branches[0], "waylandOnly")
+	checkOptional(branches[1], "channel")
+}
+
 func TestSpecificAppValidation(t *testing.T) {
 	repo := testRepo(t)
 	cases := []struct {
@@ -337,9 +369,32 @@ func TestSpecificAppValidation(t *testing.T) {
 		{"vscode", func(c map[string]any) {
 			c["quickSharun"] = map[string]any{"libraries": []any{"/usr/lib\ninjected"}}
 		}, "must be a single line"},
+		{"vscode", func(c map[string]any) {
+			c["quickSharun"] = map[string]any{"targets": []any{"./bin/code-tunnel"}}
+		}, "must be a repository-relative path"},
+		{"little-genius", func(c map[string]any) {
+			nested(c, "payload")["trees"] = []any{map[string]any{"source": "usr/lib", "target": "./bin"}}
+		}, "must be a repository-relative path"},
+		{"little-genius", func(c map[string]any) {
+			files := nested(c, "payload")["files"].([]any)
+			nested(c, "payload")["files"] = append(files, "usr/local/bin/little-genius")
+		}, "duplicate basename"},
+		{"vscode", func(c map[string]any) {
+			c["payload"] = map[string]any{"kind": "font-files", "files": []any{"font.ttf"}}
+		}, "must not be font-files"},
 		{"firefox", func(c map[string]any) { nested(c, "artifact")["urlTemplate"] = "https://ftp.mozilla.org/fixed.tar.xz" }, "urlTemplate must contain {version}"},
 		{"firefox", func(c map[string]any) { nested(c, "artifact")["signatureTemplate"] = "signature.asc" }, "signatureTemplate must contain {url}"},
 		{"firefox", func(c map[string]any) { nested(c, "artifact")["fingerprint"] = "nope" }, "fingerprint"},
+		{"firefox", func(c map[string]any) {
+			nested(c, "artifact")["urlTemplate"] = "https://ftp.mozilla.org/{version}/firefox-{version}-{bogus}.tar.xz"
+		}, "unknown placeholder"},
+		{"opencode-desktop", func(c map[string]any) {
+			nested(c, "artifact")["assetTemplate"] = "opencode-desktop-linux-{arch}-{bogus}.deb"
+		}, "unknown placeholder"},
+		{"little-genius", func(c map[string]any) {
+			nested(c, "artifact")["assetTemplate"] = "linux_x86_64_deb-{bogus}"
+		}, "unknown placeholder"},
+		{"gitcomet", func(c map[string]any) { nested(c, "watch")["versionPattern"] = "^v\\d+\\.\\d+" }, "must contain a capture group"},
 		{"firefox", func(c map[string]any) { nested(c, "artifact")["keyPath"] = "../../etc/key" }, "repository-relative path"},
 		{"gitcomet", func(c map[string]any) { nested(c, "watch")["skipPattern"] = "[" }, "watch.skipPattern must be a valid regular expression"},
 		{"gitcomet", func(c map[string]any) { nested(c, "watch")["skipPattern"] = "" }, "watch.skipPattern: Too small"},
@@ -511,5 +566,55 @@ func TestDescriptorPreservesRecordOrder(t *testing.T) {
 	wantSharun := []string{"DEPLOY_OPENGL", "DEPLOY_VULKAN", "URUNTIME_PRELOAD", "CROSS_LIBC_DLOPEN"}
 	if got := app.QuickSharun.Env.Keys(); !reflect.DeepEqual(got, wantSharun) {
 		t.Errorf("quickSharun env keys = %v, want %v", got, wantSharun)
+	}
+}
+
+func writeDescriptor(t *testing.T, root, app, dirRoot string, raw map[string]any) {
+	t.Helper()
+	data, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "packaging", dirRoot, app)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "app.json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDescriptorRequiresContainedRegularFilesAndUniqueIDs(t *testing.T) {
+	base := testRepo(t)
+	raw := rawDoc(t, base, "zed", "apps")
+	raw["desktopTemplate"] = "evil.desktop"
+
+	root := t.TempDir()
+	writeDescriptor(t, root, "zed", "apps", raw)
+	appDir := filepath.Join(root, "packaging", "apps", "zed")
+	outside := filepath.Join(t.TempDir(), "outside.desktop")
+	if err := os.WriteFile(outside, []byte("[Desktop Entry]\nName=Evil\nExec=sh\nIcon=evil\nType=Application\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(appDir, "evil.desktop")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := descriptor.LoadDescriptor(repo.Repo{Root: root}, "zed"); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("symlinked desktop template error = %v", err)
+	}
+
+	dupRoot := t.TempDir()
+	writeDescriptor(t, dupRoot, "zed", "apps", raw)
+	writeDescriptor(t, dupRoot, "zed", "fonts", map[string]any{"kind": "font", "id": "zed"})
+	if _, err := descriptor.LoadDescriptor(repo.Repo{Root: dupRoot}, "zed"); err == nil || !strings.Contains(err.Error(), "Duplicate app id") {
+		t.Errorf("duplicate app id error = %v", err)
+	}
+
+	listRoot := t.TempDir()
+	writeDescriptor(t, listRoot, "good-app", "apps", map[string]any{"id": "good-app"})
+	writeDescriptor(t, listRoot, "Bad_Name", "apps", map[string]any{"id": "Bad_Name"})
+	apps := descriptor.ListApps(repo.Repo{Root: listRoot}, "appimage")
+	if len(apps) != 1 || apps[0] != "good-app" {
+		t.Errorf("ListApps = %v, want [good-app]", apps)
 	}
 }

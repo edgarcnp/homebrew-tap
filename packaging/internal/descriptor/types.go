@@ -247,6 +247,16 @@ type AppImageDescriptor struct {
 	WaylandBackend   string            `json:"waylandBackend,omitempty"`
 	Updater          UpdaterConfig     `json:"updater"`
 	QuickSharun      QuickSharunConfig `json:"quickSharun"`
+
+	desktopTemplateText string
+}
+
+// DesktopTemplateText returns the template content read during loading.
+func (a *AppImageDescriptor) DesktopTemplateText() string {
+	if a == nil {
+		return ""
+	}
+	return a.desktopTemplateText
 }
 
 // FontDescriptor is a validated font descriptor.

@@ -65,6 +65,7 @@ func Check(d *descriptor.AppImageDescriptor, applicationsDir string) (Result, er
 
 func firstExecLine(content string) (string, bool) {
 	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSuffix(line, "\r")
 		if strings.HasPrefix(line, "Exec=") {
 			return line, true
 		}
@@ -80,7 +81,7 @@ func containsBinary(execLine, binary string) bool {
 			return false
 		}
 		end := offset + index + len(needle)
-		if end == len(execLine) || strings.ContainsRune(" \t\"'", rune(execLine[end])) {
+		if end == len(execLine) || strings.ContainsRune(" \t\"'\r", rune(execLine[end])) {
 			return true
 		}
 		offset = end
@@ -88,11 +89,30 @@ func containsBinary(execLine, binary string) bool {
 	return false
 }
 
+func execCommand(execLine string) string {
+	fields := strings.Fields(strings.TrimPrefix(execLine, "Exec="))
+	index := 0
+	if len(fields) > 0 && fields[0] == "env" {
+		index = 1
+		for index < len(fields) && strings.Contains(fields[index], "=") {
+			index++
+		}
+	}
+	if index >= len(fields) {
+		return ""
+	}
+	return strings.Trim(fields[index], "\"'")
+}
+
 func belongsTo(d *descriptor.AppImageDescriptor, execLine string) bool {
+	command := execCommand(execLine)
+	if command == "" {
+		return false
+	}
 	for _, binary := range d.BinaryTargets {
-		if containsBinary(execLine, binary) {
+		if containsBinary("Exec="+command, binary) {
 			return true
 		}
 	}
-	return strings.Contains(execLine, "/"+d.AssetPrefix+"-") && strings.Contains(execLine, ".AppImage")
+	return strings.Contains(command, "/"+d.AssetPrefix+"-") && strings.HasSuffix(command, ".AppImage")
 }

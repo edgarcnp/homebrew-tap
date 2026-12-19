@@ -356,7 +356,7 @@ func quickSharunSchema() *Schema {
 
 func appImageDescriptorSchema() *Schema {
 	return objectSchema(
-		req("kind", literalSchema("appimage")),
+		opt("kind", literalSchema("appimage")),
 		req("id", appIDSchema()),
 		req("appName", nonEmptyString()),
 		req("displayName", nonEmptyString()),

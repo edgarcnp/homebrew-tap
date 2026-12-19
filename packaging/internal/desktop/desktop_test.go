@@ -132,3 +132,22 @@ func TestCheckMissingApplicationsDir(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestCheckHandlesCRLFAndIgnoresArgumentsMentioningAppImage(t *testing.T) {
+	dir := t.TempDir()
+	writeEntry(t, dir, "vscode.desktop", "\"/home/linuxbrew/.linuxbrew/bin/code\" %F")
+	if err := os.WriteFile(filepath.Join(dir, "vscode.desktop"), []byte("[Desktop Entry]\r\nType=Application\r\nExec=\"/home/linuxbrew/.linuxbrew/bin/code\" %F\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := "[Desktop Entry]\nType=Application\nExec=/usr/bin/other /tmp/vscode-1.0-x86_64.AppImage\n"
+	if err := os.WriteFile(filepath.Join(dir, "other.desktop"), []byte(other), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := desktop.Check(vscode(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(result.Found, []string{"vscode.desktop"}) {
+		t.Errorf("found = %v, want only the CRLF cask entry", result.Found)
+	}
+}

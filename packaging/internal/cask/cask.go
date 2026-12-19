@@ -58,6 +58,7 @@ func (s State) MarshalJSON() ([]byte, error) {
 
 var (
 	versionStanza = regexp.MustCompile("(?m)^[ \\t]*version \"([^\"]*)\"")
+	urlStanza     = regexp.MustCompile("(?m)^  url \"([^\"]*)\"")
 	arm64SHA256   = regexp.MustCompile("(?m)^[ \\t]*(?:sha256[ \\t]+)?arm64_linux:[ \\t]*\"([0-9a-f]{64})\"")
 	x86SHA256     = regexp.MustCompile("(?m)^[ \\t]*(?:sha256[ \\t]+)?x86_64_linux:[ \\t]*\"([0-9a-f]{64})\"")
 	singleSHA256  = regexp.MustCompile("(?m)^[ \\t]*sha256 \"([0-9a-f]{64})\"")
@@ -68,10 +69,12 @@ var (
 	arm64Update   = regexp.MustCompile("(arm64_linux:[ \\t]*)\"[0-9a-f]{64}\"")
 	x86Update     = regexp.MustCompile("(x86_64_linux:[ \\t]*)\"[0-9a-f]{64}\"")
 
-	appImageStanza = regexp.MustCompile("[ \\t]app_image \"")
-	binaryStanza   = regexp.MustCompile("[ \\t]binary \"")
-	fontStanza     = regexp.MustCompile("[ \\t]font \"")
-	skipsLivecheck = regexp.MustCompile("livecheck do[ \\t]*\\n[ \\t]*skip ")
+	appImageStanza   = regexp.MustCompile("[ \\t]app_image \"")
+	binaryStanza     = regexp.MustCompile("[ \\t]binary \"")
+	fontStanza       = regexp.MustCompile("[ \\t]font \"")
+	fontLine         = regexp.MustCompile(`(?m)^[ \t]*font "([^"]+)"[ \t]*$`)
+	postflightStanza = regexp.MustCompile("(?m)^[ \\t]*postflight_steps\\b")
+	skipsLivecheck   = regexp.MustCompile("livecheck do[ \\t]*\\n[ \\t]*skip ")
 )
 
 func failf(format string, args ...any) error {
@@ -129,6 +132,9 @@ func ReadCask(source string) (State, error) {
 	if version == "" {
 		return State{}, failf("cask version is empty")
 	}
+	if _, err := guard.SingleLine(version, "cask version"); err != nil {
+		return State{}, err
+	}
 	arm64Matches := arm64SHA256.FindAllStringSubmatch(source, -1)
 	x86Matches := x86SHA256.FindAllStringSubmatch(source, -1)
 	singleMatches := singleSHA256.FindAllStringSubmatch(source, -1)
@@ -176,7 +182,11 @@ func ReadCask(source string) (State, error) {
 			return State{}, err
 		}
 		appimageArch := arch.AppImageArch[architecture]
-		if !strings.Contains(source, "-"+appimageArch+".AppImage") {
+		urlMatches := urlStanza.FindAllStringSubmatch(source, -1)
+		if len(urlMatches) != 1 {
+			return State{}, failf("single-arch cask must contain exactly one url stanza (found %d)", len(urlMatches))
+		}
+		if !strings.Contains(urlMatches[0][1], "-"+appimageArch+".AppImage") {
 			return State{}, failf("single-arch cask URL does not contain -%s.AppImage", appimageArch)
 		}
 		return State{
@@ -390,11 +400,29 @@ func checkFontCask(d *descriptor.FontDescriptor, source string) []string {
 	require(strings.Contains(source, "url \""+expectedURL+"\""), "url does not match "+expectedURL)
 	require(strings.Contains(source, "name \""+d.AppName+"\""), fmt.Sprintf("cask name does not match appName \"%s\"", d.AppName))
 	require(strings.Contains(source, "homepage \""+d.Homepage+"\""), fmt.Sprintf("homepage does not match \"%s\"", d.Homepage))
+	expectedFonts := map[string]bool{}
 	for _, file := range d.Payload.Files {
-		require(strings.Contains(source, "font \""+file+"\""), fmt.Sprintf("missing font stanza \"%s\"", file))
+		expectedFonts[file] = true
+	}
+	seenFonts := map[string]bool{}
+	for _, match := range fontLine.FindAllStringSubmatch(source, -1) {
+		name := match[1]
+		if !expectedFonts[name] {
+			problems = append(problems, fmt.Sprintf("unexpected font stanza \"%s\"", name))
+			continue
+		}
+		if seenFonts[name] {
+			problems = append(problems, fmt.Sprintf("duplicate font stanza \"%s\"", name))
+			continue
+		}
+		seenFonts[name] = true
+	}
+	for _, file := range d.Payload.Files {
+		require(seenFonts[file], fmt.Sprintf("missing font stanza \"%s\"", file))
 	}
 	require(!appImageStanza.MatchString(source), "font cask must not install an AppImage")
 	require(!binaryStanza.MatchString(source), "font cask must not expose a PATH binary")
+	require(!postflightStanza.MatchString(source), "font cask must not run postflight_steps")
 	require(strings.Contains(source, "depends_on :linux"), "missing depends_on :linux")
 	skips := skipsLivecheck.MatchString(source)
 	if d.Channel == "prerelease" {
@@ -406,6 +434,89 @@ func checkFontCask(d *descriptor.FontDescriptor, source string) []string {
 		require(strings.Contains(source, "livecheck do"), "missing livecheck for the stable channel")
 	}
 	return problems
+}
+
+func desktopEntryLines(text string) []string {
+	lines := []string{}
+	for _, raw := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(strings.TrimRight(raw, "\r"))
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		lines = append(lines, trimmed)
+	}
+	return lines
+}
+
+func expectedCaskDesktopEntryLines(d *descriptor.AppImageDescriptor) []string {
+	template := d.DesktopTemplateText()
+	if template == "" {
+		return nil
+	}
+	rendered := strings.NewReplacer(
+		"__PACKAGE_NAME__", d.Cask,
+		"__PACKAGE_DISPLAY_NAME__", d.DisplayName,
+		"__PACKAGE_COMMENT__", d.Comment,
+		"__VERSION__", "#{version}",
+	).Replace(template)
+	lines := desktopEntryLines(rendered)
+	if len(d.BinaryTargets) == 0 {
+		return lines
+	}
+	for index, line := range lines {
+		if !strings.HasPrefix(line, "Exec=") {
+			continue
+		}
+		value := strings.TrimPrefix(line, "Exec=")
+		rest := ""
+		if split := strings.IndexAny(value, " \t"); split >= 0 {
+			rest = value[split:]
+		}
+		lines[index] = "Exec=\"{{HOMEBREW_PREFIX}}/bin/" + d.BinaryTargets[0] + "\"" + rest
+	}
+	return lines
+}
+
+func caskDesktopBlock(source, desktopTarget string) ([]string, bool) {
+	lines := strings.Split(source, "\n")
+	marker := "write_file \"" + desktopTarget + "\""
+	start := -1
+	for index, line := range lines {
+		if strings.Contains(line, marker) && strings.Contains(line, "<<~EOS") {
+			start = index + 1
+			break
+		}
+	}
+	if start < 0 {
+		return nil, false
+	}
+	block := []string{}
+	for _, line := range lines[start:] {
+		if strings.TrimSpace(line) == "EOS" {
+			return block, true
+		}
+		block = append(block, line)
+	}
+	return nil, false
+}
+
+func desktopEntryMismatch(expected, actual []string) string {
+	limit := len(expected)
+	if len(actual) < limit {
+		limit = len(actual)
+	}
+	for index := 0; index < limit; index++ {
+		if expected[index] != actual[index] {
+			return fmt.Sprintf("desktop entry does not match the rendered template: expected %q, got %q", expected[index], actual[index])
+		}
+	}
+	if len(actual) < len(expected) {
+		return fmt.Sprintf("desktop entry does not match the rendered template: missing %q", expected[limit])
+	}
+	if len(actual) > len(expected) {
+		return fmt.Sprintf("desktop entry does not match the rendered template: unexpected %q", actual[limit])
+	}
+	return ""
 }
 
 func checkAppImageCask(d *descriptor.AppImageDescriptor, source string) []string {
@@ -459,7 +570,7 @@ func checkAppImageCask(d *descriptor.AppImageDescriptor, source string) []string
 	require(strings.Contains(source, "auto_updates false"), "missing auto_updates false")
 	require(strings.Contains(source, "postflight_steps do"), "missing postflight_steps")
 	launcher := LauncherID(d)
-	iconTarget := ".local/share/icons/hicolor/" + d.Icon.Size + "/apps/" + launcher + iconExtension(d)
+	iconTarget := ".local/share/icons/hicolor/" + d.Icon.Size + "/apps/" + d.Cask + iconExtension(d)
 	require(strings.Contains(source, iconTarget), "postflight does not install the icon to "+iconTarget)
 	require(strings.Contains(source, "~/"+iconTarget), "zap does not remove ~/"+iconTarget)
 	require(strings.Contains(source, "name \""+d.AppName+"\""), fmt.Sprintf("cask name does not match appName \"%s\"", d.AppName))
@@ -470,6 +581,14 @@ func checkAppImageCask(d *descriptor.AppImageDescriptor, source string) []string
 		require(strings.Contains(source, "Name="+d.DisplayName), fmt.Sprintf("desktop entry Name does not match displayName \"%s\"", d.DisplayName))
 		require(strings.Contains(source, "Comment="+d.Comment), fmt.Sprintf("desktop entry Comment does not match comment \"%s\"", d.Comment))
 		require(strings.Contains(source, "Icon="+launcher), fmt.Sprintf("desktop entry Icon does not match \"%s\"", launcher))
+		if expected := expectedCaskDesktopEntryLines(d); len(expected) > 0 {
+			block, ok := caskDesktopBlock(source, desktopTarget)
+			if !ok {
+				problems = append(problems, "desktop entry block was not found for "+desktopTarget)
+			} else if mismatch := desktopEntryMismatch(expected, desktopEntryLines(strings.Join(block, "\n"))); mismatch != "" {
+				problems = append(problems, mismatch)
+			}
+		}
 		if launcher != d.Cask {
 			legacy := ".local/share/applications/" + d.Cask + ".desktop"
 			require(strings.Contains(source, "remove \""+legacy+"\", base: :home"), "postflight does not remove the pre-rename entry "+legacy)

@@ -811,7 +811,6 @@
         }
       },
       "required": [
-        "kind",
         "id",
         "appName",
         "displayName",
@@ -828,8 +827,7 @@
         "artifact",
         "payload",
         "icon",
-        "desktopTemplate",
-        "waylandOnly"
+        "desktopTemplate"
       ],
       "additionalProperties": false
     },
@@ -929,7 +927,6 @@
         "cask",
         "appName",
         "homepage",
-        "channel",
         "artifact",
         "payload"
       ],

@@ -37,6 +37,7 @@ cask "gitcomet" do
       Type=Application
       StartupWMClass=gitcomet
       Categories=Development;RevisionControl;
+      X-AppImage-Version=#{version}
     EOS
   end
 

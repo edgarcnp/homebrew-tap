@@ -75,8 +75,13 @@ func requireKind(value any, label, key string, allowed []string) error {
 }
 
 func relativePathCheck(value, label string) error {
-	if strings.HasPrefix(value, "/") || containsValue(strings.Split(value, "/"), "..") {
+	if value == "" || strings.HasPrefix(value, "/") || strings.Contains(value, "\\") {
 		return failf("%s must be a repository-relative path: %s", label, value)
+	}
+	for _, segment := range strings.Split(value, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return failf("%s must be a repository-relative path: %s", label, value)
+		}
 	}
 	return nil
 }
@@ -278,6 +283,10 @@ func validateWatch(watch *WatchConfig, label string) error {
 	}
 	if err := compiledPattern(watch.VersionPattern, label+".versionPattern"); err != nil {
 		return err
+	}
+	versionPattern, err := regexp.Compile(translateJSRegex(watch.VersionPattern))
+	if err != nil || versionPattern.NumSubexp() < 1 {
+		return failf("%s.versionPattern must contain a capture group: %s", label, watch.VersionPattern)
 	}
 	if watch.SkipPattern != "" {
 		if err := compiledPattern(watch.SkipPattern, label+".skipPattern"); err != nil {

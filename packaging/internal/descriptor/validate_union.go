@@ -9,6 +9,15 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/placeholder"
 )
 
+func validatePlaceholders(value, label string, allowed map[string]bool) error {
+	for _, token := range placeholder.Placeholders(value) {
+		if !allowed[token] {
+			return failf("%s has an unknown placeholder: {%s}", label, token)
+		}
+	}
+	return nil
+}
+
 func validateArtifact(artifact Artifact, label string, requirePlaceholder bool) error {
 	switch a := artifact.(type) {
 	case *GitHubReleaseArtifact:
@@ -21,11 +30,8 @@ func validateArtifact(artifact Artifact, label string, requirePlaceholder bool) 
 		if requirePlaceholder && !placeholder.HasPlaceholder(a.AssetNameTemplate) {
 			return failf("%s.assetNameTemplate must contain a placeholder: %s", label, a.AssetNameTemplate)
 		}
-		allowedPlaceholders := map[string]bool{"version": true, "arch": true, "appimage_arch": true}
-		for _, token := range placeholder.Placeholders(a.AssetNameTemplate) {
-			if !allowedPlaceholders[token] {
-				return failf("%s.assetNameTemplate has an unknown placeholder: {%s}", label, token)
-			}
+		if err := validatePlaceholders(a.AssetNameTemplate, label+".assetNameTemplate", map[string]bool{"version": true, "arch": true, "appimage_arch": true}); err != nil {
+			return err
 		}
 		if err := assertMatches(a.TagPrefix, guard.SafeReference, label+".tagPrefix"); err != nil {
 			return err
@@ -61,8 +67,14 @@ func validateArtifact(artifact Artifact, label string, requirePlaceholder bool) 
 		if !strings.Contains(a.URLTemplate, "{version}") {
 			return failf("%s.urlTemplate must contain {version}: %s", label, a.URLTemplate)
 		}
+		if err := validatePlaceholders(a.URLTemplate, label+".urlTemplate", map[string]bool{"version": true, "arch": true, "appimage_arch": true}); err != nil {
+			return err
+		}
 		if !strings.Contains(a.SignatureTemplate, "{url}") {
 			return failf("%s.signatureTemplate must contain {url}: %s", label, a.SignatureTemplate)
+		}
+		if err := validatePlaceholders(a.SignatureTemplate, label+".signatureTemplate", map[string]bool{"url": true, "version": true, "arch": true, "appimage_arch": true}); err != nil {
+			return err
 		}
 		if err := relativePathCheck(a.KeyPath, label+".keyPath"); err != nil {
 			return err
@@ -88,6 +100,9 @@ func validateArtifact(artifact Artifact, label string, requirePlaceholder bool) 
 		if !strings.Contains(a.AssetTemplate, "{arch}") {
 			return failf("%s.assetTemplate must contain {arch}: %s", label, a.AssetTemplate)
 		}
+		if err := validatePlaceholders(a.AssetTemplate, label+".assetTemplate", map[string]bool{"arch": true}); err != nil {
+			return err
+		}
 		if err := assertMatches(a.PackageName, guard.SafeReference, label+".packageName"); err != nil {
 			return err
 		}
@@ -105,6 +120,9 @@ func validateArtifact(artifact Artifact, label string, requirePlaceholder bool) 
 			if err := assertSafeName(host, fmt.Sprintf("%s.downloadHosts[%d]", label, index)); err != nil {
 				return err
 			}
+		}
+		if err := validatePlaceholders(a.AssetTemplate, label+".assetTemplate", map[string]bool{"arch": true}); err != nil {
+			return err
 		}
 		if err := assertMatches(a.PackageName, guard.SafeReference, label+".packageName"); err != nil {
 			return err
@@ -146,10 +164,19 @@ func validatePayload(payload Payload, label string) error {
 		if p == nil {
 			return failf("%s is missing", label)
 		}
+		basenames := map[string]bool{}
 		for index, file := range p.Files {
 			if err := relativePathCheck(file, fmt.Sprintf("%s.files[%d]", label, index)); err != nil {
 				return err
 			}
+			name := file
+			if slash := strings.LastIndex(name, "/"); slash >= 0 {
+				name = name[slash+1:]
+			}
+			if basenames[name] {
+				return failf("%s.files[%d] has a duplicate basename %s", label, index, name)
+			}
+			basenames[name] = true
 		}
 		targets := map[string]bool{}
 		for index, tree := range p.Trees {

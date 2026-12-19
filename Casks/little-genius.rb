@@ -37,9 +37,10 @@ cask "little-genius" do
       Terminal=false
       Type=Application
       StartupNotify=true
-      Categories=Utility;
       StartupWMClass=little-genius
+      Categories=Utility;
       MimeType=x-scheme-handler/avakot-lg;
+      X-AppImage-Version=#{version}
     EOS
   end
 

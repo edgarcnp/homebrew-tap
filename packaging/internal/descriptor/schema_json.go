@@ -40,7 +40,7 @@ func schemaToJSON(schema *Schema) *orderedMap {
 		required := make([]string, 0, len(schema.Fields))
 		for _, field := range schema.Fields {
 			properties.Set(field.Name, schemaToJSON(field.Schema))
-			if !field.Optional {
+			if !field.Optional && !field.Schema.HasDefault {
 				required = append(required, field.Name)
 			}
 		}

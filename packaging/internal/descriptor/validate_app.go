@@ -65,6 +65,9 @@ func validateText(app *AppImageDescriptor, label string) error {
 			return err
 		}
 	}
+	if app.BuildCommand != "./build.sh" {
+		return failf("%s.buildCommand must be ./build.sh", label)
+	}
 	if err := unique(app.BinaryTargets, label+".binaryTargets"); err != nil {
 		return err
 	}
@@ -84,8 +87,8 @@ func validateText(app *AppImageDescriptor, label string) error {
 		}
 		for index, helper := range app.HostHelpers {
 			helperLabel := fmt.Sprintf("%s.hostHelpers[%d]", label, index)
-			if strings.HasPrefix(helper, "/") || containsValue(strings.Split(helper, "/"), "..") {
-				return failf("%s must be an AppDir-relative path: %s", helperLabel, helper)
+			if err := relativePathCheck(helper, helperLabel); err != nil {
+				return err
 			}
 			if !strings.HasPrefix(helper, "bin/") || helper == "bin/" {
 				return failf("%s must be a file under bin/: %s", helperLabel, helper)
@@ -181,6 +184,9 @@ func isDebPayload(payload Payload) bool {
 func validateCompatibility(app *AppImageDescriptor, label string) error {
 	architectures := effectiveArchitectures(app)
 	payload := app.Payload
+	if fontPayload, ok := payload.(*FontFilesPayload); ok && fontPayload != nil {
+		return failf("%s.payload must not be font-files for an appimage descriptor", label)
+	}
 	switch artifact := app.Artifact.(type) {
 	case *MozillaReleaseArtifact:
 		if artifact == nil {

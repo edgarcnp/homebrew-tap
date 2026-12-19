@@ -75,9 +75,16 @@ func TestReadCaskValidation(t *testing.T) {
 	if _, err := cask.ReadCask("  version \"1.0.0\"\n  version \"1.0.1\"\n"); err == nil || !strings.Contains(err.Error(), "exactly one version stanza") {
 		t.Errorf("dup version error = %v", err)
 	}
+	if _, err := cask.ReadCask("  version \"1.0\nnext_key=injected\"\n  sha256 \"" + hashA + "\"\n"); err == nil || !strings.Contains(err.Error(), "must not contain newlines") {
+		t.Errorf("newline version error = %v", err)
+	}
 	badURL := "  version \"1.0.0\"\n  sha256 \"" + hashA + "\"\n  depends_on arch: :x86_64\n  url \"https://example.com/app-1.0.0-aarch64.AppImage\"\n"
 	if _, err := cask.ReadCask(badURL); err == nil || !strings.Contains(err.Error(), "does not contain -x86_64.AppImage") {
 		t.Errorf("bad url error = %v", err)
+	}
+	badURLWithAsset := "  version \"1.0.0\"\n  sha256 \"" + hashA + "\"\n  depends_on arch: :x86_64\n  url \"https://example.com/app-1.0.0-aarch64.AppImage\"\n  app_image \"app-1.0.0-x86_64.AppImage\"\n"
+	if _, err := cask.ReadCask(badURLWithAsset); err == nil || !strings.Contains(err.Error(), "does not contain -x86_64.AppImage") {
+		t.Errorf("bad url with app_image error = %v", err)
 	}
 	missingArch := "  version \"1.0.0\"\n  sha256 \"" + hashA + "\"\n  app_image \"app-1.0.0-x86_64.AppImage\"\n"
 	if _, err := cask.ReadCask(missingArch); err == nil || !strings.Contains(err.Error(), "must contain exactly one depends_on arch") {
@@ -301,6 +308,13 @@ func TestCheckCaskDrift(t *testing.T) {
 	if problems := cask.CheckCask(wrap(&commentDrift), source); !strings.Contains(strings.Join(problems, "; "), "desktop entry Comment does not match") {
 		t.Errorf("comment drift = %v", problems)
 	}
+	actionDrift := strings.Replace(source, "      Exec=\"{{HOMEBREW_PREFIX}}/bin/code\" --new-window %F\n", "      Exec=\"{{HOMEBREW_PREFIX}}/bin/code\" --new-window\n", 1)
+	if actionDrift == source {
+		t.Fatal("vscode action fixture did not contain the expected action line")
+	}
+	if problems := cask.CheckCask(wrap(vscode), actionDrift); !strings.Contains(strings.Join(problems, "; "), "desktop entry does not match the rendered template") {
+		t.Errorf("action drift = %v", problems)
+	}
 
 	zed, err := descriptor.LoadAppImageDescriptor(repo, "zed")
 	if err != nil {
@@ -330,6 +344,11 @@ func TestCheckCaskDrift(t *testing.T) {
 	legacyIcon := strings.ReplaceAll(source, ".local/share/icons/hicolor/scalable/apps/vscode.svg", ".local/share/icons/hicolor/1024x1024/apps/vscode.png")
 	if problems := cask.CheckCask(wrap(vscode), legacyIcon); !strings.Contains(strings.Join(problems, "; "), "scalable/apps/vscode.svg") {
 		t.Errorf("svg problems = %v", problems)
+	}
+	withDesktopID := *vscode
+	withDesktopID.DesktopID = "code-desktop"
+	if problems := cask.CheckCask(wrap(&withDesktopID), source); strings.Contains(strings.Join(problems, "; "), "does not install the icon") {
+		t.Errorf("desktopId changed the icon target: %v", problems)
 	}
 }
 
@@ -393,6 +412,10 @@ func TestFontCaskChecks(t *testing.T) {
 	if problems := check(font, source); len(problems) != 0 {
 		t.Errorf("font problems = %v", problems)
 	}
+	withExtraFont := source + "\n  font \"Extra-Regular.ttf\"\n"
+	if problems := check(font, withExtraFont); !strings.Contains(strings.Join(problems, "; "), "unexpected font stanza") {
+		t.Errorf("extra font problems = %v", problems)
+	}
 	missing := strings.Replace(source, "  font \""+font.Payload.Files[0]+"\"", "", 1)
 	if problems := check(font, missing); !strings.Contains(strings.Join(problems, "; "), "missing font stanza") {
 		t.Errorf("missing stanza = %v", problems)
@@ -415,6 +438,10 @@ func TestFontCaskChecks(t *testing.T) {
 	withImage := source + "\n  app_image \"x.AppImage\"\n"
 	if problems := check(font, withImage); !strings.Contains(strings.Join(problems, "; "), "must not install an AppImage") {
 		t.Errorf("image problems = %v", problems)
+	}
+	withPostflight := source + "\n  postflight_steps do\n  end\n"
+	if problems := check(font, withPostflight); !strings.Contains(strings.Join(problems, "; "), "must not run postflight_steps") {
+		t.Errorf("postflight problems = %v", problems)
 	}
 	withArch := source + "\n  depends_on arch: :x86_64\n"
 	if problems := check(font, withArch); !strings.Contains(strings.Join(problems, "; "), "must not depend on an arch") {

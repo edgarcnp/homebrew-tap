@@ -23,24 +23,28 @@ func decodeJSONFile(path string) (any, error) {
 	return orderedjson.ParseOrderedJSON(data)
 }
 
-func requireFile(root, relative, label string) error {
+func requireFile(root, relative, label string) (string, error) {
 	rootAbs, err := filepath.Abs(root)
 	if err != nil {
-		return err
+		return "", err
 	}
 	rootAbs = filepath.Clean(rootAbs)
 	full := filepath.Clean(filepath.Join(rootAbs, relative))
 	if full != rootAbs && !strings.HasPrefix(full, rootAbs+string(filepath.Separator)) {
-		return failf("%s must stay inside %s: %s", label, rootAbs, relative)
+		return "", failf("%s must stay inside %s: %s", label, rootAbs, relative)
 	}
-	info, err := os.Stat(full)
+	resolved, err := guard.Inside(full, rootAbs, label)
 	if err != nil {
-		return failf("%s does not exist: %s", label, relative)
+		return "", failf("%v", err)
+	}
+	info, err := os.Lstat(resolved)
+	if err != nil {
+		return "", failf("%s does not exist: %s", label, relative)
 	}
 	if !info.Mode().IsRegular() {
-		return failf("%s is not a file: %s", label, relative)
+		return "", failf("%s is not a file: %s", label, relative)
 	}
-	return nil
+	return resolved, nil
 }
 
 func verifyReferencedFiles(descriptor Descriptor, repo repo.Repo) error {
@@ -50,26 +54,32 @@ func verifyReferencedFiles(descriptor Descriptor, repo repo.Repo) error {
 	}
 	appDir := repo.AppDir(app.ID)
 	label := "apps/" + app.ID + "/app.json"
-	if err := requireFile(appDir, app.DesktopTemplate, label+".desktopTemplate"); err != nil {
+	templatePath, err := requireFile(appDir, app.DesktopTemplate, label+".desktopTemplate")
+	if err != nil {
 		return err
 	}
+	templateData, err := os.ReadFile(templatePath)
+	if err != nil {
+		return failf("%s.desktopTemplate is not readable: %v", label, err)
+	}
+	app.desktopTemplateText = string(templateData)
 	if app.Icon.Base == "app" {
-		if err := requireFile(appDir, app.Icon.Source, label+".icon.source"); err != nil {
+		if _, err := requireFile(appDir, app.Icon.Source, label+".icon.source"); err != nil {
 			return err
 		}
 	}
 	if app.Updater.Hook != "" {
-		if err := requireFile(appDir, app.Updater.Hook, label+".updater.hook"); err != nil {
+		if _, err := requireFile(appDir, app.Updater.Hook, label+".updater.hook"); err != nil {
 			return err
 		}
 	}
 	for index, file := range app.ExtraFiles {
-		if err := requireFile(appDir, file.Source, fmt.Sprintf("%s.extraFiles[%d].source", label, index)); err != nil {
+		if _, err := requireFile(appDir, file.Source, fmt.Sprintf("%s.extraFiles[%d].source", label, index)); err != nil {
 			return err
 		}
 	}
 	if artifact, ok := app.Artifact.(*MozillaReleaseArtifact); ok && artifact != nil {
-		if err := requireFile(repo.Root, artifact.KeyPath, label+".artifact.keyPath"); err != nil {
+		if _, err := requireFile(repo.Root, artifact.KeyPath, label+".artifact.keyPath"); err != nil {
 			return err
 		}
 	}
@@ -94,6 +104,13 @@ func LoadDescriptor(repo repo.Repo, app string) (Descriptor, error) {
 	root, file, found := locate(repo, app)
 	if !found {
 		return nil, failf("Unknown app \"%s\" (no packaging/apps or packaging/fonts entry)", app)
+	}
+	otherRoot := "fonts"
+	if root == "fonts" {
+		otherRoot = "apps"
+	}
+	if info, statErr := os.Stat(repo.DescriptorPath(app, otherRoot)); statErr == nil && !info.IsDir() {
+		return nil, failf("Duplicate app id %s under packaging/apps and packaging/fonts", app)
 	}
 	raw, err := decodeJSONFile(file)
 	if err != nil {
@@ -141,7 +158,7 @@ func ListApps(repo repo.Repo, kind string) []string {
 			continue
 		}
 		for _, item := range entries {
-			if !item.IsDir() {
+			if !item.IsDir() || !guard.AppID.MatchString(item.Name()) {
 				continue
 			}
 			descriptorPath := repo.DescriptorPath(item.Name(), entry.root)

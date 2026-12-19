@@ -36,8 +36,9 @@ cask "wfhelper" do
       Terminal=false
       Type=Application
       StartupNotify=true
-      Categories=Utility;
       StartupWMClass=wfhelper
+      Categories=Utility;
+      X-AppImage-Version=#{version}
     EOS
   end
 

@@ -35,14 +35,22 @@ cask "vscode" do
       [Desktop Entry]
       Name=Visual Studio Code
       Comment=Code Editing. Redefined.
+      GenericName=Text Editor
       Exec="{{HOMEBREW_PREFIX}}/bin/code" %F
       Icon=vscode
       Terminal=false
       Type=Application
       StartupNotify=true
-      Categories=Development;
       StartupWMClass=Code
+      Categories=Development;
       MimeType=application/x-code-workspace;
+      Keywords=vscode;
+      X-AppImage-Version=#{version}
+      Actions=new-empty-window;
+      [Desktop Action new-empty-window]
+      Name=New Empty Window
+      Exec="{{HOMEBREW_PREFIX}}/bin/code" --new-window %F
+      Icon=vscode
     EOS
   end
 

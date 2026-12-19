@@ -36,9 +36,10 @@ cask "opencode-desktop" do
       Terminal=false
       Type=Application
       StartupNotify=true
-      Categories=Development;
       StartupWMClass=ai.opencode.desktop
+      Categories=Development;
       MimeType=x-scheme-handler/opencode;
+      X-AppImage-Version=#{version}
     EOS
   end
 
