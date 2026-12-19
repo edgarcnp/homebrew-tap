@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,10 +13,12 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
-func elfBytes(machine byte) []byte {
-	header := make([]byte, 19)
+func elfBytes(machine uint16) []byte {
+	header := make([]byte, 20)
 	copy(header, []byte{0x7f, 'E', 'L', 'F'})
-	header[18] = machine
+	header[4] = 2
+	header[5] = 1
+	binary.LittleEndian.PutUint16(header[18:20], machine)
 	return header
 }
 
@@ -244,5 +247,30 @@ func TestStageTarballTreeRejectsLibexecWrongArch(t *testing.T) {
 	ws := stageWorkspace(t, d, payloadRoot)
 	if err := StagePayload(context.Background(), ws); err == nil || !strings.Contains(err.Error(), "is not x86_64") {
 		t.Errorf("libexec arch error = %v", err)
+	}
+}
+
+func TestAssertDirELFArchChecksNestedFilesAndFullMachineValue(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, root, "bin/resources/app.asar.unpacked/node", elfBytes(62))
+	if err := AssertDirELFArch(root, "x86_64"); err != nil {
+		t.Fatalf("valid nested ELF rejected: %v", err)
+	}
+	writeTestFile(t, root, "lib/deep/libbad.so", elfBytes(183))
+	err := AssertDirELFArch(root, "x86_64")
+	var guardErr *guard.GuardViolationError
+	if !errors.As(err, &guardErr) || !strings.Contains(err.Error(), "is not x86_64") {
+		t.Fatalf("nested wrong arch error = %v", err)
+	}
+	high := elfBytes(0x013e)
+	writeTestFile(t, root, "lib/deep/libbad.so", high)
+	if err := AssertDirELFArch(root, "x86_64"); err == nil {
+		t.Fatal("ELF machine 0x013e was accepted as x86_64")
+	}
+	writeTestFile(t, root, "lib/deep/libbad.so", elfBytes(62))
+	malformed := elfBytes(62)[:19]
+	writeTestFile(t, root, "lib/deep/truncated.so", malformed)
+	if err := AssertDirELFArch(root, "x86_64"); err == nil || !strings.Contains(err.Error(), "unsupported ELF header") {
+		t.Fatalf("truncated ELF error = %v", err)
 	}
 }

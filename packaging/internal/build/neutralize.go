@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
@@ -83,6 +84,10 @@ func IsELF(data []byte) bool {
 	return len(data) >= len(elfMagic) && bytes.Equal(data[:len(elfMagic)], elfMagic)
 }
 
+func isTextContent(data []byte) bool {
+	return utf8.Valid(data) && !bytes.ContainsRune(data, 0)
+}
+
 func replaceAllBytes(data, from, to []byte, sameLength bool) ([]byte, error) {
 	if sameLength && len(from) != len(to) {
 		return nil, fmt.Errorf("refusing to patch with a different-length replacement: %d vs %d", len(from), len(to))
@@ -143,17 +148,17 @@ func patchEndpoint(appDirPath string, patch *descriptor.EndpointPatch, report *N
 		if !bytes.Contains(original, from) {
 			continue
 		}
-		elf := IsELF(original)
+		binary := IsELF(original) || !isTextContent(original)
 		to := textTo
-		if elf {
+		if binary {
 			to = binaryTo
 		}
-		updated, err := replaceAllBytes(original, from, to, elf)
+		updated, err := replaceAllBytes(original, from, to, binary)
 		if err != nil {
 			return err
 		}
-		if elf && len(updated) != len(original) {
-			return fmt.Errorf("ELF patch changed the size of %s: %d -> %d", file, len(original), len(updated))
+		if binary && len(updated) != len(original) {
+			return fmt.Errorf("binary patch changed the size of %s: %d -> %d", file, len(original), len(updated))
 		}
 		if err := writeFileInside(appDirPath, file, updated, info.Mode().Perm()); err != nil {
 			return err
@@ -168,7 +173,8 @@ func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeRe
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(full); err != nil {
+	info, err := os.Lstat(full)
+	if err != nil {
 		if os.IsNotExist(err) {
 			report.Warnings = append(report.Warnings, fmt.Sprintf("%s not found; no JSON updater keys removed", file))
 			return nil
@@ -187,27 +193,23 @@ func removeJSONKeys(appDirPath, file string, keys []string, report *NeutralizeRe
 	if !ok {
 		return fmt.Errorf("%s is not a JSON object", file)
 	}
-	changed := false
+	removed := []string{}
 	for _, key := range keys {
 		if parsed.Has(key) {
 			parsed.Delete(key)
-			changed = true
+			removed = append(removed, key)
 		}
 	}
-	if changed {
+	if len(removed) > 0 {
 		encoded, err := orderedjson.EncodeOrderedJSON(parsed, "\t")
 		if err != nil {
 			return err
 		}
 		encoded = append(encoded, '\n')
-		if err := writeFileInside(appDirPath, full, encoded, 0o644); err != nil {
+		if err := writeFileInside(appDirPath, full, encoded, info.Mode().Perm()); err != nil {
 			return err
 		}
-		for _, key := range keys {
-			if !parsed.Has(key) {
-				report.RemovedJSONKeys = append(report.RemovedJSONKeys, key)
-			}
-		}
+		report.RemovedJSONKeys = append(report.RemovedJSONKeys, removed...)
 	}
 	remaining := []string{}
 	for _, key := range keys {

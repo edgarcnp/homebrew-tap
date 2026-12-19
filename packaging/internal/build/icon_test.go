@@ -61,6 +61,34 @@ func TestInstallIconFromAppRepo(t *testing.T) {
 	}
 }
 
+func TestInstallIconRejectsSymlinkOutsideRoot(t *testing.T) {
+	repoRoot := t.TempDir()
+	payloadRoot := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "secret.png")
+	if err := os.WriteFile(outside, []byte("secret-bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(payloadRoot, "usr/share/icons/app.png")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	d := workspaceDescriptor()
+	d.Icon = descriptor.IconConfig{Source: "usr/share/icons/app.png", Size: "128x128"}
+	ws := iconWorkspace(t, d, repoRoot, payloadRoot)
+	if err := os.MkdirAll(filepath.Join(ws.AppDir, "share/icons/hicolor/128x128/apps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := InstallIcon(ws); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("error = %v, want symlink rejection", err)
+	}
+	if _, err := os.Stat(filepath.Join(ws.AppDir, "gitcomet.png")); !os.IsNotExist(err) {
+		t.Errorf("icon was installed from symlinked payload: %v", err)
+	}
+}
+
 func TestInstallIconTarballFallbackAndDotlessName(t *testing.T) {
 	payloadRoot := t.TempDir()
 	writeTestFile(t, payloadRoot, "App-1.2.3/icon", []byte("icon-bytes"))

@@ -29,7 +29,7 @@ fi
 # A name resolves against XDG_RUNTIME_DIR and a path is used as it stands, which
 # is how libwayland reads the variable. WAYLAND_SOCKET passes an inherited
 # descriptor instead, so there is no path to check there.
-if [ -n "${WAYLAND_DISPLAY:-}" ]
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -z "${WAYLAND_SOCKET:-}" ]
 then
   case "${WAYLAND_DISPLAY}" in
     /*) wayland_socket="${WAYLAND_DISPLAY}" ;;

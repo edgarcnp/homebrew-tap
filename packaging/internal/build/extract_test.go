@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 func fakeTool(t *testing.T, dir, name, body string) string {
@@ -161,6 +163,10 @@ func TestExtractDebArchMismatch(t *testing.T) {
 	err := ExtractPayload(context.Background(), ws)
 	if err == nil || !strings.Contains(err.Error(), "Package arch arm64 != requested amd64") {
 		t.Errorf("error = %v", err)
+	}
+	var guardErr *guard.GuardViolationError
+	if !errors.As(err, &guardErr) {
+		t.Errorf("error = %#v, want GuardViolationError", err)
 	}
 }
 

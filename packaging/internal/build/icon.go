@@ -9,6 +9,22 @@ import (
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
 )
 
+func iconFileInside(root, relative string) (string, error) {
+	candidate := filepath.Join(root, relative)
+	full, err := resolveInside(root, candidate, "icon", true)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(full)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("Missing upstream icon: %s", candidate)
+	}
+	return full, nil
+}
+
 // InstallIcon copies the descriptor's icon into the AppDir root and hicolor dir.
 func InstallIcon(ws *Workspace) error {
 	d := ws.Descriptor
@@ -19,20 +35,33 @@ func InstallIcon(ws *Workspace) error {
 	}
 	var upstream string
 	if base == "app" {
-		upstream = filepath.Join(ws.RepoRoot, d.SourceDir, d.Icon.Source)
-	} else {
-		upstream = filepath.Join(ws.PayloadRoot, d.Icon.Source)
-		if info, err := os.Stat(upstream); (err != nil || !info.Mode().IsRegular()) && descriptor.PayloadKind(d.Payload) == "tarball-tree" {
-			root, err := PayloadTarballRoot(d, ws.PayloadRoot)
-			if err != nil {
-				return err
+		root := filepath.Join(ws.RepoRoot, d.SourceDir)
+		var err error
+		upstream, err = iconFileInside(root, d.Icon.Source)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return fmt.Errorf("Missing upstream icon: %s", filepath.Join(root, d.Icon.Source))
 			}
-			upstream = filepath.Join(ws.PayloadRoot, root, d.Icon.Source)
+			return err
 		}
-	}
-	info, err := os.Stat(upstream)
-	if err != nil || !info.Mode().IsRegular() {
-		return fmt.Errorf("Missing upstream icon: %s", upstream)
+	} else {
+		var err error
+		upstream, err = iconFileInside(ws.PayloadRoot, d.Icon.Source)
+		if os.IsNotExist(err) && descriptor.PayloadKind(d.Payload) == "tarball-tree" {
+			root, rootErr := PayloadTarballRoot(d, ws.PayloadRoot)
+			if rootErr != nil {
+				return rootErr
+			}
+			upstream, err = iconFileInside(filepath.Join(ws.PayloadRoot, root), d.Icon.Source)
+			if err != nil && os.IsNotExist(err) {
+				return fmt.Errorf("Missing upstream icon: %s", filepath.Join(ws.PayloadRoot, root, d.Icon.Source))
+			}
+		} else if err != nil && os.IsNotExist(err) {
+			return fmt.Errorf("Missing upstream icon: %s", filepath.Join(ws.PayloadRoot, d.Icon.Source))
+		}
+		if err != nil {
+			return err
+		}
 	}
 	name := filepath.Base(upstream)
 	extension := "png"

@@ -254,13 +254,19 @@ func TestPackFailures(t *testing.T) {
 			t.Errorf("error = %v", err)
 		}
 	})
-	t.Run("missing output", func(t *testing.T) {
+	t.Run("missing output removes stale output", func(t *testing.T) {
 		f := newPackFixture(t)
+		if err := os.WriteFile(f.output, []byte("stale"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		t.Setenv("AIT_MODE", "missing")
 		err := RunPack(context.Background(), f.ws)
 		var missing *ArtifactMissingError
 		if !errors.As(err, &missing) || missing.FailureMessage() != "the build produced no AppImage at "+f.output {
 			t.Errorf("error = %#v", err)
+		}
+		if _, statErr := os.Stat(f.output); !os.IsNotExist(statErr) {
+			t.Errorf("stale output survived missing build: %v", statErr)
 		}
 	})
 	t.Run("wrong desktop entry", func(t *testing.T) {

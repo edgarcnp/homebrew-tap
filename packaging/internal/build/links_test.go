@@ -277,6 +277,30 @@ func TestHostHelpersStashAndRestore(t *testing.T) {
 			t.Errorf("top wrapper survived")
 		}
 	})
+	t.Run("restore drops shared duplicate for top-level helper", func(t *testing.T) {
+		appDir := t.TempDir()
+		workDir := t.TempDir()
+		makeSharun(t, appDir)
+		writeExecutable(t, appDir, "bin/opencode-cli", "pristine-cli")
+		topHelpers := []string{"bin/opencode-cli"}
+		if err := StashHostHelpers(appDir, workDir, topHelpers); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(pathIn(appDir, "bin/opencode-cli")); err != nil {
+			t.Fatal(err)
+		}
+		wrapHardlink(t, appDir, "bin/opencode-cli")
+		writeExecutable(t, appDir, "shared/bin/opencode-cli", "patched-real")
+		if err := RestoreHostHelpers(appDir, workDir, topHelpers, nil); err != nil {
+			t.Fatal(err)
+		}
+		if data, _ := os.ReadFile(pathIn(appDir, "bin/opencode-cli")); string(data) != "pristine-cli" {
+			t.Errorf("restored top-level helper = %q", data)
+		}
+		if _, err := os.Stat(pathIn(appDir, "shared/bin/opencode-cli")); !os.IsNotExist(err) {
+			t.Errorf("shared/bin duplicate survived restore")
+		}
+	})
 	t.Run("restore keeps pre-existing top", func(t *testing.T) {
 		appDir := t.TempDir()
 		workDir := t.TempDir()

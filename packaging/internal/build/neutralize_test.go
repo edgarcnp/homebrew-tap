@@ -120,6 +120,35 @@ func TestNeutralizePatchesTextAndELF(t *testing.T) {
 	}
 }
 
+func TestNeutralizePatchesBinaryNonELFInPlace(t *testing.T) {
+	appDir := t.TempDir()
+	original := append([]byte{0x00, 0x01}, []byte(testEndpoint)...)
+	original = append(original, 0x00, 0x02)
+	writeTestFile(t, appDir, "bin/resources/app.asar", original)
+	report, err := NeutralizeUpdater(descriptorWith(descriptor.UpdaterConfig{
+		PatchEndpoint: &descriptor.EndpointPatch{
+			From:              testEndpoint,
+			TextReplacement:   "update.invalid",
+			BinaryReplacement: testBinaryReplacement,
+			Targets:           allTargets(),
+		},
+		ResidualScan: &descriptor.ResidualScan{Patterns: []string{testEndpoint}, Severity: "error"},
+	}), appDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.PatchedFiles) != 1 {
+		t.Fatalf("patched files = %v, want 1", report.PatchedFiles)
+	}
+	after := readTestFile(t, appDir, "bin/resources/app.asar")
+	if len(after) != len(original) {
+		t.Errorf("binary size changed: %d -> %d", len(original), len(after))
+	}
+	if !strings.Contains(string(after), testBinaryReplacement) {
+		t.Error("binary missing same-length replacement")
+	}
+}
+
 func TestNeutralizePreservesPatchedFileMode(t *testing.T) {
 	appDir := t.TempDir()
 	writeTestFile(t, appDir, "bin/little-genius", elfWith(testEndpoint))
@@ -256,6 +285,34 @@ func TestNeutralizeRemovesJSONKeysPreservingOrder(t *testing.T) {
 	}
 	if _, exists := parsed["checksums"]; exists {
 		t.Error("checksums survived")
+	}
+}
+
+func TestNeutralizeRemovesOnlyPresentJSONKeysAndPreservesMode(t *testing.T) {
+	appDir := t.TempDir()
+	writeTestFile(t, appDir, "bin/resources/app/product.json", []byte("{\"updateUrl\":\"https://x\",\"keep\":1}\n"))
+	product := filepath.Join(appDir, "bin/resources/app/product.json")
+	if err := os.Chmod(product, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := NeutralizeUpdater(descriptorWith(descriptor.UpdaterConfig{
+		RemoveJSONKeys: &descriptor.JSONKeyRemoval{
+			File: "bin/resources/app/product.json",
+			Keys: []string{"updateUrl", "checksums"},
+		},
+	}), appDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(report.RemovedJSONKeys, ","); got != "updateUrl" {
+		t.Errorf("removed keys = %q, want only updateUrl", got)
+	}
+	info, err := os.Stat(product)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %o, want 600", info.Mode().Perm())
 	}
 }
 

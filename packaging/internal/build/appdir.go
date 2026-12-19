@@ -51,6 +51,9 @@ func StashHostHelpers(appDir, workDir string, helpers []string) error {
 		return nil
 	}
 	stashDir := filepath.Join(workDir, "host-helpers")
+	if err := os.RemoveAll(stashDir); err != nil {
+		return err
+	}
 	for _, helper := range helpers {
 		if helper == "" {
 			continue
@@ -151,6 +154,7 @@ func RestoreHostHelpers(appDir, workDir string, helpers []string, stderr io.Writ
 		name := filepath.Base(helper)
 		top := filepath.Join(appDir, "bin", name)
 		real := filepath.Join(appDir, "shared", "bin", name)
+		topLevelHelper := helper == filepath.Join("bin", name)
 		if autoTops[name] {
 			if _, err := os.Stat(top); err == nil {
 				topInfo, topErr := os.Stat(top)
@@ -163,13 +167,13 @@ func RestoreHostHelpers(appDir, workDir string, helpers []string, stderr io.Writ
 					return fmt.Errorf("Refusing to remove non-sharun top-level file bin/%s", name)
 				}
 			}
-			if !existingShared[name] {
-				if _, err := os.Lstat(real); err == nil {
-					if err := os.Remove(real); err != nil {
-						return err
-					}
-					fmt.Fprintf(logWriter(stderr), "[INFO] Removed sharun duplicate shared/bin/%s\n", name)
+		}
+		if !existingShared[name] && (autoTops[name] || topLevelHelper) {
+			if _, err := os.Lstat(real); err == nil {
+				if err := os.Remove(real); err != nil {
+					return err
 				}
+				fmt.Fprintf(logWriter(stderr), "[INFO] Removed sharun duplicate shared/bin/%s\n", name)
 			}
 		}
 	}

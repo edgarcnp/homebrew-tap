@@ -1,8 +1,8 @@
 package build
 
 import (
+	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -117,8 +117,9 @@ func (c *smokeCompositor) stop() {
 		return
 	}
 	if c.cmd != nil && c.cmd.Process != nil {
-		_ = c.cmd.Process.Kill()
+		killProcessGroup(c.cmd)
 		_ = c.cmd.Wait()
+		c.cmd = nil
 	}
 	if c.logFile != nil {
 		_ = c.logFile.Close()
@@ -131,29 +132,122 @@ func (c *smokeCompositor) stop() {
 }
 
 const smokeOutputLimit = 1 << 20
+const smokeTailLimit = 64 * 1024
+const smokeScanTailLimit = 128
+
+type byteRing struct {
+	buf  []byte
+	pos  int
+	full bool
+}
+
+func (r *byteRing) write(p []byte) {
+	if len(p) == 0 {
+		return
+	}
+	if !r.full {
+		r.buf = append(r.buf, p...)
+		if len(r.buf) >= smokeTailLimit {
+			if len(r.buf) > smokeTailLimit {
+				r.buf = append([]byte(nil), r.buf[len(r.buf)-smokeTailLimit:]...)
+			}
+			r.full = true
+			r.pos = 0
+		}
+		return
+	}
+	for len(p) > 0 {
+		written := copy(r.buf[r.pos:], p)
+		p = p[written:]
+		r.pos = (r.pos + written) % len(r.buf)
+	}
+}
+
+func (r *byteRing) bytes() []byte {
+	if !r.full {
+		return r.buf
+	}
+	out := make([]byte, 0, len(r.buf))
+	out = append(out, r.buf[r.pos:]...)
+	out = append(out, r.buf[:r.pos]...)
+	return out
+}
 
 type limitedWriter struct {
-	writer    io.Writer
-	remaining int
+	writer     io.Writer
+	remaining  int
+	overflow   bool
+	loaderSeen bool
+	loaderLine string
+	scanTail   []byte
+	tail       byteRing
 }
 
 func (w *limitedWriter) Write(p []byte) (int, error) {
 	original := len(p)
+	if !w.loaderSeen && len(p) > 0 {
+		combined := make([]byte, 0, len(w.scanTail)+len(p))
+		combined = append(combined, w.scanTail...)
+		combined = append(combined, p...)
+		if loc := loaderErrorPattern.FindIndex(combined); loc != nil {
+			w.loaderSeen = true
+			start := bytes.LastIndexByte(combined[:loc[0]], '\n') + 1
+			end := loc[1]
+			if newline := bytes.IndexByte(combined[end:], '\n'); newline >= 0 {
+				end += newline
+			} else {
+				end = len(combined)
+			}
+			line := strings.TrimRight(string(combined[start:end]), "\r")
+			if len(line) > 512 {
+				line = line[:512]
+			}
+			w.loaderLine = line
+		}
+		if len(combined) > smokeScanTailLimit {
+			w.scanTail = append(w.scanTail[:0], combined[len(combined)-smokeScanTailLimit:]...)
+		} else {
+			w.scanTail = append(w.scanTail[:0], combined...)
+		}
+	}
+	w.tail.write(p)
 	if w.remaining <= 0 {
+		w.overflow = true
 		return original, nil
 	}
-	if len(p) > w.remaining {
-		p = p[:w.remaining]
+	chunk := p
+	if len(chunk) > w.remaining {
+		chunk = chunk[:w.remaining]
+		w.overflow = true
 	}
-	written, err := w.writer.Write(p)
+	written, err := w.writer.Write(chunk)
 	w.remaining -= written
 	if err != nil {
 		return written, err
 	}
-	if written < len(p) {
+	if written < len(chunk) {
 		return written, io.ErrShortWrite
 	}
 	return original, nil
+}
+
+func smokeEnvironment(environ []string, additions map[string]string, unset ...string) []string {
+	blocked := make(map[string]bool, len(unset))
+	for _, key := range unset {
+		blocked[key] = true
+	}
+	filtered := make([]string, 0, len(environ))
+	for _, entry := range guard.TokenFreeEnv(environ) {
+		key := entry
+		if index := strings.IndexByte(entry, '='); index >= 0 {
+			key = entry[:index]
+		}
+		if blocked[key] {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	return mergedEnv(filtered, additions)
 }
 
 func startSmokeCompositor(ctx context.Context, stderr io.Writer) (*smokeCompositor, string, error) {
@@ -175,15 +269,17 @@ func startSmokeCompositor(ctx context.Context, stderr io.Writer) (*smokeComposit
 		_ = os.RemoveAll(runtimeDir)
 		return nil, "", err
 	}
-	cmd := exec.Command("weston",
+	cmd := exec.CommandContext(ctx, "weston",
 		"--no-config",
 		"--backend=headless-backend.so",
 		"--socket="+socketName,
 		"--width=1280", "--height=800", "--idle-time=0",
 	)
-	cmd.Env = mergedEnv(os.Environ(), map[string]string{"XDG_RUNTIME_DIR": runtimeDir})
+	cmd.Env = smokeEnvironment(os.Environ(), map[string]string{"XDG_RUNTIME_DIR": runtimeDir}, "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = 5 * time.Second
 	if err := cmd.Start(); err != nil {
 		_ = logFile.Close()
 		_ = os.RemoveAll(runtimeDir)
@@ -208,7 +304,7 @@ func startSmokeCompositor(ctx context.Context, stderr io.Writer) (*smokeComposit
 		}
 	}
 	if compositor.cmd != nil && compositor.cmd.Process != nil {
-		_ = compositor.cmd.Process.Kill()
+		killProcessGroup(compositor.cmd)
 		_ = compositor.cmd.Wait()
 		compositor.cmd = nil
 	}
@@ -267,7 +363,7 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 
 	envAdditions := map[string]string{"APPIMAGE_EXTRACT_AND_RUN": "1"}
 	var cmd *exec.Cmd
-	timeoutValue := strconv.Itoa(timeoutSeconds)
+	var env []string
 	switch display {
 	case "wayland":
 		compositor, displayPath, err := startSmokeCompositor(ctx, stderr)
@@ -277,20 +373,21 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 		}
 		defer compositor.stop()
 		envAdditions["WAYLAND_DISPLAY"] = displayPath
-		cmd = exec.CommandContext(ctx, "timeout", "-k", "5", timeoutValue, appImage)
-		cmd.Args = append(cmd.Args, launchArgs...)
+		env = smokeEnvironment(os.Environ(), envAdditions, "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY")
+		cmd = exec.CommandContext(ctx, appImage, launchArgs...)
 	case "xvfb":
 		if _, err := exec.LookPath("xvfb-run"); err != nil {
 			_ = outputFile.Close()
 			return fmt.Errorf("The smoke test needs xvfb-run for an X11-only app.")
 		}
-		args := append([]string{"-a", "timeout", "-k", "5", timeoutValue, appImage}, launchArgs...)
+		env = smokeEnvironment(os.Environ(), envAdditions, "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY")
+		args := append([]string{"-a", appImage}, launchArgs...)
 		cmd = exec.CommandContext(ctx, "xvfb-run", args...)
 	default:
 		_ = outputFile.Close()
 		return fmt.Errorf("SMOKE_DISPLAY must be wayland or xvfb: %s", display)
 	}
-	cmd.Env = mergedEnv(os.Environ(), envAdditions)
+	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = 5 * time.Second
 	outputWriter := &limitedWriter{writer: outputFile, remaining: smokeOutputLimit}
@@ -307,14 +404,42 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 	firstSeen := map[int]int{}
 	elapsed := 0
 	stuck := 0
+	timedOut := false
+	finished := false
+	timeoutTimer := time.NewTimer(time.Duration(timeoutSeconds) * time.Second)
+	defer timeoutTimer.Stop()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	finished := false
 	for !finished && stuck == 0 {
 		select {
 		case err := <-done:
 			waitErr = err
 			finished = true
+		case <-timeoutTimer.C:
+			select {
+			case err := <-done:
+				waitErr = err
+				finished = true
+			default:
+				timedOut = true
+				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+				grace := time.NewTimer(5 * time.Second)
+				select {
+				case waitErr = <-done:
+					finished = true
+				case <-grace.C:
+					killProcessGroup(cmd)
+					waitErr = <-done
+					finished = true
+				case <-ctx.Done():
+					grace.Stop()
+					killProcessGroup(cmd)
+					<-done
+					_ = outputFile.Close()
+					return ctx.Err()
+				}
+				grace.Stop()
+			}
 		case <-ticker.C:
 			elapsed++
 			for _, pid := range smokeDefunctDescendants(cmd.Process.Pid) {
@@ -347,6 +472,12 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 	_ = outputFile.Close()
 	outputBytes, _ := os.ReadFile(outputPath)
 	output := string(outputBytes)
+	if outputWriter.overflow {
+		output += "\n[output truncated]\n" + string(outputWriter.tail.bytes())
+	}
+	if outputWriter.loaderSeen && outputWriter.loaderLine != "" && !strings.Contains(output, outputWriter.loaderLine) {
+		output += "\n" + outputWriter.loaderLine
+	}
 
 	if stuck != 0 {
 		return &SmokeFailedError{
@@ -355,17 +486,13 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 			Fragment: "smoke test: unreaped child",
 		}
 	}
-	if waitErr != nil {
-		var exitErr *exec.ExitError
-		allowed := errors.As(waitErr, &exitErr) && (exitErr.ExitCode() == 124 || exitErr.ExitCode() == 137)
-		if !allowed {
-			return &SmokeFailedError{
-				Message:  fmt.Sprintf("Smoke test failed: %s exited with %v\n%s", appImage, waitErr, output),
-				Fragment: "smoke test: nonzero exit",
-			}
+	if waitErr != nil && !timedOut {
+		return &SmokeFailedError{
+			Message:  fmt.Sprintf("Smoke test failed: %s exited with %v\n%s", appImage, waitErr, output),
+			Fragment: "smoke test: nonzero exit",
 		}
 	}
-	if loaderErrorPattern.MatchString(output) {
+	if outputWriter.loaderSeen || loaderErrorPattern.MatchString(output) {
 		return &SmokeFailedError{
 			Message:  fmt.Sprintf("Smoke test failed: loader errors in %s\n%s", appImage, output),
 			Fragment: "smoke test: loader errors",

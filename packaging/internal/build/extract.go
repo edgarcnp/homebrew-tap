@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/edgarcnp/homebrew-tap/packaging/internal/descriptor"
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 // ExtractPayload unpacks the resolved payload into PAYLOAD_ROOT.
@@ -61,7 +62,8 @@ func ExtractPayload(ctx context.Context, ws *Workspace) error {
 		}
 		actualArch = strings.TrimSpace(actualArch)
 		if actualArch != ws.DebArch {
-			return fmt.Errorf("Package arch %s != requested %s", actualArch, ws.DebArch)
+			message := fmt.Sprintf("Package arch %s != requested %s", actualArch, ws.DebArch)
+			return &guard.GuardViolationError{Message: message, Fragment: message}
 		}
 		if err := ws.Runner.Run(ctx, CommandSpec{
 			Name: "dpkg-deb",

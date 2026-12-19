@@ -128,6 +128,9 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 		return err
 	}
 	if err := RunQuickSharun(ctx, ws, targets, env); err != nil {
+		if restoreErr := RestoreHostHelpers(ws.AppDir, ws.WorkDir, d.HostHelpers, stderr); restoreErr != nil {
+			return fmt.Errorf("%w; additionally failed to restore host helpers: %v", err, restoreErr)
+		}
 		return err
 	}
 	if err := RestoreHostHelpers(ws.AppDir, ws.WorkDir, d.HostHelpers, stderr); err != nil {
@@ -154,10 +157,19 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 	if ws.Runner == nil {
 		ws.Runner = &Runner{Stdout: ws.Stdout, Stderr: ws.Stderr}
 	}
+	outputFile := filepath.Join(ws.DistDir, env["OUTNAME"])
+	if err := os.Remove(outputFile); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	succeeded := false
+	defer func() {
+		if !succeeded {
+			_ = os.Remove(outputFile)
+		}
+	}()
 	if err := ws.Runner.Run(ctx, CommandSpec{Name: appImageTool, Env: env}); err != nil {
 		return fmt.Errorf("appimagetool failed: %w", err)
 	}
-	outputFile := filepath.Join(ws.DistDir, env["OUTNAME"])
 	info, err := os.Stat(outputFile)
 	if err != nil || !info.Mode().IsRegular() {
 		return &ArtifactMissingError{
@@ -190,6 +202,7 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 	if err := SmokeTestAppImage(ctx, outputFile, launchArgs, display, ignoreDefunct, ws.Options.Smoke, stderr); err != nil {
 		return err
 	}
+	succeeded = true
 	fmt.Fprintf(stderr, "[INFO] Built AppImage: %s\n", outputFile)
 	return nil
 }

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/edgarcnp/homebrew-tap/packaging/internal/guard"
 )
 
 func desktopEntryNames(root string) []string {
@@ -18,10 +20,6 @@ func desktopEntryNames(root string) []string {
 	names := []string{}
 	for _, entry := range entries {
 		if !strings.HasSuffix(entry.Name(), ".desktop") {
-			continue
-		}
-		info, err := os.Lstat(filepath.Join(root, entry.Name()))
-		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
 		names = append(names, entry.Name())
@@ -50,13 +48,20 @@ func AssertPackagedDesktop(ctx context.Context, runner *Runner, appImage, launch
 	}); err != nil {
 		return fmt.Errorf("Desktop entry check: --appimage-extract failed for %s", appImage)
 	}
-	names := desktopEntryNames(filepath.Join(extractDir, "squashfs-root"))
+	root := filepath.Join(extractDir, "squashfs-root")
+	names := desktopEntryNames(root)
 	display := strings.Join(names, "\n")
 	if display == "" {
 		display = "no desktop entry"
 	}
-	if strings.Join(names, "\n") != expected {
-		return fmt.Errorf("the packaged AppImage ships '%s' at its root; expected only %s, because Homebrew's app_image artifact installs the root entry beside the cask's own", display, expected)
+	if display != expected {
+		message := fmt.Sprintf("the packaged AppImage ships '%s' at its root; expected only %s, because Homebrew's app_image artifact installs the root entry beside the cask's own", display, expected)
+		return &guard.GuardViolationError{Message: message, Fragment: message}
+	}
+	info, err := os.Lstat(filepath.Join(root, expected))
+	if err != nil || !info.Mode().IsRegular() {
+		message := fmt.Sprintf("the packaged AppImage ships %s as a non-regular file; expected a regular desktop entry", expected)
+		return &guard.GuardViolationError{Message: message, Fragment: message}
 	}
 	return nil
 }

@@ -181,6 +181,79 @@ func TestSmokeNonzeroExitFails(t *testing.T) {
 	}
 }
 
+func TestSmokeAppCannotDisguiseExitAsTimeout(t *testing.T) {
+	withSmokePath(t, westonStubDir(t))
+	for _, code := range []string{"124", "137"} {
+		t.Run("exit "+code, func(t *testing.T) {
+			app := smokeApp(t, t.TempDir(), "#!/bin/sh\nexit "+code+"\n")
+			err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, DefaultSmokeOptions(), io.Discard)
+			var smokeErr *SmokeFailedError
+			if !errors.As(err, &smokeErr) || smokeErr.FailureMessage() != "smoke test: nonzero exit" {
+				t.Errorf("error = %#v", err)
+			}
+		})
+	}
+}
+
+func TestSmokeTimeoutPassesAndKillsUnresponsiveApp(t *testing.T) {
+	withSmokePath(t, westonStubDir(t))
+	options := SmokeOptions{TimeoutSeconds: 1, DefunctSeconds: 3}
+	t.Run("graceful timeout", func(t *testing.T) {
+		app := smokeApp(t, t.TempDir(), "#!/bin/sh\nsleep 30\n")
+		if err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, options, io.Discard); err != nil {
+			t.Fatalf("smoke error = %v", err)
+		}
+	})
+	t.Run("ignores SIGTERM", func(t *testing.T) {
+		app := smokeApp(t, t.TempDir(), "#!/bin/sh\ntrap '' TERM\nsleep 30\n")
+		if err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, options, io.Discard); err != nil {
+			t.Fatalf("smoke error = %v", err)
+		}
+	})
+}
+
+func TestSmokeScansOutputPastTruncationLimit(t *testing.T) {
+	withSmokePath(t, westonStubDir(t))
+	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nyes x | head -c 1200000\necho 'symbol lookup error: /lib/x.so.1: undefined symbol: late'\n")
+	err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, DefaultSmokeOptions(), io.Discard)
+	var smokeErr *SmokeFailedError
+	if !errors.As(err, &smokeErr) || smokeErr.FailureMessage() != "smoke test: loader errors" || !strings.Contains(err.Error(), "truncated") {
+		t.Errorf("error = %#v", err)
+	}
+}
+
+func TestSmokeIsolatesDisplayEnvironment(t *testing.T) {
+	withSmokePath(t, westonStubDir(t))
+	t.Setenv("WAYLAND_SOCKET", "3")
+	t.Setenv("WAYLAND_DISPLAY", "wayland-host")
+	t.Setenv("DISPLAY", ":99")
+	marker := filepath.Join(t.TempDir(), "env")
+	app := smokeApp(t, t.TempDir(), "#!/bin/sh\nprintf '%s|%s|%s\n' \"${WAYLAND_SOCKET-unset}\" \"${WAYLAND_DISPLAY-unset}\" \"${DISPLAY-unset}\" > "+marker+"\n")
+	if err := SmokeTestAppImage(context.Background(), app, nil, "wayland", nil, DefaultSmokeOptions(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := strings.Split(strings.TrimSpace(string(got)), "|")
+	if len(fields) != 3 || fields[0] != "unset" || fields[1] == "unset" || fields[1] == "wayland-host" || fields[2] != "unset" {
+		t.Errorf("smoke env = %q, want WAYLAND_SOCKET/DISPLAY unset and a compositor WAYLAND_DISPLAY", got)
+	}
+	marker2 := filepath.Join(t.TempDir(), "env-xvfb")
+	app2 := smokeApp(t, t.TempDir(), "#!/bin/sh\nprintf '%s|%s\n' \"${WAYLAND_SOCKET-unset}\" \"${WAYLAND_DISPLAY-unset}\" > "+marker2+"\n")
+	if err := SmokeTestAppImage(context.Background(), app2, nil, "xvfb", nil, DefaultSmokeOptions(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	got2, err := os.ReadFile(marker2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(got2)) != "unset|unset" {
+		t.Errorf("xvfb smoke env = %q, want Wayland variables unset", got2)
+	}
+}
+
 func TestOptionsFromEnvSmokeFallback(t *testing.T) {
 	options := OptionsFromEnv(func(key string) string {
 		switch key {

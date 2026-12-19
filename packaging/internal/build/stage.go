@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"os"
@@ -55,7 +56,7 @@ func IsExcludedPayloadEntry(d *descriptor.AppImageDescriptor, name string) bool 
 	return false
 }
 
-func elfMachineForAppImageArch(appimageArch string) (byte, error) {
+func elfMachineForAppImageArch(appimageArch string) (uint16, error) {
 	switch appimageArch {
 	case "x86_64":
 		return 62, nil
@@ -66,31 +67,34 @@ func elfMachineForAppImageArch(appimageArch string) (byte, error) {
 	}
 }
 
-// AssertDirELFArch checks every top-level ELF in dir for the requested machine.
+// AssertDirELFArch recursively checks every regular ELF under dir for the
+// requested machine. Symlinks are not followed.
 func AssertDirELFArch(dir, appimageArch string) error {
 	expected, err := elfMachineForAppImageArch(appimageArch)
 	if err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	if _, err := os.Stat(dir); err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
 		return err
 	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		names = append(names, entry.Name())
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		entry := filepath.Join(dir, name)
-		info, err := os.Lstat(entry)
-		if err != nil || !info.Mode().IsRegular() {
-			continue
+	return filepath.WalkDir(dir, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
-		file, err := os.Open(entry)
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		file, err := os.Open(path)
 		if err != nil {
 			return err
 		}
@@ -101,20 +105,23 @@ func AssertDirELFArch(dir, appimageArch string) error {
 			return readErr
 		}
 		if n < 4 || string(header[:4]) != "\x7fELF" {
-			continue
+			return nil
 		}
-		machine := byte(0)
-		if n > 18 {
-			machine = header[18]
-		}
-		if machine != expected {
+		if n < 20 || header[4] != 2 || header[5] != 1 {
 			return &guard.GuardViolationError{
-				Message:  fmt.Sprintf("Payload binary %s is not %s (ELF machine %d)", entry, appimageArch, machine),
-				Fragment: fmt.Sprintf("payload binary %s is not %s", entry, appimageArch),
+				Message:  fmt.Sprintf("Payload binary %s has an unsupported ELF header", path),
+				Fragment: fmt.Sprintf("payload binary %s has an unsupported ELF header", path),
 			}
 		}
-	}
-	return nil
+		machine := binary.LittleEndian.Uint16(header[18:20])
+		if machine != expected {
+			return &guard.GuardViolationError{
+				Message:  fmt.Sprintf("Payload binary %s is not %s (ELF machine %d)", path, appimageArch, machine),
+				Fragment: fmt.Sprintf("payload binary %s is not %s", path, appimageArch),
+			}
+		}
+		return nil
+	})
 }
 
 func topLevelEntries(root string) ([]string, error) {
@@ -158,7 +165,10 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 		if info, err := os.Lstat(source); err != nil || !info.IsDir() {
 			return fmt.Errorf("Missing payload tree: %s", source)
 		}
-		return copyDirContents(source, filepath.Join(ws.AppDir, "bin"), ws.AppDir)
+		if err := copyDirContents(source, filepath.Join(ws.AppDir, "bin"), ws.AppDir); err != nil {
+			return err
+		}
+		return AssertDirELFArch(ws.AppDir, ws.AppImageArch)
 	case *descriptor.DebFilesPayload:
 		if payload == nil {
 			return fmt.Errorf("deb-files payload is missing")
@@ -185,7 +195,7 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 				return err
 			}
 		}
-		return nil
+		return AssertDirELFArch(ws.AppDir, ws.AppImageArch)
 	case *descriptor.AppImageTreePayload:
 		if payload == nil {
 			return fmt.Errorf("appimage-tree payload is missing")
@@ -216,7 +226,7 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 				return err
 			}
 		}
-		return AssertDirELFArch(filepath.Join(ws.AppDir, "bin"), ws.AppImageArch)
+		return AssertDirELFArch(ws.AppDir, ws.AppImageArch)
 	case *descriptor.TarballTreePayload:
 		root, err := PayloadTarballRoot(d, payloadRoot)
 		if err != nil {
@@ -252,13 +262,7 @@ func StagePayload(ctx context.Context, ws *Workspace) error {
 				return err
 			}
 		}
-		if err := AssertDirELFArch(filepath.Join(ws.AppDir, "bin"), ws.AppImageArch); err != nil {
-			return err
-		}
-		if info, err := os.Lstat(filepath.Join(ws.AppDir, "libexec")); err == nil && info.IsDir() {
-			return AssertDirELFArch(filepath.Join(ws.AppDir, "libexec"), ws.AppImageArch)
-		}
-		return nil
+		return AssertDirELFArch(ws.AppDir, ws.AppImageArch)
 	default:
 		return fmt.Errorf("Unknown payload kind in descriptor: %s", descriptor.PayloadKind(d.Payload))
 	}
