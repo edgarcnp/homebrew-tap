@@ -16,7 +16,10 @@ verified against its published SHA-256.
   `vscode.download.prss.microsoft.com`, which is why both hosts are declared.
 - **Payload** — `tarball-tree` with `target: "bin"`: the `VSCode-linux-x64`
   tree is staged into `AppDir/bin`, the same layout the old `.deb` produced.
-  The icon is the tarball's 1024×1024 `resources/app/resources/linux/code.png`.
+- **Icon** — the tarball's 1024×1024 `resources/app/resources/linux/code.png`
+  is 220 KB, which overflows appimagetool's fixed 128 KiB SquashFS metadata
+  sidecar (`.DirIcon`), so the descriptor uses the tarball's vector
+  `resources/app/out/media/code-icon.svg` instead.
 - **Debloated GTK pairing** — `gdk-pixbuf2-mini` is requested alongside
   `--add-common` on purpose. The debloated `glycin-mini` ships glycin-ng, which
   lacks the glycin 2.2 symbols (`gly_pixel_density_new`) that Arch's current

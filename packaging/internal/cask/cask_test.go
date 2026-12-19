@@ -327,9 +327,8 @@ func TestCheckCaskDrift(t *testing.T) {
 	if problems := cask.CheckCask(wrap(&borrowed), string(singleSource)); !strings.Contains(strings.Join(problems, "; "), "does not read squashfs-root/share/applications") || !strings.Contains(strings.Join(problems, "; "), "must not also write a generated desktop entry") {
 		t.Errorf("borrowed problems = %v", problems)
 	}
-	svg := *vscode
-	svg.Icon = descriptor.IconConfig{Source: "usr/share/icons/hicolor/scalable/apps/vscode.svg", Size: "scalable"}
-	if problems := cask.CheckCask(wrap(&svg), source); !strings.Contains(strings.Join(problems, "; "), "scalable/apps/vscode.svg") {
+	legacyIcon := strings.ReplaceAll(source, ".local/share/icons/hicolor/scalable/apps/vscode.svg", ".local/share/icons/hicolor/1024x1024/apps/vscode.png")
+	if problems := cask.CheckCask(wrap(vscode), legacyIcon); !strings.Contains(strings.Join(problems, "; "), "scalable/apps/vscode.svg") {
 		t.Errorf("svg problems = %v", problems)
 	}
 }

@@ -35,8 +35,8 @@
     "target": "bin"
   },
   "icon": {
-    "source": "resources/app/resources/linux/code.png",
-    "size": "1024x1024"
+    "source": "resources/app/out/media/code-icon.svg",
+    "size": "scalable"
   },
   "desktopTemplate": "templates/vscode.desktop",
   "updater": {
