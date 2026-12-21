@@ -296,7 +296,8 @@ local docs) pass/export the repo root explicitly.
 - Descriptor-declared updater neutralization then residual scan (severity
   error fails build; warning records); launcher/desktop root-name gate; smoke
   gate fails on loader errors and stuck/defunct children, Wayland headless
-  compositor vs Xvfb for `waylandOnly: false`, `--no-sandbox` only for
+  compositor vs Xvfb for `waylandOnly: false`, a private `HOME` and
+  `XDG_RUNTIME_DIR` owned by the build user, `--no-sandbox` only for
   `waylandBackend: "electron"`.
 - Token dropped before extracting or running third-party code; redaction of
   `request_id` in public artifacts; report evidence/message bounds enforced

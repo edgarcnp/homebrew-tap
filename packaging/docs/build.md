@@ -163,7 +163,11 @@ Each check lives in one place:
   Wayland-only app, not Xvfb: the gate starts
   `weston --no-config --backend=headless-backend.so` in a private
   `XDG_RUNTIME_DIR`, hands the app that socket by absolute path, and stops the
-  compositor after the window. An app that opted out (`waylandOnly: false`) is
+  compositor after the window. The app also gets a private `HOME` and
+  `XDG_RUNTIME_DIR` owned by the build user: Firefox's startup check refuses a
+  root session whose `$HOME` or `$XDG_RUNTIME_DIR` belongs to another uid, and
+  a CI container runs the build as root over a runner-owned `/github/home`.
+  An app that opted out (`waylandOnly: false`) is
   given an Xvfb display instead, so the gate keeps starting it rather than
   watching it refuse a compositor it never asked for. A descriptor's
   `smoke.ignoreDefunct` skips a known upstream leak by process name; every

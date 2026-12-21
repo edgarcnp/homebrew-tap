@@ -360,7 +360,22 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 	outputPath := outputFile.Name()
 	defer os.Remove(outputPath)
 
-	envAdditions := map[string]string{"APPIMAGE_EXTRACT_AND_RUN": "1"}
+	// The app gets its own HOME and runtime directory, both owned by the user
+	// running the gate. Firefox refuses to start as root when $HOME or
+	// $XDG_RUNTIME_DIR belongs to another uid (a CI container runs the build as
+	// root while /github/home belongs to the runner), and no smoke run should
+	// read or write the caller's home.
+	homeDir, err := os.MkdirTemp("", "tapbuild-smoke-home.")
+	if err != nil {
+		_ = outputFile.Close()
+		return fmt.Errorf("mktemp failed for the smoke home: %w", err)
+	}
+	defer os.RemoveAll(homeDir)
+
+	envAdditions := map[string]string{
+		"APPIMAGE_EXTRACT_AND_RUN": "1",
+		"HOME":                     homeDir,
+	}
 	var cmd *exec.Cmd
 	var env []string
 	switch display {
@@ -372,14 +387,16 @@ func SmokeTestAppImage(ctx context.Context, appImage string, launchArgs []string
 		}
 		defer compositor.stop()
 		envAdditions["WAYLAND_DISPLAY"] = displayPath
-		env = smokeEnvironment(os.Environ(), envAdditions, "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY")
+		envAdditions["XDG_RUNTIME_DIR"] = filepath.Dir(displayPath)
+		env = smokeEnvironment(os.Environ(), envAdditions, "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY")
 		cmd = exec.CommandContext(ctx, appImage, launchArgs...)
 	case "xvfb":
 		if _, err := exec.LookPath("xvfb-run"); err != nil {
 			_ = outputFile.Close()
 			return fmt.Errorf("The smoke test needs xvfb-run for an X11-only app.")
 		}
-		env = smokeEnvironment(os.Environ(), envAdditions, "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY")
+		envAdditions["XDG_RUNTIME_DIR"] = homeDir
+		env = smokeEnvironment(os.Environ(), envAdditions, "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY")
 		args := append([]string{"-a", appImage}, launchArgs...)
 		cmd = exec.CommandContext(ctx, "xvfb-run", args...)
 	default:

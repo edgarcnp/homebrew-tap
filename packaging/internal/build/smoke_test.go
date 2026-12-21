@@ -254,6 +254,64 @@ func TestSmokeIsolatesDisplayEnvironment(t *testing.T) {
 	}
 }
 
+func TestSmokeIsolatesHomeAndRuntime(t *testing.T) {
+	withSmokePath(t, westonStubDir(t))
+	markerDir := t.TempDir()
+	workDir := t.TempDir()
+	callerHome := filepath.Join(workDir, "caller-home")
+	callerRuntime := filepath.Join(workDir, "caller-runtime")
+	t.Setenv("TMPDIR", workDir)
+	t.Setenv("HOME", callerHome)
+	t.Setenv("XDG_RUNTIME_DIR", callerRuntime)
+	t.Setenv("XAUTHORITY", filepath.Join(workDir, "caller-xauthority"))
+
+	for _, display := range []string{"wayland", "xvfb"} {
+		t.Run(display, func(t *testing.T) {
+			marker := filepath.Join(markerDir, display)
+			app := smokeApp(t, t.TempDir(), "#!/bin/sh\n"+
+				"printf '%s|%s|%s|%s|%s|%s\\n' \"$HOME\" \"$XDG_RUNTIME_DIR\" \"${XAUTHORITY-unset}\" \"${WAYLAND_DISPLAY-unset}\" "+
+				"\"$([ -O \"$HOME\" ] && echo owned || echo foreign)\" \"$([ -O \"$XDG_RUNTIME_DIR\" ] && echo owned || echo foreign)\" > "+marker+"\n")
+			if err := SmokeTestAppImage(context.Background(), app, nil, display, nil, DefaultSmokeOptions(), io.Discard); err != nil {
+				t.Fatalf("smoke error = %v", err)
+			}
+			data, err := os.ReadFile(marker)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields := strings.Split(strings.TrimSpace(string(data)), "|")
+			if len(fields) != 6 {
+				t.Fatalf("smoke env = %q", data)
+			}
+			home, runtime, xauthority, waylandDisplay, homeOwner, runtimeOwner := fields[0], fields[1], fields[2], fields[3], fields[4], fields[5]
+			if home == callerHome || home == callerRuntime || !strings.HasPrefix(home, workDir+string(os.PathSeparator)) {
+				t.Errorf("HOME = %q, want a private directory under %q", home, workDir)
+			}
+			if runtime == callerHome || runtime == callerRuntime || !strings.HasPrefix(runtime, workDir+string(os.PathSeparator)) {
+				t.Errorf("XDG_RUNTIME_DIR = %q, want a private directory under %q", runtime, workDir)
+			}
+			if xauthority != "unset" {
+				t.Errorf("XAUTHORITY = %q, want it unset", xauthority)
+			}
+			if homeOwner != "owned" || runtimeOwner != "owned" {
+				t.Errorf("HOME/XDG_RUNTIME_DIR ownership = %s/%s, want both owned by the smoke user", homeOwner, runtimeOwner)
+			}
+			if display == "wayland" {
+				if waylandDisplay == "unset" || filepath.Dir(waylandDisplay) != runtime {
+					t.Errorf("WAYLAND_DISPLAY = %q with XDG_RUNTIME_DIR = %q, want the socket inside the private runtime directory", waylandDisplay, runtime)
+				}
+			} else if waylandDisplay != "unset" || runtime != home {
+				t.Errorf("xvfb env = WAYLAND_DISPLAY %q, XDG_RUNTIME_DIR %q, HOME %q", waylandDisplay, runtime, home)
+			}
+			if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("smoke home %q survived the run: %v", home, err)
+			}
+			if _, err := os.Stat(runtime); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("smoke runtime directory %q survived the run: %v", runtime, err)
+			}
+		})
+	}
+}
+
 func TestOptionsFromEnvSmokeFallback(t *testing.T) {
 	options := OptionsFromEnv(func(key string) string {
 		switch key {
