@@ -47,11 +47,12 @@ add no trust).
 
 ## Production gate
 
-Unit tests do not exercise `quick-sharun`, `appimagetool` or the smoke test.
+Unit tests do not exercise `quick-sharun`, `appimagetool` or a real AppImage
+build.
 A main push runs the fast `check-tools.sh` and test gates; the full
 **Pipeline smoke (build only)** workflow is manual, because five AppImage builds
 are expensive. Run it before releasing a change that touches the descriptor
-schema, the staging stages, or the pack/smoke path. It builds one app per
+schema, the staging stages, or the pack path. It builds one app per
 artifact/payload family with `publish: false` and `force_build: true`:
 
 - `vscode` — json-asset + tarball-tree

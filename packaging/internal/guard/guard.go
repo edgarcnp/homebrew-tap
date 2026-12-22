@@ -153,7 +153,7 @@ func SameLength(from, to, label string) error {
 }
 
 // TokenFreeEnv copies an environment without GitHub credentials or workflow
-// control variables that untrusted build and smoke commands must not inherit.
+// control variables that untrusted build commands must not inherit.
 func TokenFreeEnv(environ []string) []string {
 	out := make([]string, 0, len(environ))
 	for _, entry := range environ {

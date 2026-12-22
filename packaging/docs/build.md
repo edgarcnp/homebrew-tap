@@ -35,7 +35,7 @@ The Go pipeline (`tapbuild build --app <app>`, invoked by the `apps/<app>/build.
    `.env` + runtime hook), creates the descriptor's `appDirLinks` and links
    AppDir entries, removes any stale output and runs pkgforge `appimagetool`,
    then the desktop-entry gate (the packed image's root must carry
-   `<launcher>.desktop` and nothing else) and the smoke test. A closure that
+   `<launcher>.desktop` and nothing else). A closure that
    needs a soname the build environment does not carry aborts as
    `MISSING_PAYLOAD_LIB`, and the record names the sonames it could not resolve.
 
@@ -108,9 +108,9 @@ non-FHS and old distros.
   --version` still reports `<AppDir>/libexec/zed-editor`. Zed links `libasound`,
   which the builder image does not carry, so its descriptor installs it through
   `buildPackages: ["alsa-lib"]`.
-- Three things stay in this pipeline rather than delegating to `quick-sharun`:
-  updater neutralization, the smoke gate (run against the packed AppImage), and
-  the `appimagetool` invocation (so no zsync updater feed is embedded). Because
+- Two things stay in this pipeline rather than delegating to `quick-sharun`:
+  updater neutralization and the `appimagetool` invocation (so no zsync
+  updater feed is embedded). Because
   that invocation is separate from `quick-sharun`, the pack stage mirrors
   `quick-sharun`'s `SQUASHFS_METADATA_SIDECAR=1` default in appimagetool's
   environment; set `SQUASHFS_METADATA_SIDECAR=0` in the environment or the
@@ -124,7 +124,7 @@ non-FHS and old distros.
   request the debloated `gdk-pixbuf2-mini` alongside `--add-common`: the
   debloated `glycin-mini` asset is glycin-ng, which lags Arch's `gdk-pixbuf2`
   (the 2.44.8 build calls glycin 2.2 API that glycin-ng lacks, and the packed
-  AppImage then fails the smoke gate with `undefined symbol:
+  AppImage then fails at startup with `undefined symbol:
   gly_pixel_density_new`). The mini gdk-pixbuf is built without glycin and
   decodes through its built-in loaders.
 
@@ -155,27 +155,10 @@ Each check lives in one place:
   desktop entry — written from the template, or patched from the payload when
   `caskDesktopEntry` is set — the pre-rename entry's removal when `desktopId`
   renames the launcher, and zap paths).
-- **The build** — the smoke gate runs the AppImage headless and fails on
-  dynamic-loader errors and on a launcher left waiting on a defunct child (a
-  child still unreaped after `SMOKE_DEFUNCT_SECONDS`, default 3, means the app
-  never got past it — the way a host-glibc mismatch reaches the gate, because
-  the dead child's stderr goes nowhere). It is a Wayland display for a
-  Wayland-only app, not Xvfb: the gate starts
-  `weston --no-config --backend=headless-backend.so` in a private
-  `XDG_RUNTIME_DIR`, hands the app that socket by absolute path, and stops the
-  compositor after the window. The app also gets a private `HOME` and
-  `XDG_RUNTIME_DIR` owned by the build user: Firefox's startup check refuses a
-  root session whose `$HOME` or `$XDG_RUNTIME_DIR` belongs to another uid, and
-  a CI container runs the build as root over a runner-owned `/github/home`.
-  An app that opted out (`waylandOnly: false`) is
-  given an Xvfb display instead, so the gate keeps starting it rather than
-  watching it refuse a compositor it never asked for. A descriptor's
-  `smoke.ignoreDefunct` skips a known upstream leak by process name; every
-  other defunct child still fails. It passes `--no-sandbox` only to an app that
-  declares `waylandBackend: "electron"` — the descriptor's own statement that
-  the toolkit is Chromium, whichever way its payload was staged — because a
-  native bundle rejects the flag and exits before it starts, which would make
-  the gate vacuous. The release pins the AppImage SHA-256 back into the cask.
+- **The build** — pack requires a regular AppImage output whose root carries
+  only the expected desktop entry, and the release pins the AppImage SHA-256
+  back into the cask. The build pipeline does not launch the AppImage: runtime
+  behaviour is covered by installing the cask in `cask-smoke.yml`.
 - **The installed launcher** — `cask-smoke.yml` installs every cask and runs
   `tapbuild check-desktop-entries`, which requires exactly one
   entry in the applications directory for that app: the artifact's entry and
@@ -197,8 +180,6 @@ build fails if the resolved version differs (CI always sets it from the
 dispatch or the cask pin). Requires an Arch Linux system — the builder image
 (`packaging/builder/Dockerfile`) is the supported one — plus Go 1.27.5 on
 `PATH` (or network access for the pinned download), the app's own tooling
-(`dpkg-deb`, `gpg`/`gpgv`), `quick-sharun` in `PATH`, `weston` and
-`xvfb-run` for the smoke gate (it runs a Wayland-only app on a headless
-Wayland compositor and an X11-only one on Xvfb) and `APPIMAGETOOL` pointing
-at the uruntime `appimagetool`. The shim runs the Go binary; output lands in
-`<tap>/dist/`.
+(`dpkg-deb`, `gpg`/`gpgv`), `quick-sharun` in `PATH` and `APPIMAGETOOL`
+pointing at the uruntime `appimagetool`. The shim runs the Go binary; output
+lands in `<tap>/dist/`.

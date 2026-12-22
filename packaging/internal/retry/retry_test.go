@@ -165,7 +165,7 @@ func TestRetryPlans(t *testing.T) {
 	})
 	t.Run("terminal holds", func(t *testing.T) {
 		dir := t.TempDir()
-		writeRecord(t, dir, "run-report-vscode", overrides{code: "SMOKE_FAILED", class: "permanent", retryable: boolPtr(false)})
+		writeRecord(t, dir, "run-report-vscode", overrides{code: "UPDATER_RESIDUAL", class: "permanent", retryable: boolPtr(false)})
 		plan := readPlan(t, dir, 1, "failure")
 		if plan.Retry || plan.Action != nil || plan.Reason != "terminal" || plan.Items[0].Retryable {
 			t.Errorf("plan = %+v", plan)
@@ -174,7 +174,7 @@ func TestRetryPlans(t *testing.T) {
 	t.Run("one terminal holds whole run", func(t *testing.T) {
 		dir := t.TempDir()
 		writeRecord(t, dir, "run-report-vscode", overrides{})
-		writeRecord(t, dir, "run-report-firefox", overrides{app: "firefox", code: "SMOKE_FAILED", class: "permanent", retryable: boolPtr(false)})
+		writeRecord(t, dir, "run-report-firefox", overrides{app: "firefox", code: "UPDATER_RESIDUAL", class: "permanent", retryable: boolPtr(false)})
 		plan := readPlan(t, dir, 1, "failure")
 		if plan.Retry || plan.Reason != "terminal" || len(plan.Items) != 2 {
 			t.Errorf("plan = %+v", plan)
@@ -205,7 +205,7 @@ func TestRetryPlans(t *testing.T) {
 	})
 	t.Run("terminal preferred on last attempt", func(t *testing.T) {
 		dir := t.TempDir()
-		writeRecord(t, dir, "run-report-vscode", overrides{code: "SMOKE_FAILED", class: "permanent", retryable: boolPtr(false)})
+		writeRecord(t, dir, "run-report-vscode", overrides{code: "UPDATER_RESIDUAL", class: "permanent", retryable: boolPtr(false)})
 		plan := readPlan(t, dir, 2, "failure")
 		if plan.Reason != "terminal" {
 			t.Errorf("plan = %+v", plan)
@@ -255,9 +255,9 @@ func TestRetryPlans(t *testing.T) {
 	t.Run("latest attempt wins", func(t *testing.T) {
 		dir := t.TempDir()
 		writeRecord(t, dir, "run-report-vscode/attempt-1", overrides{attempt: 1})
-		writeRecord(t, dir, "run-report-vscode/attempt-2", overrides{attempt: 2, code: "SMOKE_FAILED", class: "permanent", retryable: boolPtr(false)})
+		writeRecord(t, dir, "run-report-vscode/attempt-2", overrides{attempt: 2, code: "UPDATER_RESIDUAL", class: "permanent", retryable: boolPtr(false)})
 		plan := readPlan(t, dir, 1, "failure")
-		if len(plan.Items) != 1 || plan.Items[0].Code != "SMOKE_FAILED" || plan.Reason != "terminal" {
+		if len(plan.Items) != 1 || plan.Items[0].Code != "UPDATER_RESIDUAL" || plan.Reason != "terminal" {
 			t.Errorf("plan = %+v", plan)
 		}
 	})

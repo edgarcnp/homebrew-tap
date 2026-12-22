@@ -19,7 +19,7 @@ type packFixture struct {
 	stubDir  string
 	qsLog    string
 	aitLog   string
-	xvfbMark string
+	execMark string
 	output   string
 	stderr   *bytes.Buffer
 }
@@ -64,7 +64,7 @@ func newPackFixture(t *testing.T) *packFixture {
 	}
 	qsLog := filepath.Join(base, "qs.log")
 	aitLog := filepath.Join(base, "ait.log")
-	xvfbMark := filepath.Join(base, "xvfb-used")
+	execMark := filepath.Join(base, "appimage-executed")
 
 	quickSharun := strings.Join([]string{
 		"#!/bin/sh",
@@ -105,16 +105,12 @@ func newPackFixture(t *testing.T) *packFixture {
 		"  mkdir -p squashfs-root",
 		"  if [ \"${AIT_MODE:-create}\" = \"wrong-desktop\" ]; then",
 		"    echo entry > squashfs-root/wrong.desktop",
-		"  elif [ \"${AIT_MODE:-create}\" = \"loader-error\" ]; then",
-		"    echo entry > squashfs-root/gitcomet.desktop",
 		"  else",
 		"    echo entry > squashfs-root/gitcomet.desktop",
 		"  fi",
 		"  exit 0",
 		"fi",
-		"if [ \"${AIT_MODE:-create}\" = \"loader-error\" ]; then",
-		"  echo 'symbol lookup error: /lib/x.so.1: undefined symbol: foo'",
-		"fi",
+		"echo used > \"$APPIMAGE_EXEC_MARK\"",
 		"exit 0",
 		"EOF",
 		"chmod 0644 \"$out\"",
@@ -124,20 +120,12 @@ func newPackFixture(t *testing.T) *packFixture {
 	// with a shell variable reference resolved at run time.
 	appImageTool = strings.ReplaceAll(appImageTool, "${AIT_MODE:-create}", "${AIT_MODE}")
 	aitPath := writeStub(t, stubDir, "appimagetool", appImageTool)
-	xvfb := strings.Join([]string{
-		"#!/bin/sh",
-		"shift",
-		"echo used > \"$XVFB_MARKER\"",
-		"exec \"$@\"",
-		"",
-	}, "\n")
-	writeStub(t, stubDir, "xvfb-run", xvfb)
 
 	t.Setenv("PATH", stubDir+":"+os.Getenv("PATH"))
 	t.Setenv("AIT_MODE", "create")
 	t.Setenv("QS_LOG", qsLog)
 	t.Setenv("AIT_LOG", aitLog)
-	t.Setenv("XVFB_MARKER", xvfbMark)
+	t.Setenv("APPIMAGE_EXEC_MARK", execMark)
 	t.Setenv("GH_TOKEN", "gh")
 	t.Setenv("GITHUB_TOKEN", "github")
 
@@ -166,7 +154,6 @@ func newPackFixture(t *testing.T) *packFixture {
 			AppImageTool:  aitPath,
 			AddHooks:      "ambient.hook",
 			LDLibraryPath: "/ambient",
-			Smoke:         SmokeOptions{TimeoutSeconds: 8, DefunctSeconds: 3},
 		},
 		Stdout: io.Discard,
 		Stderr: stderr,
@@ -177,7 +164,7 @@ func newPackFixture(t *testing.T) *packFixture {
 		stubDir:  stubDir,
 		qsLog:    qsLog,
 		aitLog:   aitLog,
-		xvfbMark: xvfbMark,
+		execMark: execMark,
 		output:   filepath.Join(distDir, "gitcomet-1.2.3-x86_64.AppImage"),
 		stderr:   stderr,
 	}
@@ -220,8 +207,8 @@ func TestPackSuccess(t *testing.T) {
 			t.Errorf("appimagetool log missing %q:\n%s", line, ait)
 		}
 	}
-	if _, err := os.Stat(f.xvfbMark); err != nil {
-		t.Errorf("xvfb branch not used: %v", err)
+	if _, err := os.Stat(f.execMark); !os.IsNotExist(err) {
+		t.Errorf("pack executed the built AppImage: %v", err)
 	}
 }
 
@@ -275,15 +262,6 @@ func TestPackFailures(t *testing.T) {
 		err := RunPack(context.Background(), f.ws)
 		if err == nil || !strings.Contains(err.Error(), "ships 'wrong.desktop' at its root; expected only gitcomet.desktop") {
 			t.Errorf("error = %v", err)
-		}
-	})
-	t.Run("smoke loader error", func(t *testing.T) {
-		f := newPackFixture(t)
-		t.Setenv("AIT_MODE", "loader-error")
-		err := RunPack(context.Background(), f.ws)
-		var smokeErr *SmokeFailedError
-		if !errors.As(err, &smokeErr) || smokeErr.FailureMessage() != "smoke test: loader errors" {
-			t.Errorf("error = %#v", err)
 		}
 	})
 	t.Run("missing quick-sharun", func(t *testing.T) {

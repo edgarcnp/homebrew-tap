@@ -80,8 +80,7 @@ func appImageToolExecutable(path string) bool {
 	return err == nil && !info.IsDir() && info.Mode().Perm()&0o111 != 0
 }
 
-// RunPack packages the finished AppDir, checks the packaged desktop entry and
-// runs the smoke gate.
+// RunPack packages the finished AppDir and checks the packaged desktop entry.
 func RunPack(ctx context.Context, ws *Workspace) error {
 	d := ws.Descriptor
 	stderr := ws.Stderr
@@ -181,25 +180,6 @@ func RunPack(ctx context.Context, ws *Workspace) error {
 		return err
 	}
 	if err := AssertPackagedDesktop(ctx, ws.Runner, outputFile, ws.LauncherName); err != nil {
-		return err
-	}
-	launchArgs := []string{}
-	backend := d.WaylandBackend
-	if backend == "" {
-		backend = "auto"
-	}
-	if backend == "electron" {
-		launchArgs = append(launchArgs, "--no-sandbox")
-	}
-	display := "wayland"
-	if !d.WaylandOnly {
-		display = "xvfb"
-	}
-	ignoreDefunct := []string{}
-	if d.Smoke != nil {
-		ignoreDefunct = d.Smoke.IgnoreDefunct
-	}
-	if err := SmokeTestAppImage(ctx, outputFile, launchArgs, display, ignoreDefunct, ws.Options.Smoke, stderr); err != nil {
 		return err
 	}
 	succeeded = true

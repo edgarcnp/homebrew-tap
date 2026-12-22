@@ -50,10 +50,6 @@ func ClassifyFailure(err error) *cli.FailureVerdict {
 	if errors.As(err, &artifactMissing) {
 		return &cli.FailureVerdict{Code: "ARTIFACT_MISSING", ExitCode: 1}
 	}
-	var smokeFailed *build.SmokeFailedError
-	if errors.As(err, &smokeFailed) {
-		return &cli.FailureVerdict{Code: "SMOKE_FAILED", ExitCode: 1}
-	}
 	var missingPayloadLib *build.MissingPayloadLibError
 	if errors.As(err, &missingPayloadLib) {
 		return &cli.FailureVerdict{Code: "MISSING_PAYLOAD_LIB", ExitCode: 1}

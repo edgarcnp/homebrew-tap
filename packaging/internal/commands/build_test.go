@@ -58,9 +58,8 @@ func TestClassifyFailureBuildErrors(t *testing.T) {
 		code string
 	}{
 		{&build.ArtifactMissingError{Message: "missing"}, "ARTIFACT_MISSING"},
-		{&build.SmokeFailedError{Message: "smoke"}, "SMOKE_FAILED"},
 		{&build.MissingPayloadLibError{Message: "libs"}, "MISSING_PAYLOAD_LIB"},
-		{fmt.Errorf("wrapped: %w", &build.SmokeFailedError{Message: "smoke"}), "SMOKE_FAILED"},
+		{fmt.Errorf("wrapped: %w", &build.MissingPayloadLibError{Message: "libs"}), "MISSING_PAYLOAD_LIB"},
 	}
 	for _, tc := range cases {
 		verdict := ClassifyFailure(tc.err)

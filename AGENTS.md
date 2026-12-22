@@ -78,8 +78,8 @@ for a font), never a forked script.
   workflows and the app `build.sh` shims call.
 - A *local AppImage build* additionally needs an Arch Linux system or the
   pkgforge container, plus `dpkg-deb`, `gpg`/`gpgv`, `quick-sharun` on
-  `PATH`, `weston`/`xvfb-run` for the smoke gate and `APPIMAGETOOL` pointing
-  at the uruntime `appimagetool`. See "Local run" in `packaging/docs/build.md`.
+  `PATH` and `APPIMAGETOOL` pointing at the uruntime `appimagetool`. See
+  "Local run" in `packaging/docs/build.md`.
   Most changes do not need a full build.
 
 ## Checks
@@ -207,7 +207,7 @@ Take commands from this file or the workflows — not from memory or habit.
 | `pipeline-smoke.yml` | manual build-only gate: one app per artifact/payload family, no release or cask changes |
 | `cleanup.yml` | manual, dry-run-first deletion of releases outside every current AppImage tag prefix, with their assets and tags |
 | `build.yml` | build one app or all of them; the app list comes from the AppImage descriptors (`tapbuild ci plan-apps`) |
-| `build-appimage.yml` | the reusable per-app build (pinned container with the Go toolchain, `tapbuild ci` detection/gating, Go build pipeline, pack, smoke test) |
+| `build-appimage.yml` | the reusable per-app build (pinned container with the Go toolchain, `tapbuild ci` detection/gating, Go build pipeline, pack) |
 | `retry.yml` | on completion of a build run, re-runs it when the run record says a failure is retryable; opens an issue otherwise |
 | `builder.yml` | rebuilds the `tapbuild-base` image (Go toolchain included) on Dockerfile/tool-script changes and weekly, then pins it and prunes older versions, keeping the newest three |
 | `dispatch.yml` | entry point for API-dispatched builds (`request_id`, `app`, `version`); the run posts its own `accepted` report |

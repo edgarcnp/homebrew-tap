@@ -112,8 +112,8 @@ func BuildWorkspace(ctx context.Context, repo repo.Repo, ws *Workspace, resolver
 	if err := ResolvePayload(ctx, ws, resolver); err != nil {
 		return err
 	}
-	// Resolver tokens are never passed to child processes: Runner and the
-	// smoke gate both filter GH_TOKEN and GITHUB_TOKEN from child environments.
+	// Resolver tokens are never passed to child processes: Runner filters
+	// GH_TOKEN and GITHUB_TOKEN from child environments.
 	if err := ExtractPayload(ctx, ws); err != nil {
 		return err
 	}

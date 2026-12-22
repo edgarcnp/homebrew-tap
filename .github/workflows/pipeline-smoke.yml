@@ -1,7 +1,7 @@
 name: Pipeline smoke (build only)
 
-# Manual production gate for pipeline changes: run the real builder and smoke
-# test for one app from every artifact/payload family, without publishing a
+# Manual production gate for pipeline changes: run the real builder and build
+# one app from every artifact/payload family, without publishing a
 # release or touching a cask. The five apps cover:
 #   vscode            json-asset + tarball-tree
 #   wfhelper          github-release + appimage-tree
@@ -10,7 +10,7 @@ name: Pipeline smoke (build only)
 #   opencode-desktop  update-manifest + deb-files
 #
 # Run this before releasing a change that touches the descriptor schema, the
-# Go build stages, or the pack/smoke path. It is intentionally manual:
+# Go build stages, or the pack path. It is intentionally manual:
 # five full AppImage builds are expensive and must not gate every push. A main
 # push runs the fast `check-tools` and test gates instead.
 

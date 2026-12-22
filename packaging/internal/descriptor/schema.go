@@ -298,12 +298,6 @@ func appDirLinkSchema() *Schema {
 	)
 }
 
-func smokeSchema() *Schema {
-	return objectSchema(
-		opt("ignoreDefunct", arraySchema(&Schema{Kind: schemaString}, 0)),
-	)
-}
-
 func endpointPatchSchema() *Schema {
 	return objectSchema(
 		req("from", nonEmptyString()),
@@ -382,7 +376,6 @@ func appImageDescriptorSchema() *Schema {
 		opt("caskDesktopEntry", caskDesktopEntrySchema()),
 		opt("extraFiles", arraySchema(extraFileSchema(), 1)),
 		opt("appDirLinks", arraySchema(appDirLinkSchema(), 1)),
-		opt("smoke", smokeSchema()),
 		req("waylandOnly", withDefault(booleanSchema(), true)),
 		opt("waylandBackend", enumSchema("auto", "gdk", "electron", "moz")),
 		opt("updater", updaterSchema()),

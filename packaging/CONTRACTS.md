@@ -45,7 +45,7 @@ Invocation: `tapbuild <command> [flags]`.
 | `render-desktop` | `--app` `--version` `--appdir` | Render the desktop entry to `<appdir>/<launcherId>.desktop` and print that path. AppImage apps only. |
 | `arch` | `--arch` | Map `amd64\|x86_64` to `amd64` and `arm64\|aarch64` to `arm64`; print `<deb-arch> <appimage-arch>` (e.g. `amd64 x86_64`, `arm64 aarch64`). |
 | `version-compare` | [`--sort`] versions... | Without `--sort` compare exactly two Debian versions and print `-1`, `0` or `1`; with `--sort` print all arguments in ascending dpkg order, one per line. |
-| `build` | `--app` [`--repo`] [`--failure-out`] | Run the Go build pipeline for one AppImage app: resolve, extract, stage, neutralize, render desktop, install icon, pack/finalize/desktop gate/smoke gate. Classified failures write the fragment to `--failure-out` (or `TAPBUILD_FAILURE_OUT` when the flag is absent); typed not-ready exits 8 with no fragment. |
+| `build` | `--app` [`--repo`] [`--failure-out`] | Run the Go build pipeline for one AppImage app: resolve, extract, stage, neutralize, render desktop, install icon, pack/finalize/desktop gate. Classified failures write the fragment to `--failure-out` (or `TAPBUILD_FAILURE_OUT` when the flag is absent); typed not-ready exits 8 with no fragment. |
 | `ci` | `plan-apps --requested NAME|all`, `matrix --app`, `source --source-repo --source-owner`, `detect --app [--tap] [--source-dir] [--requested-version] [--force-build] [--repository]`, `report --requested-app [--app] --run-id --run-attempt --output ...`, `publish-rollback --tag [--release-created] [--release-exists] [--tag-exists]` | Workflow-facing logic moved out of YAML: plan the build app list, select the pinned builder image and matrix, choose the source repository, resolve/gate across architectures, merge failure fragments into the run record, and decide publish rollback. Outputs `GITHUB_OUTPUT` lines except `report` (prints the written output path on stdout; warnings/landed files on stderr) and `publish-rollback` (prints the action; message on stderr). |
 | `check` | `--all` [`--repo`] | Validate every descriptor, exercise the AppImage CI projection, export the JSON Schema and check every cask against its descriptor. Prints `checked <app>`; warnings on stderr; problems exit 1. |
 | `check-desktop-entries` | `--app` [`--applications-dir D`] [`--repo D`] | Require exactly one installed desktop entry for the app: the launcher entry (or the payload entry's basename when `caskDesktopEntry` is set), matched by the app's binaries or AppImage. Prints `ok <app>: <entry>`; failures exit 1 with the diagnostic on stderr. |
@@ -101,7 +101,6 @@ ignores these CI verdict fields; `retry-plan` reads them.
 | `UNCLASSIFIED` | infra | true | 300 |
 | `BUILD_FAILED` | transient | true | null |
 | `MISSING_PAYLOAD_LIB` | permanent | false | null |
-| `SMOKE_FAILED` | permanent | false | null |
 | `UPDATER_RESIDUAL` | permanent | false | null |
 | `ARTIFACT_MISSING` | permanent | false | null |
 | `GUARD_VIOLATION` | permanent | false | null |
@@ -214,14 +213,14 @@ Entry points and stage contract:
   [--failure-out <path>]`. It embeds the Wayland-only hook from
   `packaging/internal/build/assets/wayland-only.hook`, keeps child
   environments token-free, and maps build failures to
-  `ARTIFACT_MISSING`, `SMOKE_FAILED` and `MISSING_PAYLOAD_LIB`
+  `ARTIFACT_MISSING` and `MISSING_PAYLOAD_LIB`
   fragments (exit 1) alongside the existing classified codes.
 - Stage order: init (load/validate descriptor, arch, dirs, guards)
   → resolve (writes `metadata.json`; pins `PACKAGE_VERSION`)
   → extract → stage → neutralize → render desktop → install icon → pack
   (stash host helpers, quick-sharun, restore host helpers, sidecar
   reconciliation, runtime-target links, libexec shim, `finalize`, `appDirLinks`,
-  AppDir-entry links, appimagetool, desktop-name gate, smoke gate).
+  AppDir-entry links, appimagetool, desktop-name gate).
   The resolver token is never passed to child processes.
 - Output AppImage naming: `<package>-<version>-<appimage_arch>.AppImage`
   (`dist/` by default; `DIST_DIR_OVERRIDE` overrides). Per-arch packaging:
@@ -241,11 +240,10 @@ Environment contract consumed by the pipeline/workflows:
 | `WORK_DIR_OVERRIDE`, `DIST_DIR_OVERRIDE`, `APPIMAGE_APPDIR_OVERRIDE` | Absolute path overrides validated by the build workspace. |
 | `APPIMAGETOOL` | Path to pkgforge uruntime appimagetool. |
 | `SQUASHFS_METADATA_SIDECAR` | Passed to appimagetool; defaults to `1` when unset or empty (mirroring quick-sharun), set `0` to omit the SquashFS metadata sidecar; descriptor `quickSharun.env` may override. |
-| `SMOKE_TIMEOUT` (default 20 s), `SMOKE_DEFUNCT_SECONDS` (default 3 s) | Smoke-gate timeouts; ignored defunct process names come from descriptor `smoke.ignoreDefunct`. |
 
 External tools the build pipeline invokes: `dpkg-deb`, `tar`, `unzip`,
 `gpg`/`gpgv`, `quick-sharun` and `get-debloated-pkgs` (pinned in
-`install-anylinux-tools.sh`), `APPIMAGETOOL`, `weston`, `xvfb-run`. The
+`install-anylinux-tools.sh`), `APPIMAGETOOL`. The
 repository shell scripts use `bash` for setup and CI helpers;
 `tapbuild verify-builder-image` invokes `docker` (overridable with `DOCKER`). The
 Go engine keeps external commands argument-driven with explicit environments
@@ -294,11 +292,7 @@ local docs) pass/export the repo root explicitly.
   assertions; ELF-guarded host-helper and wrapper handling; symlink/hardlink
   safety (refuse unexpected ownership, do not follow dest on restore).
 - Descriptor-declared updater neutralization then residual scan (severity
-  error fails build; warning records); launcher/desktop root-name gate; smoke
-  gate fails on loader errors and stuck/defunct children, Wayland headless
-  compositor vs Xvfb for `waylandOnly: false`, a private `HOME` and
-  `XDG_RUNTIME_DIR` owned by the build user, `--no-sandbox` only for
-  `waylandBackend: "electron"`.
+  error fails build; warning records); launcher/desktop root-name gate.
 - Token dropped before extracting or running third-party code; redaction of
   `request_id` in public artifacts; report evidence/message bounds enforced
   at the source; no secrets in logs or error messages.

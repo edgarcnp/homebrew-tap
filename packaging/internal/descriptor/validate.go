@@ -18,7 +18,6 @@ var (
 
 	envKeyPattern       = regexp.MustCompile("^[A-Z][A-Z0-9_]*$")
 	hookNamePattern     = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]*$")
-	defunctNamePattern  = regexp.MustCompile("^[A-Za-z0-9._+-]{1,15}$")
 	archPackagePattern  = regexp.MustCompile("^[a-z0-9][a-z0-9@._+-]*$")
 	fontFilePattern     = regexp.MustCompile("(?i)\\.(?:ttf|otf|ttc|woff2?)$")
 	githubReleaseFields = []string{"tag_name", "name"}
@@ -242,23 +241,6 @@ func validateQuickSharun(config *QuickSharunConfig, label string) error {
 		}
 	}
 	return validateEnvMap(config.Env, label)
-}
-
-func validateSmoke(smoke *SmokeConfig, label string) error {
-	if len(smoke.IgnoreDefunct) == 0 {
-		return failf("%s.ignoreDefunct must not be empty", label)
-	}
-	seen := map[string]bool{}
-	for index, name := range smoke.IgnoreDefunct {
-		if !defunctNamePattern.MatchString(name) {
-			return failf("%s.ignoreDefunct[%d] is not a process name: %s", label, index, name)
-		}
-		if seen[name] {
-			return failf("%s.ignoreDefunct[%d] duplicates %s", label, index, name)
-		}
-		seen[name] = true
-	}
-	return nil
 }
 
 func validateWatch(watch *WatchConfig, label string) error {

@@ -392,11 +392,6 @@ func ValidateDescriptor(raw any, expectedID, root string) (Descriptor, error) {
 				return nil, asDescriptorError(err)
 			}
 		}
-		if app.Smoke != nil {
-			if err := validateSmoke(app.Smoke, label+".smoke"); err != nil {
-				return nil, asDescriptorError(err)
-			}
-		}
 		if app.WaylandBackend != "" && !app.WaylandOnly {
 			return nil, failf("%s.waylandBackend is set on an app that opts out of the rule", label)
 		}

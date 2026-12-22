@@ -36,7 +36,7 @@ same pinned JSON manifest (`https://api.avakot.org/lg/manifest.json`).
 - **Tray indicator** — `libappindicator-sys` `dlopen`s
   `libayatana-appindicator3.so.1` at startup and panics without it, and a
   `dlopen`ed library is absent from the ELF `NEEDED` entries, so an `ldd` scan
-  never bundles it: the smoke test fails on
+  never bundles it: the app fails at startup on
   `cannot open shared object file`. `buildPackages` installs
   `libayatana-appindicator`, and
   `quickSharun.libraries` hands `/usr/lib/libayatana-appindicator3.so.1` to

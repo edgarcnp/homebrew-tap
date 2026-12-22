@@ -2,7 +2,7 @@
 # Fast packaging-tool check: no AppImage build. It loads every descriptor,
 # exercises the CI projection of every buildable app and the JSON Schema
 # command, and checks every cask. Main pushes and the local gate run this; the
-# full app build smoke is manual.
+# full AppImage build is manual.
 
 set -euo pipefail
 

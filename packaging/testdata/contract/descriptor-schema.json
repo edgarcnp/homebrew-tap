@@ -608,18 +608,6 @@
             "additionalProperties": false
           }
         },
-        "smoke": {
-          "type": "object",
-          "properties": {
-            "ignoreDefunct": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "additionalProperties": false
-        },
         "waylandOnly": {
           "default": true,
           "type": "boolean"

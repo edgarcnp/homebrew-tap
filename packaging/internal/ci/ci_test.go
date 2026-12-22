@@ -389,7 +389,7 @@ func TestWriteRunReportStates(t *testing.T) {
 func TestWriteRunReportFragments(t *testing.T) {
 	dir := t.TempDir()
 	fragments := filepath.Join(dir, "report-codes")
-	writeFile(t, filepath.Join(fragments, "b", "report-code.json"), `{"code":"SMOKE_FAILED","message":"second"}`)
+	writeFile(t, filepath.Join(fragments, "b", "report-code.json"), `{"code":"UPDATER_RESIDUAL","message":"second"}`)
 	writeFile(t, filepath.Join(fragments, "a", "report-code.json"), `{"code":"BUILD_FAILED","message":"first","stage":"build","evidence":{"http_status":"503"}}`)
 	writeFile(t, filepath.Join(fragments, "a", "other.json"), "{}")
 	output := filepath.Join(dir, "run-report.json")
@@ -458,7 +458,7 @@ func TestWriteRunReportFragments(t *testing.T) {
 func TestFindFragmentsSkipsSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "outside.json")
-	writeFile(t, target, `{"code":"SMOKE_FAILED","message":"outside"}`)
+	writeFile(t, target, `{"code":"UPDATER_RESIDUAL","message":"outside"}`)
 	fragments := filepath.Join(dir, "report-codes")
 	if err := os.MkdirAll(fragments, 0o755); err != nil {
 		t.Fatal(err)

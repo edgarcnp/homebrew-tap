@@ -174,20 +174,11 @@ func TestBuildWorkspaceEndToEnd(t *testing.T) {
 		"",
 	}, "\n")
 	aitPath := writeStub(t, stubDir, "appimagetool", aitScript)
-	xvfbMark := filepath.Join(base, "xvfb-used")
-	writeStub(t, stubDir, "xvfb-run", strings.Join([]string{
-		"#!/bin/sh",
-		"shift",
-		"echo used > \"$XVFB_MARKER\"",
-		"exec \"$@\"",
-		"",
-	}, "\n"))
 
 	t.Setenv("PATH", stubDir+":"+os.Getenv("PATH"))
 	t.Setenv("EXTRACT_LOG", extractLog)
 	t.Setenv("QS_LOG", qsLog)
 	t.Setenv("AIT_LOG", aitLog)
-	t.Setenv("XVFB_MARKER", xvfbMark)
 	options := Options{
 		TargetArch:      "amd64",
 		PackageVersion:  "1.2.3",
@@ -196,7 +187,6 @@ func TestBuildWorkspaceEndToEnd(t *testing.T) {
 		WorkDirOverride: workDir,
 		DistDirOverride: distDir,
 		AppImageTool:    aitPath,
-		Smoke:           SmokeOptions{TimeoutSeconds: 8, DefunctSeconds: 3},
 	}
 
 	d := workspaceDescriptor()
@@ -246,9 +236,6 @@ func TestBuildWorkspaceEndToEnd(t *testing.T) {
 	info, err := os.Stat(output)
 	if err != nil || info.Mode().Perm() != 0o755 {
 		t.Errorf("output = (%v, %v)", info, err)
-	}
-	if _, err := os.Stat(xvfbMark); err != nil {
-		t.Errorf("smoke did not take xvfb branch: %v", err)
 	}
 	if !strings.Contains(stderr.String(), "[INFO] Built AppImage: "+output) {
 		t.Errorf("stderr = %q", stderr.String())

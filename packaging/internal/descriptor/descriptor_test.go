@@ -274,6 +274,7 @@ func TestNegativeAppImageValidation(t *testing.T) {
 		{"unknown artifact kind", func(c map[string]any) { nested(c, "artifact")["kind"] = "ftp" }, "Unknown artifact kind: ftp"},
 		{"unknown payload kind", func(c map[string]any) { nested(c, "payload")["kind"] = "tar" }, "Unknown payload kind: tar"},
 		{"advisory alias", func(c map[string]any) { c["advisory"] = c["artifact"] }, "advisory is not a known field"},
+		{"removed smoke block", func(c map[string]any) { c["smoke"] = map[string]any{"ignoreDefunct": []any{"sh"}} }, "smoke is not a known field"},
 		{"unknown top key", func(c map[string]any) { c["totallyUnknown"] = true }, "totallyUnknown is not a known field"},
 		{"unknown nested key", func(c map[string]any) {
 			nested(c, "updater")["patchEndpoit"] = map[string]any{"from": "a", "textReplacement": "b", "binaryReplacement": "c", "targets": "all"}

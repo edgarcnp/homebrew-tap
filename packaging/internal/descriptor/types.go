@@ -40,11 +40,6 @@ type AppDirLink struct {
 	Target string `json:"target"`
 }
 
-// SmokeConfig holds smoke-gate exceptions.
-type SmokeConfig struct {
-	IgnoreDefunct []string `json:"ignoreDefunct,omitempty"`
-}
-
 // GitHubReleaseArtifact resolves an asset from a GitHub release.
 type GitHubReleaseArtifact struct {
 	Kind              string `json:"kind"`
@@ -242,7 +237,6 @@ type AppImageDescriptor struct {
 	CaskDesktopEntry *CaskDesktopEntry `json:"caskDesktopEntry,omitempty"`
 	ExtraFiles       []ExtraFile       `json:"extraFiles,omitempty"`
 	AppDirLinks      []AppDirLink      `json:"appDirLinks,omitempty"`
-	Smoke            *SmokeConfig      `json:"smoke,omitempty"`
 	WaylandOnly      bool              `json:"waylandOnly"`
 	WaylandBackend   string            `json:"waylandBackend,omitempty"`
 	Updater          UpdaterConfig     `json:"updater"`
