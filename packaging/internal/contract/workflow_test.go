@@ -258,7 +258,7 @@ func TestRecordDeliveryContract(t *testing.T) {
 	for _, pattern := range []string{
 		`--data-binary "@\${REPORT_BODY\}"`,
 		`REPORT_BODY: \$\{\{ inputs\.body \}\}`,
-		`https://api\.edgarcnp\.dev/v1/homebrew/tap/event`,
+		`https://api\.edgarcnp\.dev/homebrew/tap/event`,
 		"Content-Type: application/json",
 		`Authorization: Bearer \${id_token\}`,
 		"for attempt in 1 2 3",

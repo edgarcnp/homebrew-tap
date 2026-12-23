@@ -258,7 +258,7 @@ local docs) pass/export the repo root explicitly.
 ## 5. API and workflow-facing contracts
 
 - Endpoint: POST full run record to
-  `https://api.edgarcnp.dev/v1/homebrew/tap/event`, authenticated with a
+  `https://api.edgarcnp.dev/homebrew/tap/event`, authenticated with a
   fresh GitHub OIDC token per delivery attempt; audience `api.edgarcnp.dev`;
   token from `ACTIONS_ID_TOKEN_REQUEST_URL`/`ACTIONS_ID_TOKEN_REQUEST_TOKEN`.
   One token may deliver one body; retries reuse body and `event_id` with a new
