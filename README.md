@@ -42,7 +42,6 @@ brew install --cask <cask>
 
 | Cask | App | Notes |
 | --- | --- | --- |
-| `artcraft-launcher` | [ArtCraft Launcher](https://github.com/storytold/craft-launcher) | |
 | `firefox` | [Firefox](https://github.com/mozilla-firefox/firefox) | en-US build; [hardware decoding notes](packaging/apps/firefox/README.md) |
 | `gitcomet` | [GitComet](https://github.com/Auto-Explore/GitComet) | |
 | `little-genius` | [Little Genius](https://lg.avakot.org/) | |
