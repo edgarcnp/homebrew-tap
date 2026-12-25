@@ -33,7 +33,7 @@
 # the per-run builds used it before this image existed, and every AppImage
 # bundles its glibc and friends. Renovate owns the digest; do not swap the base
 # for a "minimal" image without re-validating the pkgforge tools against it.
-FROM ghcr.io/pkgforge-dev/archlinux:v2026.12.21@sha256:ec0063ce8f9f4500e11c72267db95780cbae3ddfb75cb2645bfa742c67549f81
+FROM ghcr.io/pkgforge-dev/archlinux:v2026.12.25@sha256:997ea227ce6a9c56b70a27384e5e0660abb3c7cb7779163f8d4e61c888a5fed5
 
 RUN pacman-key --init \
  && pacman -Syy --noconfirm archlinux-keyring \
@@ -59,7 +59,7 @@ RUN bash /usr/local/src/install-anylinux-tools.sh \
 
 # pkgforge appimagetool (uruntime). Renovate rewrites the version in this URL.
 RUN curl -fL -o /usr/local/bin/appimagetool \
-      "https://github.com/pkgforge-dev/appimagetool/releases/download/0.7.1/appimagetool-x86_64-linux" \
+      "https://github.com/pkgforge-dev/appimagetool/releases/download/0.7.2/appimagetool-x86_64-linux" \
  && chmod 0755 /usr/local/bin/appimagetool
 
 # Go, the CLI's build toolchain. install-go.sh holds the pinned version and
