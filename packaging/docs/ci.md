@@ -78,11 +78,11 @@ checkbox ticked, removes each release with its assets and tag; left unchecked,
 it only lists them. Every release under a current prefix is left alone for the
 publish prune.
 
-A replacement therefore takes a new `tagPrefix`: the tap's Rune builds are
-tagged `opencode-rune-v<version>`, outside the restored `opencode-desktop-v`
-prefix, so the cleanup workflow removes that line instead of the publish prune
-ranking it against the Electron builds. Run the workflow after the descriptor
-change is on `main`; a dry run is the default.
+A replacement therefore takes a new `tagPrefix`: the replaced app's releases
+stay under its old prefix, outside every current prefix, so the cleanup
+workflow removes that line instead of the publish prune ranking it against the
+replacement's builds. Run the workflow after the descriptor change is on
+`main`; a dry run is the default.
 
 ## Tests and gates
 

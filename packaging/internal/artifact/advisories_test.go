@@ -77,7 +77,7 @@ func TestGitHubReleaseHelpers(t *testing.T) {
 		"zed-linux-x86_64.tar.gz":               ".tar.gz",
 		"firefox-160.0.tar.xz":                  ".tar.xz",
 		"bundle-linux-x64-0.4.0.tar.zst":        ".tar.zst",
-		"pi-desktop_1.0.0_amd64.deb":            ".deb",
+		"example-app_1.0.0_amd64.deb":           ".deb",
 		"WFHelper-2.1.0.AppImage":               ".AppImage",
 		"MapleMonoNormalNL-NFMono-unhinted.zip": ".zip",
 	}
@@ -225,24 +225,24 @@ func TestParseUpdateYML(t *testing.T) {
 	body := strings.Join([]string{
 		"version: 0.0.109",
 		"files:",
-		"  - url: Freebuff-0.0.109-linux-x86_64.AppImage",
+		"  - url: ExampleApp-0.0.109-linux-x86_64.AppImage",
 		"    sha512: " + sha512,
 		"    size: 1234567",
-		"path: Freebuff-0.0.109-linux-x86_64.AppImage",
+		"path: ExampleApp-0.0.109-linux-x86_64.AppImage",
 		"sha512: " + sha512,
 		"releaseDate: '2026-09-12T00:00:00.000Z'",
 	}, "\n") + "\n"
-	parsed, err := ParseUpdateYML(body, "0.0.109", "Freebuff-0.0.109-linux-x86_64.AppImage")
+	parsed, err := ParseUpdateYML(body, "0.0.109", "ExampleApp-0.0.109-linux-x86_64.AppImage")
 	if err != nil || parsed.SHA512 != sha512 || parsed.Size != 1234567 {
 		t.Errorf("parsed = (%+v, %v)", parsed, err)
 	}
-	if _, err := ParseUpdateYML(body, "0.0.110", "Freebuff-0.0.109-linux-x86_64.AppImage"); err == nil || !strings.Contains(err.Error(), "does not match tag version") {
+	if _, err := ParseUpdateYML(body, "0.0.110", "ExampleApp-0.0.109-linux-x86_64.AppImage"); err == nil || !strings.Contains(err.Error(), "does not match tag version") {
 		t.Errorf("version mismatch error = %v", err)
 	}
 	if _, err := ParseUpdateYML(body, "0.0.109", "Other.AppImage"); err == nil || !strings.Contains(err.Error(), "does not match expected") {
 		t.Errorf("asset mismatch error = %v", err)
 	}
-	if _, err := ParseUpdateYML(strings.Replace(body, "size: 1234567", "size: 0", 1), "0.0.109", "Freebuff-0.0.109-linux-x86_64.AppImage"); err == nil || !strings.Contains(err.Error(), "not a sane byte count") {
+	if _, err := ParseUpdateYML(strings.Replace(body, "size: 1234567", "size: 0", 1), "0.0.109", "ExampleApp-0.0.109-linux-x86_64.AppImage"); err == nil || !strings.Contains(err.Error(), "not a sane byte count") {
 		t.Errorf("size error = %v", err)
 	}
 	if _, err := ParseUpdateYML("version: 1.0.0\n", "1.0.0", "x"); err == nil || !strings.Contains(err.Error(), "missing path") {
@@ -254,11 +254,11 @@ func TestParseUpdateYML(t *testing.T) {
 		version string
 		asset   string
 	}{
-		{"version", body, "0.0.110", "Freebuff-0.0.109-linux-x86_64.AppImage"},
+		{"version", body, "0.0.110", "ExampleApp-0.0.109-linux-x86_64.AppImage"},
 		{"asset", body, "0.0.109", "Other.AppImage"},
-		{"sha512 mismatch", strings.Replace(body, "sha512: "+sha512+"\nreleaseDate", "sha512: "+strings.Repeat("B", 86)+"==\nreleaseDate", 1), "0.0.109", "Freebuff-0.0.109-linux-x86_64.AppImage"},
-		{"sha512 odd length", strings.ReplaceAll(body, sha512, strings.Repeat("A", 87)+"="), "0.0.109", "Freebuff-0.0.109-linux-x86_64.AppImage"},
-		{"size", strings.Replace(body, "size: 1234567", "size: 0", 1), "0.0.109", "Freebuff-0.0.109-linux-x86_64.AppImage"},
+		{"sha512 mismatch", strings.Replace(body, "sha512: "+sha512+"\nreleaseDate", "sha512: "+strings.Repeat("B", 86)+"==\nreleaseDate", 1), "0.0.109", "ExampleApp-0.0.109-linux-x86_64.AppImage"},
+		{"sha512 odd length", strings.ReplaceAll(body, sha512, strings.Repeat("A", 87)+"="), "0.0.109", "ExampleApp-0.0.109-linux-x86_64.AppImage"},
+		{"size", strings.Replace(body, "size: 1234567", "size: 0", 1), "0.0.109", "ExampleApp-0.0.109-linux-x86_64.AppImage"},
 		{"missing path", "version: 1.0.0\n", "1.0.0", "x"},
 	}
 	for _, tc := range conflictCases {

@@ -47,12 +47,12 @@ func TestPlanReleasePrune(t *testing.T) {
 }
 
 func TestPlanReleaseCleanup(t *testing.T) {
-	tags := []string{"vscode-v1.0.0", "opencode-rune-v0.0.0-dev-524", "opencode-desktop-v2.4.3", "other-v9.9.9", "vscode-v1.0.0"}
+	tags := []string{"vscode-v1.0.0", "legacy-app-v0.0.0-dev-524", "opencode-desktop-v2.4.3", "other-v9.9.9", "vscode-v1.0.0"}
 	got, err := release.PlanReleaseCleanup(tags, []string{"vscode-v", "opencode-desktop-v"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"opencode-rune-v0.0.0-dev-524", "other-v9.9.9"}
+	want := []string{"legacy-app-v0.0.0-dev-524", "other-v9.9.9"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("cleanup = %v, want %v", got, want)
 	}
