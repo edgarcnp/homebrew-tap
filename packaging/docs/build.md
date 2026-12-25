@@ -85,29 +85,30 @@ non-FHS and old distros.
   without this an app that copies a helper out at runtime (e.g. a Tauri
   payload's sidecar CLI) ships a helper that dies with `Interpreter not found!`.
   No app in the tap sets it today.
-- A staged payload tree can keep its libraries beside its binaries (Firefox's
-  release tree does, and those libraries carry no `$ORIGIN` rpath). The
+- A staged payload tree can keep its libraries beside its binaries (a release
+  tree may do so, and those libraries can carry no `$ORIGIN` rpath). The
   pack stage runs `quick-sharun` with `LD_LIBRARY_PATH=<AppDir>/bin` for exactly
   that call, so the closure scan resolves the siblings instead of aborting on
   "missing libraries".
-- A bundle tarball (Zed) keeps its own layout at the AppDir root — `bin/zed`
-  (the CLI), `libexec/zed-editor` (the editor), `lib/`, `share/` — because both
-  binaries resolve `$ORIGIN/../lib` and the CLI spawns `../libexec/zed-editor`.
-  `quick-sharun` still deploys the editor as a target, so its dlopen surface
-  (Vulkan, GL) is bundled: the editor lands in `shared/bin/zed-editor` with a
-  `bin/zed-editor` wrapper beside it. That wrapper is the one the CLI has to
-  reach: the CLI execs its sibling itself, and a direct exec runs the host's
-  `ld-linux` while the rpath pulls the bundled libc, so on a host older than the
-  bundled glibc the editor dies on a `GLIBC_PRIVATE` symbol before it can open a
-  window while the CLI waits on it forever — the report is "the processes are
-  there and no window appears" (Zed 1.27.0 on host glibc 2.43 against bundled
-  2.44: `__pointer_chk_guard`). The pack stage replaces every
-  `libexec/<name>` whose `bin/<name>` wrapper `quick-sharun` created with a shim
-  that re-exports `APPDIR`/`SHARUN_DIR` and execs that wrapper, so the editor and
-  its crash-handler re-exec always start under the bundled loader; `zed
-  --version` still reports `<AppDir>/libexec/zed-editor`. Zed links `libasound`,
-  which the builder image does not carry, so its descriptor installs it through
-  `buildPackages: ["alsa-lib"]`.
+- A bundle tarball keeps its own layout at the AppDir root — `bin/<name>`
+  (the CLI), `libexec/<product>` (the main binary), `lib/`, `share/` — because
+  both binaries resolve `$ORIGIN/../lib` and the CLI spawns
+  `../libexec/<product>`. `quick-sharun` still deploys the main binary as a
+  target, so its dlopen surface (Vulkan, GL) is bundled: the main binary lands
+  in `shared/bin/<product>` with a `bin/<product>` wrapper beside it. That
+  wrapper is the one the CLI has to reach: the CLI execs its sibling itself,
+  and a direct exec runs the host's `ld-linux` while the rpath pulls the
+  bundled libc, so on a host older than the bundled glibc the main binary dies
+  on a `GLIBC_PRIVATE` symbol before it can open a window while the CLI waits
+  on it forever — the report is "the processes are there and no window
+  appears" (a host glibc older than the bundled one can trigger this, e.g.
+  `__pointer_chk_guard`). The pack stage replaces every `libexec/<name>` whose
+  `bin/<name>` wrapper `quick-sharun` created with a shim that re-exports
+  `APPDIR`/`SHARUN_DIR` and execs that wrapper, so the main binary and its
+  crash-handler re-exec always start under the bundled loader; `<name>
+  --version` still reports `<AppDir>/libexec/<product>`. A descriptor whose app
+  links `libasound` installs it through `buildPackages: ["alsa-lib"]` when the
+  builder image does not carry it.
 - Two things stay in this pipeline rather than delegating to `quick-sharun`:
   updater neutralization and the `appimagetool` invocation (so no zsync
   updater feed is embedded). Because
@@ -116,11 +117,12 @@ non-FHS and old distros.
   environment; set `SQUASHFS_METADATA_SIDECAR=0` in the environment or the
   descriptor's `quickSharun.env` to omit the 128 KiB SquashFS metadata
   sidecar.
-- Pack-time-only libraries come from `buildPackages`: little-genius installs
-  the webkit2gtk/GTK closure (+ X11 libs, mirroring upstream
-  `webkit2gtk4-demo-appimage.sh`) plus `libayatana-appindicator`, then debloats
-  with `--add-common --prefer-nano webkit2gtk-4.1-mini gdk-pixbuf2-mini`.
-- Apps whose AppImage bundles the GTK stack (Electron, Firefox and WebKitGTK)
+- Pack-time-only libraries come from `buildPackages`: an app bundling
+  WebKitGTK installs the webkit2gtk/GTK closure (+ X11 libs, mirroring the
+  upstream `webkit2gtk4-demo-appimage.sh` approach) plus
+  `libayatana-appindicator`, then debloats with `--add-common --prefer-nano
+  webkit2gtk-4.1-mini gdk-pixbuf2-mini`.
+- Apps whose AppImage bundles the GTK stack (Electron, Gecko and WebKitGTK)
   request the debloated `gdk-pixbuf2-mini` alongside `--add-common`: the
   debloated `glycin-mini` asset is glycin-ng, which lags Arch's `gdk-pixbuf2`
   (the 2.44.8 build calls glycin 2.2 API that glycin-ng lacks, and the packed
@@ -143,13 +145,13 @@ Each check lives in one place:
   one shared list, so an artifact resolver cannot forget an edge host.
 - **Content** — size caps, a SHA-256 for every payload, a SHA-512 cross-check
   for the AppImage update yml, and a detached-signature verification for the
-  Mozilla release tarball, with constant-time digest comparison and atomic
+  signed release tarball, with constant-time digest comparison and atomic
   writes. A payload with no digest is not-ready, never downloaded on trust.
 - **Paths** — metadata and key paths stay inside their output directory (or, for
   keys, inside the repo); descriptor paths are repo-relative.
 - **Updaters** — descriptor-declared, then verified: a survivor declared
   `severity: error` fails the build, while a `warning` scan records it instead
-  (opencode-desktop and wfhelper intentionally leave inert copies behind).
+  (some apps intentionally leave inert copies behind).
 - **Casks** — one parser reads `Casks/*.rb`; `tapbuild cask --action check` asserts
   the cask agrees with its descriptor (URL, asset name, binaries, icon size,
   desktop entry — written from the template, or patched from the payload when
@@ -169,7 +171,7 @@ Each check lives in one place:
 
 ```sh
 packaging/scripts/setup-tapbuild.sh .
-TARGET_ARCH=amd64 PACKAGE_VERSION=1.137.0 packaging/apps/vscode/build.sh
+TARGET_ARCH=amd64 PACKAGE_VERSION=1.2.3 packaging/apps/<app>/build.sh
 ```
 
 `setup-tapbuild.sh` builds `packaging/bin/tapbuild` with the repository's Go version;

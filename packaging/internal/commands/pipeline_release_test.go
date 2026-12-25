@@ -239,7 +239,7 @@ func TestCaskSetVersion(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(tap, "Casks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	before := readFixture(t, "cask-zed-before.rb")
+	before := readFixture(t, "cask-example-before.rb")
 	if err := os.WriteFile(filepath.Join(tap, "Casks", "zed.rb"), []byte(before), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestCaskSetVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := readFixture(t, "cask-zed-after.rb"); string(data) != want {
+	if want := readFixture(t, "cask-example-after.rb"); string(data) != want {
 		t.Errorf("updated cask differs from golden:\n%s", data)
 	}
 

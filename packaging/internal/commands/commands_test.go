@@ -132,7 +132,7 @@ func TestDescriptorCommand(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("descriptor zed = (%d, %q, %q)", code, stdout, stderr)
 	}
-	if want := readFixture(t, "descriptor-zed.json"); stdout != want {
+	if want := readFixture(t, "descriptor-example.json"); stdout != want {
 		t.Errorf("descriptor output differs from golden:\n%s", stdout)
 	}
 
@@ -190,8 +190,8 @@ func TestDescriptorSchemaGolden(t *testing.T) {
 
 func TestDescriptorEnvGolden(t *testing.T) {
 	for format, fixture := range map[string]string{
-		"env":    "descriptor-env-zed.env",
-		"output": "descriptor-env-zed.output",
+		"env":    "descriptor-example.env",
+		"output": "descriptor-example.output",
 	} {
 		args := []string{"descriptor-env", "--app", "zed"}
 		if format == "output" {

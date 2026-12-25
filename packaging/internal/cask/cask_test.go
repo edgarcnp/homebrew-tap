@@ -202,8 +202,8 @@ func TestWriteCaskAtomic(t *testing.T) {
 	}
 }
 
-func TestGoldenCaskZed(t *testing.T) {
-	before := fixture(t, "cask-zed-before.rb")
+func TestGoldenCaskExample(t *testing.T) {
+	before := fixture(t, "cask-example-before.rb")
 	state, err := cask.ReadCask(string(before))
 	if err != nil {
 		t.Fatal(err)
@@ -214,7 +214,7 @@ func TestGoldenCaskZed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fixture(t, "cask-zed-after.rb")
+	want := fixture(t, "cask-example-after.rb")
 	if after != string(want) {
 		t.Errorf("cask update mismatch:\n got: %s\nwant: %s", after, want)
 	}

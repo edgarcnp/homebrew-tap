@@ -70,7 +70,7 @@ for a font), never a forked script.
 
 ## Prerequisites
 
-- `shellcheck`, `gnupg` (`gpg`/`gpgv` for the Mozilla detached-signature
+- `shellcheck`, `gnupg` (`gpg`/`gpgv` for the detached-signature
   tests), and a Homebrew install for `brew style` and `brew audit`.
 - Go 1.27.5 (pinned by `packaging/scripts/install-go.sh`; `setup-tapbuild.sh`
   downloads it when no matching `go` is on `PATH`). Build the CLI with
@@ -155,10 +155,9 @@ Take commands from this file or the workflows — not from memory or habit.
 - **Cask zap stanzas** remove only what the cask owns: the app's own config,
   data, cache and state directories, the desktop entry and icon the postflight
   writes, and any autostart entry the app creates. Never zap a path a bundled
-  helper shares with a standalone install (`~/.opencode`,
-  `~/.config/opencode`, `~/.local/share/opencode`, `~/.local/state/opencode`,
-  `~/.cache/opencode`, `~/.pi`) or another app's profile; list those shared
-  paths in the app README and the cask caveat.
+  helper shares with a standalone install (for example a tool's own
+  dot-directory or its XDG config, data, state or cache directories) or another
+  app's profile; list those shared paths in the app README and the cask caveat.
 - Report findings outside the requested scope instead of fixing them.
 - Homebrew/brew's contributor conventions are not this repo's: its
   `AGENTS.md` in the parent checkout is written for people sending patches

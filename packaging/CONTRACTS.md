@@ -171,10 +171,10 @@ exception. Golden fixture: `packaging/testdata/contract/failure-fragment.json`
 - Directory is the kind: `packaging/apps/<app>/app.json` is `appimage`,
   `packaging/fonts/<app>/app.json` is `font`; id/cask/directory match and
   unknown fields are rejected. Defaults applied on load are visible in
-  `descriptor-zed.json`. Field semantics are documented in
+  `descriptor-example.json`. Field semantics are documented in
   `packaging/docs/descriptor.md`.
-- CI projection lines are `descriptor-env-zed.env` and
-  `descriptor-env-zed.output`.
+- CI projection lines are `descriptor-example.env` and
+  `descriptor-example.output`.
 
 ### 3.5 Casks
 
@@ -196,8 +196,8 @@ exception. Golden fixture: `packaging/testdata/contract/failure-fragment.json`
   guards; font casks forbid `app_image`/`binary`/`postflight_steps` and
   follow `channel` (`stable` requires livecheck; `prerelease` caveat and no
   livecheck).
-- Golden fixtures: `cask-zed-before.rb` (copy of `Casks/zed.rb` at capture)
-  and `cask-zed-after.rb` (set to version `1.33.1`, x86-64 sha `a`×64).
+- Golden fixtures: `cask-example-before.rb` (copy of a cask at capture) and
+  `cask-example-after.rb` (set to version `1.33.1`, x86-64 sha `a`×64).
 
 ## 4. Build pipeline interface
 
@@ -285,7 +285,7 @@ local docs) pass/export the repo root explicitly.
   budget belongs to the API/retry workflow), atomic writes, no trust in
   digestless payloads (not-ready).
 - Constant-time digest comparison; SHA-256 payload verification; SHA-512
-  cross-check on electron-builder update yml; detached Mozilla signature
+  cross-check on electron-builder update yml; detached release signature
   verified with `gpgv` against pinned key/fingerprint before hashing.
 - Path containment for metadata/keys/descriptor paths/AppDir targets;
   single-line validation for values that reach shell/CI/records; ELF arch

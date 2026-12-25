@@ -27,7 +27,7 @@ func fixture(t *testing.T, name string) []byte {
 	return testutil.ContractFixture(t, name)
 }
 
-func TestGoldenDescriptorZed(t *testing.T) {
+func TestGoldenDescriptorExample(t *testing.T) {
 	repo := testRepo(t)
 	loaded, err := descriptor.LoadDescriptor(repo, "zed")
 	if err != nil {
@@ -37,9 +37,9 @@ func TestGoldenDescriptorZed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fixture(t, "descriptor-zed.json")
+	want := fixture(t, "descriptor-example.json")
 	if !bytes.Equal(pretty, want) {
-		t.Errorf("descriptor-zed mismatch:\n got: %s\nwant: %s", pretty, want)
+		t.Errorf("descriptor-example mismatch:\n got: %s\nwant: %s", pretty, want)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestGoldenDescriptorEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ format, file string }{{"env", "descriptor-env-zed.env"}, {"output", "descriptor-env-zed.output"}} {
+	for _, tc := range []struct{ format, file string }{{"env", "descriptor-example.env"}, {"output", "descriptor-example.output"}} {
 		lines := descriptor.DescriptorLines(zed, tc.format)
 		got := strings.Join(lines, "\n") + "\n"
 		want := string(fixture(t, tc.file))

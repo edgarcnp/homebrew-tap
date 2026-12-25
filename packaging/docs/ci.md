@@ -55,15 +55,15 @@ are expensive. Run it before releasing a change that touches the descriptor
 schema, the staging stages, or the pack path. It builds one app per
 artifact/payload family with `publish: false` and `force_build: true`:
 
-- `vscode` — json-asset + tarball-tree
-- `wfhelper` — github-release + appimage-tree
-- `firefox` — mozilla-release + tarball-tree
-- `little-genius` — avakot + deb-files
-- `opencode-desktop` — update-manifest + deb-files
+- json-asset + tarball-tree
+- github-release + appimage-tree
+- mozilla-release + tarball-tree
+- avakot + deb-files
+- update-manifest + deb-files
 
 It creates no release and changes no cask. For a focused app check, dispatch
 **Build AppImages** with that app, `publish: false`, `force_build: true`
-(e.g. `wfhelper`). The test workflow also runs on the main push (including
+(single app id). The test workflow also runs on the main push (including
 `brew audit` and `check-tools.sh`); after both pass, run one real dispatch so
 publish and pin-cask are exercised.
 
