@@ -32,10 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
-      image: ghcr.io/homebrew/brew:latest@sha256:6fb5080f2b2c3f335b32713c93db6a0824de6664f9145ef14350c34e61671920
+      image: ghcr.io/homebrew/brew:latest@sha256:dd632602814922909dc9cd6bb6fa7a945a3402201e1cc7ccfe53f87ba5bac2d7
     steps:
       - name: Set up Homebrew
-        uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
+        uses: Homebrew/actions/setup-homebrew@8cb84bb24421587dec8b6428eaff69339e71b29c # 2026.12.28.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
