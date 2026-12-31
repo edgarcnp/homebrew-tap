@@ -41,7 +41,7 @@ jobs:
         # os: [ macos-26 ]
         include:
           - container:
-              image: ghcr.io/homebrew/brew:latest@sha256:dd632602814922909dc9cd6bb6fa7a945a3402201e1cc7ccfe53f87ba5bac2d7
+              image: ghcr.io/homebrew/brew:latest@sha256:ba28253b11236a2ac397606a579dbe0eb9bb391259dc8d926cc1beacf3b02832
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     container:
