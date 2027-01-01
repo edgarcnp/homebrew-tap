@@ -33,7 +33,7 @@
 # the per-run builds used it before this image existed, and every AppImage
 # bundles its glibc and friends. Renovate owns the digest; do not swap the base
 # for a "minimal" image without re-validating the pkgforge tools against it.
-FROM ghcr.io/pkgforge-dev/archlinux:v2026.12.31@sha256:ed1043c21974683030ff08b00f69091f072785ee8f69aacc0dc3f716106187c2
+FROM ghcr.io/pkgforge-dev/archlinux:v2027.01.01@sha256:83289d2ab40f0b0c4d99104b90fc5bd267690ad05fe42dc13c73f93d79548111
 
 RUN pacman-key --init \
  && pacman -Syy --noconfirm archlinux-keyring \
